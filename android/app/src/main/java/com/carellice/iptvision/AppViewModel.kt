@@ -389,14 +389,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (settings.homeServer != null) { flushServerOps(); pullServer(); loadServerNetwork() }
             }
         }
-        viewModelScope.launch {
-            // Avanzamento dei download mentre l'app è aperta (ad app chiusa ci pensa DownloadReceiver).
-            downloads.refresh()
-            while (isActive) {
-                delay(1000)
-                if (downloads.items.any { it.state == Downloads.State.Running }) downloads.refresh()
-            }
-        }
+        // Download rimasti in coda o interrotti alla chiusura: ripartono.
+        downloads.pump()
     }
 
     // ---------- Account ----------

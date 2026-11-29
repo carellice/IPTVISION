@@ -117,12 +117,12 @@ private fun DownloadRow(vm: AppViewModel, item: Downloads.Item, onDelete: () -> 
                 }
                 Downloads.State.Running -> Column {
                     ProgressLine(item.progress, Modifier.fillMaxWidth().padding(vertical = 3.dp))
-                    Text(if (item.total > 0) "${(item.progress * 100).toInt()}% · ${formatBytes(item.bytes)} di ${formatBytes(item.total)}" else "Avvio…", color = C.Text3, fontSize = 12.sp)
+                    Text(item.error ?: if (item.total > 0) "${(item.progress * 100).toInt()}% · ${formatBytes(item.bytes)} di ${formatBytes(item.total)}" else "Avvio…", color = C.Text3, fontSize = 12.sp)
                 }
                 Downloads.State.Queued -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Schedule, null, tint = C.Text3, modifier = Modifier.size(15.dp))
                     HSpace(5.dp)
-                    Text(if (vm.downloads.wifiOnly) "In coda (in attesa del Wi-Fi se serve)" else "In coda", color = C.Text3, fontSize = 12.sp)
+                    Text("In coda", color = C.Text3, fontSize = 12.sp)
                 }
                 Downloads.State.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ErrorOutline, null, tint = C.Danger, modifier = Modifier.size(15.dp))

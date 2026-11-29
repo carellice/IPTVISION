@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Aggiornamenti: l'APK scaricato dalle release di GitHub si installa dall'app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Download di film ed episodi: servizio in primo piano con l'avanzamento nelle notifiche. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Un solo APK per telefoni e Android TV: né touch né leanback sono obbligatori. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -42,12 +46,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Fine di un download anche ad app chiusa: parte il prossimo in coda. -->
-        <receiver android:name=".data.DownloadReceiver" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
-            </intent-filter>
-        </receiver>
+        <!-- Download anche ad app chiusa, uno dopo l'altro. -->
+        <service android:name=".data.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
