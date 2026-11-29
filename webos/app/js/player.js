@@ -212,6 +212,9 @@
     if (Date.now() - lastProgressAt > limit) scheduleRetry('flusso bloccato');
   }, 1000);
 
+  /** L'indirizzo che sta suonando adesso (dopo un cambio automatico di qualità può non essere il primo). */
+  P.currentUrl = function () { return url; };
+
   P.play = function (newUrl, isLive, startMs, alternates) {
     clearTimeout(retryTimer);
     retryTimer = null;

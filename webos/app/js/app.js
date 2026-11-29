@@ -64,7 +64,7 @@
   /** Canali in diretta raggruppati per qualità; quelli del provider restano in A.liveItems per poterli rifare. */
   function liveLibrary(cats, items) {
     A.liveItems = items;
-    return library(cats, u.groupChannels(items, S.get('favorites'), S.get('singleChannelList')));
+    return library(cats, u.groupChannels(items, S.get('favorites'), S.get('singleChannelList'), S.get('groupQualities')));
   }
 
   /** TV in diretta con l'elenco unico: sempre "Tutti", niente categorie a cui tornare. */
@@ -922,6 +922,12 @@
     box.appendChild(settingRow('Canali in un elenco unico', 'Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore.',
       S.get('singleChannelList'), function () {
         S.set('singleChannelList', !S.get('singleChannelList'));
+        A.openCat.Live = null;
+        if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
+      }));
+    box.appendChild(settingRow('Raggruppa i canali per qualità', 'Lo stesso canale in FHD, HD, 4K… compare una volta sola e nel player scegli la qualità dal pulsante Qualità. Spenta, ogni qualità è un canale a sé.',
+      S.get('groupQualities'), function () {
+        S.set('groupQualities', !S.get('groupQualities'));
         A.openCat.Live = null;
         if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
       }));
@@ -1833,6 +1839,7 @@
         b('ff', '10 s ⟳', function () { Player.seekBy(10000); });
         if (p.kind === 'episode' && episodeOffset(1)) b('enext', 'Successivo ⏭', function () { var x = episodeOffset(1); playEpisode(p.series, x, p.episodes, true); });
       }
+      if (p.kind === 'live' && liveQualities(p.channel).length) b('quality', 'Qualità', showQuality);
       if (Player.audioTracks().length > 1) b('audio', '♪ Audio', showAudio);
       bottom.appendChild(h('div', { class: 'p-controls' }, btns));
     } else {
@@ -1892,6 +1899,32 @@
     clearTimeout(overlayTimer);
     overlay = 'info';
     renderPlayer();
+  }
+
+  /** Qualità del canale in diretta tra cui scegliere a mano; vuota se ce n'è una sola. */
+  function liveQualities(ch) {
+    if (!S.get('groupQualities') || !ch.ranks || ch.ranks.length !== (ch.alternates || []).length + 1) return [];
+    var q = u.qualityChoices(ch.ranks);
+    return q.length > 1 ? q : [];
+  }
+
+  function showQuality() {
+    var ch = A.playing && A.playing.channel;
+    if (!ch) return;
+    var fmt = S.get('outputFormat'), ids = [ch.streamId].concat(ch.alternates || []);
+    var box = h('div', { class: 'dialog' }, [h('h3', { text: 'Qualità' })]);
+    liveQualities(ch).forEach(function (q) {
+      var on = A.client.liveUrl(ids[q.index], fmt) === Player.currentUrl();
+      box.appendChild(V.focusable(h('div', { class: 'opt' + (on ? ' on' : '') }, (on ? '✓  ' : '     ') + q.label), function () {
+        closeModal();
+        if (!A.playing || A.playing.channel !== ch) return;
+        speedRun++;
+        Player.play(A.client.liveUrl(ids[q.index], fmt), true, 0,
+          ids.filter(function (id, j) { return j !== q.index; }).map(function (id) { return A.client.liveUrl(id, fmt); }));
+        u.toast(q.label);
+      }));
+    });
+    openModal(box);
   }
 
   function showAudio() {

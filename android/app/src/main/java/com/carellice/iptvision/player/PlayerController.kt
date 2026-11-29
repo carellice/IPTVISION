@@ -137,6 +137,9 @@ class PlayerController(context: Context) {
 
     val isActive get() = url != null
 
+    /** L'indirizzo che sta suonando adesso (dopo un cambio automatico di qualità può non essere il primo). */
+    val currentUrl get() = url
+
     fun play(url: String, live: Boolean, resumeMs: Long = 0, alternates: List<String> = emptyList()) {
         main.removeCallbacks(retry)
         this.url = url

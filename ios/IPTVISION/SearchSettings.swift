@@ -111,6 +111,7 @@ struct SettingsView: View {
             TmdbSection()
             Section {
                 Toggle("Canali in un elenco unico", isOn: $model.singleChannelList)
+                Toggle("Raggruppa i canali per qualità", isOn: $model.groupQualities)
                 Toggle("Speedtest all'avvio dei canali", isOn: $model.speedTest)
                 Toggle("Nascondi XXX", isOn: $model.hideAdult)
                 Picker("Formato della diretta", selection: $model.outputFormat) {

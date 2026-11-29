@@ -116,6 +116,14 @@ final class AppModel: ObservableObject {
             reloadFromCache()
         }
     }
+    /// Lo stesso canale in più qualità compare una volta sola; nel player si sceglie la qualità.
+    @Published var groupQualities = AppSettings.groupQualities {
+        didSet {
+            guard groupQualities != oldValue else { return }
+            AppSettings.groupQualities = groupQualities
+            reloadFromCache()
+        }
+    }
     /// Sezione aperta nel menu, e quante volte è stata toccata di nuovo: a ogni tocco le sue liste tornano in cima.
     @Published var tab: AppSection = .live
     @Published var scrollTopTick: [AppSection: Int] = [:]
@@ -469,7 +477,7 @@ final class AppModel: ObservableObject {
             try await fetch([("get_live_categories", "live_cats"), ("get_live_streams", "live")], refresh: refresh)
             let (cf, sf) = (file("live_cats"), file("live"))
             let (cats, items) = try await Task.detached { (try XtreamClient.parseCategories(cf), try XtreamClient.parseChannels(sf)) }.value
-            live = library(cats, groupChannels(items, favorites: favorites, single: singleChannelList)) { $0.categoryId }
+            live = library(cats, groupChannels(items, favorites: favorites, single: singleChannelList, byQuality: groupQualities)) { $0.categoryId }
         } catch is CancellationError {
         } catch {
             if let e = error as? XtreamError, e.isAuthError { self.error = e.message } else { self.error = error.localizedDescription }
@@ -722,6 +730,13 @@ final class AppModel: ObservableObject {
         let i = TextHelpers.pickBySpeed(ch.ranks, mbps: mbps)
         notice = "\(Int(mbps.rounded())) Mb/s · \(TextHelpers.qualityLabels[ch.ranks[i]])"
         return i
+    }
+
+    /// Qualità del canale in diretta tra cui scegliere a mano; vuota se ce n'è una sola.
+    func liveQualities(_ ch: Channel) -> [(index: Int, label: String)] {
+        guard groupQualities, ch.ranks.count == ch.alternates.count + 1 else { return [] }
+        let q = TextHelpers.qualityChoices(ch.ranks)
+        return q.count > 1 ? q : []
     }
 
     /// Le altre qualità del canale in diretta, da provare se il flusso si interrompe.

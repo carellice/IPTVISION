@@ -263,6 +263,11 @@ object TextHelpers {
         return fits.maxByOrNull { ranks[it] } ?: ranks.indices.minBy { ranks[it] }
     }
 
+    /** Le qualità tra cui scegliere nel player: indice in [ranks] e nome, dalla migliore, una per qualità. */
+    fun qualityChoices(ranks: List<Int>): List<Pair<Int, String>> =
+        ranks.indices.distinctBy { ranks[it] }.sortedByDescending { ranks[it] }
+            .map { it to qualityLabels[ranks[it]].replaceFirstChar(Char::uppercase) }
+
     /** "Rai 1 FHD" → "Rai 1": il nome da mostrare per un canale raggruppato. */
     fun withoutQuality(name: String): String {
         val words = name.split(' ').filter { w -> w.isNotEmpty() && normalize(w).let { it.isEmpty() || it !in channelQualityTags } }
@@ -277,19 +282,20 @@ object TextHelpers {
 /**
  * Un canale pubblicato in più qualità ("Rai 1 FHD", "Rai 1 HD", "Rai 1 4K") diventa uno solo, "Rai 1",
  * con le altre versioni in [Channel.alternates]. Si raggruppa dentro la stessa categoria. Resta in testa
- * la versione nei preferiti, altrimenti la prima della lista.
+ * la versione nei preferiti, altrimenti la prima della lista. Con [byQuality] spento ogni qualità resta
+ * un canale a sé: si uniscono solo i doppioni con lo stesso nome.
  */
-fun groupChannels(items: List<Channel>, favorites: Set<Int>, single: Boolean = false): List<Channel> {
+fun groupChannels(items: List<Channel>, favorites: Set<Int>, single: Boolean = false, byQuality: Boolean = true): List<Channel> {
     // Elenco unico: lo stesso canale si unisce anche tra categorie diverse e parte dalla qualità migliore;
     // se il flusso si blocca il player gira sulle altre, dalla migliore alla peggiore.
     val groups = LinkedHashMap<Pair<String?, String>, MutableList<Channel>>()
-    for (c in items) groups.getOrPut((if (single) null else c.categoryId) to TextHelpers.channelKey(c.name)) { ArrayList(1) } += c
+    for (c in items) groups.getOrPut((if (single) null else c.categoryId) to if (byQuality) TextHelpers.channelKey(c.name) else TextHelpers.normalize(c.name)) { ArrayList(1) } += c
     return groups.values.map { g0 ->
         val g = if (single) g0.sortedByDescending { TextHelpers.qualityRank(it.name) } else g0
         if (g.size == 1) return@map g[0]
         val main = if (single) g[0] else g.firstOrNull { it.streamId in favorites } ?: g[0]
         main.copy(
-            name = TextHelpers.withoutQuality(main.name),
+            name = if (byQuality) TextHelpers.withoutQuality(main.name) else main.name,
             logo = main.logo ?: g.firstNotNullOfOrNull { it.logo },
             epgId = main.epgId ?: g.firstNotNullOfOrNull { it.epgId },
             alternates = g.filter { it !== main }.map { it.streamId },

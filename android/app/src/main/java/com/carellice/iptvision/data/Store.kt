@@ -69,6 +69,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getBoolean("singleChannelList", false)
         set(v) = p.edit().putBoolean("singleChannelList", v).apply()
 
+    /** Le qualità dello stesso canale ("Rai 1 HD", "Rai 1 FHD") diventano un canale solo, con la scelta della qualità nel player. */
+    var groupQualities: Boolean
+        get() = p.getBoolean("groupQualities", true)
+        set(v) = p.edit().putBoolean("groupQualities", v).apply()
+
     /** Speedtest prima di ogni canale in diretta, per scegliere la qualità che la connessione regge. */
     var speedTest: Boolean
         get() = p.getBoolean("speedTest", false)

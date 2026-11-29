@@ -23,6 +23,8 @@
     sorts: {}, grids: { Movies: true, Series: true }, hideAdult: true,
     // TV in diretta come il digitale terrestre: un elenco unico, senza categorie.
     singleChannelList: false,
+    // Lo stesso canale in più qualità compare una volta sola; nel player si sceglie la qualità.
+    groupQualities: true,
     // Speedtest prima di ogni canale in diretta, per scegliere la qualità.
     speedTest: false,
     // Server di casa (IPTVISION su CasaOS): indirizzo, ultima revisione avuta e l'account IPTV di prima.

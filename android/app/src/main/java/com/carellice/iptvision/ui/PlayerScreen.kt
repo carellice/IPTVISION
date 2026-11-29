@@ -517,6 +517,8 @@ private fun TracksPanel(vm: AppViewModel, close: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val v = pc.tracksVersion
     val audio = pc.tracks(MC.TRACK_TYPE_AUDIO)
     val text = pc.tracks(MC.TRACK_TYPE_TEXT)
+    val qualities = vm.liveQualities()
+    val current = vm.liveQualityIndex()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(50); runCatching { first.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClick = close), contentAlignment = Alignment.Center) {
@@ -524,13 +526,19 @@ private fun TracksPanel(vm: AppViewModel, close: () -> Unit) {
             Modifier.width(420.dp).clip(skinCorners(16.dp)).material(C.Panel).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            item { Text("Audio", color = C.Text2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp)) }
+            if (qualities.isNotEmpty()) {
+                item { Text("Qualità", color = C.Text2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp)) }
+                itemsIndexed(qualities) { n, (i, label) ->
+                    TrackRow(label, i == current, if (n == 0) Modifier.focusRequester(first) else Modifier) { vm.setLiveQuality(i); close() }
+                }
+            }
+            item { Text("Audio", color = C.Text2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp, if (qualities.isEmpty()) 6.dp else 14.dp, 6.dp, 6.dp)) }
             if (audio.isEmpty()) item { Text("Una sola traccia", color = C.Text3, modifier = Modifier.padding(6.dp)) }
             itemsIndexed(audio) { i, t ->
-                TrackRow(t.label, t.selected, if (i == 0) Modifier.focusRequester(first) else Modifier) { pc.selectTrack(t); close() }
+                TrackRow(t.label, t.selected, if (i == 0 && qualities.isEmpty()) Modifier.focusRequester(first) else Modifier) { pc.selectTrack(t); close() }
             }
             item { Text("Sottotitoli", color = C.Text2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp, 14.dp, 6.dp, 6.dp)) }
-            item { TrackRow("Disattivati", text.none { it.selected }, if (audio.isEmpty()) Modifier.focusRequester(first) else Modifier) { pc.disableSubtitles(); close() } }
+            item { TrackRow("Disattivati", text.none { it.selected }, if (audio.isEmpty() && qualities.isEmpty()) Modifier.focusRequester(first) else Modifier) { pc.disableSubtitles(); close() } }
             itemsIndexed(text) { _, t -> TrackRow(t.label, t.selected, Modifier) { pc.selectTrack(t); close() } }
         }
     }

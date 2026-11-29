@@ -433,6 +433,20 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu { PlacementTarget = TracksButton, Placement = PlacementMode.Top, VerticalOffset = -6 };
 
+        var qualities = _vm.LiveQualities();
+        if (qualities.Count > 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "QUALITÀ", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
+            var currentQuality = _vm.LiveQualityIndex();
+            foreach (var (index, label) in qualities)
+            {
+                var mi = new MenuItem { Header = label, IsChecked = index == currentQuality };
+                mi.Click += (_, _) => _vm.SetLiveQuality(index);
+                menu.Items.Add(mi);
+            }
+            menu.Items.Add(new Separator());
+        }
+
         menu.Items.Add(new MenuItem { Header = "AUDIO", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
         var tracks = _vm.Player.GetAudioTracks();
         var current = _vm.Player.CurrentAudioTrack;

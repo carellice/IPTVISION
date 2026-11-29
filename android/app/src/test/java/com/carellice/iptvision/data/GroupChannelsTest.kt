@@ -41,6 +41,20 @@ class GroupChannelsTest {
     }
 
     @Test
+    fun withoutGroupingEveryQualityStaysApart() {
+        val list = listOf(ch(1, "Rai 1 FHD"), ch(2, "Rai 1 HD"), ch(3, "Rai 1 FHD", cat = "2"))
+        assertEquals(listOf("Rai 1 FHD", "Rai 1 HD", "Rai 1 FHD"), groupChannels(list, emptySet(), byQuality = false).map { it.name })
+        val single = groupChannels(list, emptySet(), single = true, byQuality = false)
+        assertEquals(listOf("Rai 1 FHD", "Rai 1 HD"), single.map { it.name })
+        assertEquals(listOf(3), single[0].alternates)
+    }
+
+    @Test
+    fun qualityChoicesOnePerQualityFromTheBest() {
+        assertEquals(listOf(1 to "4K", 3 to "FHD", 0 to "SD"), TextHelpers.qualityChoices(listOf(0, 4, 0, 3)))
+    }
+
+    @Test
     fun keepsLanguagesApartAndCleansName() {
         assertEquals(2, groupChannels(listOf(ch(1, "Sky Sport ITA"), ch(2, "Sky Sport ENG")), emptySet()).size)
         assertEquals("Rai 1", TextHelpers.withoutQuality("Rai 1 | FHD"))

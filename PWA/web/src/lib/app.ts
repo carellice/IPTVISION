@@ -3,7 +3,7 @@ import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Epis
 import { type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
-import { type Entry, groupVariants, pickBySpeed, qualityLabels } from '../../../shared/text.ts'
+import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels } from '../../../shared/text.ts'
 import { ApiError, api } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
@@ -39,6 +39,8 @@ type DeviceSettings = {
   autoPlayLast: boolean
   /** Live TV like digital terrestrial: one list, no categories. */
   singleChannelList: boolean
+  /** The same channel in several qualities shows once; the quality is chosen in the player. */
+  groupQualities: boolean
   /** Before every live channel, a quick speed test picks the quality the connection carries. */
   speedTest: boolean
   lastStreamId: number | null
@@ -50,7 +52,7 @@ type DeviceSettings = {
 const settingsKey = (user: string) => `iptvision.settings.${user.toLowerCase()}`
 
 function loadSettings(user: string): DeviceSettings {
-  const defaults: DeviceSettings = { autoPlayLast: false, singleChannelList: false, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
+  const defaults: DeviceSettings = { autoPlayLast: false, singleChannelList: false, groupQualities: true, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey(user)) ?? '{}') } } catch { return defaults }
 }
 
@@ -414,7 +416,7 @@ const cacheKey = (kind: string) => `${app.username.toLowerCase()}|${app.xtream?.
 
 function rebuildLibraries() {
   const h = app.hideAdult
-  if (app.rawLive) app.live = library(app.rawLive.categories, groupChannels(app.rawLive.items, app.favorites, app.settings.singleChannelList), (c) => c.categoryId, h)
+  if (app.rawLive) app.live = library(app.rawLive.categories, groupChannels(app.rawLive.items, app.favorites, app.settings.singleChannelList, app.settings.groupQualities), (c) => c.categoryId, h)
   if (app.rawMovies) app.movies = library(app.rawMovies.categories, app.rawMovies.items, (m) => m.categoryId, h)
   if (app.rawSeries) app.series = library(app.rawSeries.categories, app.rawSeries.items, (s) => s.categoryId, h)
 }
@@ -537,6 +539,42 @@ export function ensureSeries(force = false) {
 /** Live TV with the single list: always "Tutti", no categories to go back to. */
 export function liveLocked(s: Section): boolean {
   return s === 'Live' && app.settings.singleChannelList
+}
+
+export function setGroupQualities(value: boolean) {
+  app.settings = { ...app.settings, groupQualities: value }
+  saveSettings()
+  delete app.open.Live
+  rebuildLibraries()
+  emit()
+}
+
+/** Qualities of the live channel to choose by hand; empty when there is only one. */
+export function liveQualities(): { index: number; label: string }[] {
+  const p = app.playing
+  if (p?.kind !== 'Live' || !app.settings.groupQualities) return []
+  const ch = p.channel
+  if (!ch.ranks || ch.ranks.length !== (ch.alternates?.length ?? 0) + 1) return []
+  const q = qualityChoices(ch.ranks)
+  return q.length > 1 ? q : []
+}
+
+/** The version of the live channel playing now, to tick it in the list. */
+export function liveQualityIndex(): number {
+  const p = app.playing
+  if (p?.kind !== 'Live') return -1
+  return [p.channel.streamId, ...(p.channel.alternates ?? [])].indexOf(player.liveId ?? -1)
+}
+
+/** Switches by hand to version i of the live channel; the others stay as fallback if the stream stalls. */
+export function setLiveQuality(i: number, label: string) {
+  const p = app.playing
+  if (p?.kind !== 'Live') return
+  const ids = [p.channel.streamId, ...(p.channel.alternates ?? [])]
+  speedRun++
+  player.play({ kind: 'live', id: ids[i], alternates: ids.filter((_, j) => j !== i) })
+  toast(label)
+  emit()
 }
 
 export function setSingleChannelList(value: boolean) {

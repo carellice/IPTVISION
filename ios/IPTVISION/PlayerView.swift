@@ -123,6 +123,22 @@ struct PlayerView: View {
 
     private var tracksMenu: some View {
         Menu {
+            let qualities: [(index: Int, label: String)] = { if case .live(let ch, _)? = model.playing { return model.liveQualities(ch) } else { return [] } }()
+            if case .live(let ch, _)? = model.playing, !qualities.isEmpty {
+                Section("Qualità") {
+                    ForEach(qualities, id: \.index) { q in
+                        let urls = model.liveUrls(ch, first: q.index)
+                        Button {
+                            if let main = urls.first {
+                                player.play(main, live: true, start: 0, alternates: Array(urls.dropFirst()))
+                                model.notice = q.label
+                            }
+                        } label: {
+                            if player.currentUrl == urls.first { Label(q.label, systemImage: "checkmark") } else { Text(q.label) }
+                        }
+                    }
+                }
+            }
             let audio = player.audioTracks
             if audio.count > 1 {
                 Section("Audio") {
@@ -143,7 +159,7 @@ struct PlayerView: View {
                     }
                 }
             }
-            if audio.count <= 1 && subs.isEmpty { Text("Nessuna traccia alternativa") }
+            if audio.count <= 1 && subs.isEmpty && qualities.isEmpty { Text("Nessuna traccia alternativa") }
         } label: {
             Image(systemName: "captions.bubble").font(.title3).padding(10)
         }

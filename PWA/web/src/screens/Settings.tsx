@@ -3,7 +3,7 @@ import { ActionButton, Clickable, Dialog, Pill, SectionTitle, Switch, TextButton
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
 import { type Skin, setSkin, useSkin } from '../lib/skin.ts'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setHideAdult, setSingleChannelList, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
@@ -111,6 +111,8 @@ export function SettingsSection() {
           checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
         <Toggle title="Canali in un elenco unico" subtitle="Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore."
           checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
+        <Toggle title="Raggruppa i canali per qualità" subtitle="Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé."
+          checked={app.settings.groupQualities} onChange={setGroupQualities} />
         <Toggle title="Speedtest all'avvio dei canali" subtitle="Prima di ogni canale in diretta misura la velocità del server di casa e di questo dispositivo e sceglie la qualità che la connessione regge."
           checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
         <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome."

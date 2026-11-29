@@ -37,6 +37,12 @@ enum AppSettings {
         set { d.set(newValue, forKey: "singleChannelList") }
     }
 
+    /// Le qualità dello stesso canale diventano un canale solo, con la scelta della qualità nel player.
+    static var groupQualities: Bool {
+        get { d.object(forKey: "groupQualities") as? Bool ?? true }
+        set { d.set(newValue, forKey: "groupQualities") }
+    }
+
     /// Speedtest prima di ogni canale in diretta, per scegliere la qualità che la connessione regge.
     static var speedTest: Bool {
         get { d.bool(forKey: "speedTest") }

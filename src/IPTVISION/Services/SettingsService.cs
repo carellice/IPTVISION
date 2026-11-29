@@ -25,6 +25,8 @@ public sealed class AppSettings
     public bool AutoPlayLastChannel { get; set; } = true;
     /// <summary>TV in diretta come il digitale terrestre: un elenco unico, senza categorie.</summary>
     public bool SingleChannelList { get; set; }
+    /// <summary>Le qualità dello stesso canale ("Rai 1 HD", "Rai 1 FHD") diventano un canale solo, con la scelta della qualità nel player.</summary>
+    public bool GroupQualities { get; set; } = true;
     /// <summary>Speedtest prima di ogni canale in diretta, per scegliere la qualità che la connessione regge.</summary>
     public bool LiveSpeedTest { get; set; }
     public bool StartInTvMode { get; set; }

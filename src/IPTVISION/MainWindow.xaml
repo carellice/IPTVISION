@@ -1295,6 +1295,13 @@
                                                        Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GroupQualities}" Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Raggruppa i canali per qualità" />
+                                            <TextBlock Text="Lo stesso canale in FHD, HD, 4K… compare una volta sola e nel player scegli la qualità dal pulsante Audio e sottotitoli. Spenta, ogni qualità è un canale a sé"
+                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
                                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding LiveSpeedTest}" Margin="0,6,0,0">
                                         <StackPanel>
                                             <TextBlock Text="Speedtest all'avvio dei canali" />
@@ -2152,7 +2159,7 @@
                                             </TextBlock>
                                         </Button>
                                         <Button x:Name="TracksButton" Style="{StaticResource OverlayButton}" Content="&#xE8D6;" FontSize="15"
-                                                Click="TracksButton_Click" ToolTip="Audio, sottotitoli e formato immagine" />
+                                                Click="TracksButton_Click" ToolTip="Qualità, audio, sottotitoli e formato immagine" />
                                         <Button Style="{StaticResource OverlayButton}" Command="{Binding ToggleMuteCommand}" ToolTip="Muto (M)" Margin="6,0,0,0">
                                             <TextBlock Style="{StaticResource Icon}" FontSize="16">
                                                 <TextBlock.Text>

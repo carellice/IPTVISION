@@ -505,19 +505,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // la sua categoria. Resta in testa la versione nei preferiti, altrimenti la prima della lista.
         // Elenco unico: lo stesso canale si unisce anche tra categorie diverse e parte dalla qualità migliore;
         // se il flusso si blocca il player gira sulle altre, dalla migliore alla peggiore.
+        // Senza "Raggruppa i canali per qualità" ogni qualità resta un canale a sé: si uniscono solo i doppioni.
         var single = _settings.SingleChannelList;
+        var byQuality = _settings.GroupQualities;
+        string? Shown(string name) => byQuality ? TextHelpers.WithoutQuality(name) : null;
         _all = chans
             .GroupBy(c => c.StreamId).Select(g => g.First())
-            .GroupBy(c => (single ? null : c.CategoryId, TextHelpers.ChannelKey(c.Name)))
+            .GroupBy(c => (single ? null : c.CategoryId, byQuality ? TextHelpers.ChannelKey(c.Name) : TextHelpers.Normalize(c.Name)))
             .Select(g =>
             {
                 var list = single ? g.OrderByDescending(d => TextHelpers.QualityRank(d.Name)).ToList() : g.ToList();
                 if (list.Count == 1) return new Channel(list[0]) { IsFavorite = _settings.Favorites.Contains(list[0].StreamId) };
                 if (single)
-                    return new Channel(list[0], TextHelpers.WithoutQuality(list[0].Name), list.Skip(1).ToList())
+                    return new Channel(list[0], Shown(list[0].Name), list.Skip(1).ToList())
                         { IsFavorite = list.Any(d => _settings.Favorites.Contains(d.StreamId)) };
                 var main = list.FirstOrDefault(d => _settings.Favorites.Contains(d.StreamId)) ?? list[0];
-                return new Channel(main, TextHelpers.WithoutQuality(main.Name), list.Where(d => d != main).ToList())
+                return new Channel(main, Shown(main.Name), list.Where(d => d != main).ToList())
                     { IsFavorite = _settings.Favorites.Contains(main.StreamId) };
             })
             .ToList();
@@ -578,6 +581,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ScheduleSave();
             ReapplyHidden();
             if (IsTvMode && Mode == LibraryMode.Live) ShowTvCategories(0);
+        }
+    }
+
+    public bool GroupQualities
+    {
+        get => _settings.GroupQualities;
+        set
+        {
+            if (_settings.GroupQualities == value) return;
+            _settings.GroupQualities = value;
+            OnPropertyChanged();
+            ScheduleSave();
+            ReapplyHidden();
         }
     }
 
@@ -1018,6 +1034,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var pick = mbps is { } m ? TextHelpers.PickBySpeed(ch.Ranks, m) : 0;
         if (mbps is { } shown) ShowToast($"{Math.Round(shown)} Mb/s · {TextHelpers.QualityLabels[ch.Ranks[pick]]}");
         Start(pick);
+    }
+
+    /// <summary>Qualità del canale in diretta tra cui scegliere a mano; vuota se ce n'è una sola.</summary>
+    public IReadOnlyList<(int Index, string Label)> LiveQualities()
+    {
+        if (IsVod || !_settings.GroupQualities || CurrentChannel is not { } ch || ch.Ranks.Count != ch.Alternates.Count + 1) return [];
+        var q = TextHelpers.QualityChoices(ch.Ranks);
+        return q.Count > 1 ? q : [];
+    }
+
+    /// <summary>La versione del canale in diretta che sta suonando, per segnarla nel menu.</summary>
+    public int LiveQualityIndex()
+    {
+        if (CurrentChannel is not { } ch || _client is not { } client) return -1;
+        int[] ids = [ch.StreamId, .. ch.Alternates];
+        return Array.FindIndex(ids, id => client.GetLiveUrl(id, _settings.OutputFormat) == Player.CurrentUrl);
+    }
+
+    /// <summary>Passa a mano alla versione <paramref name="i"/> del canale in diretta; le altre restano di riserva.</summary>
+    public void SetLiveQuality(int i)
+    {
+        if (CurrentChannel is not { } ch || _client is not { } client) return;
+        int[] ids = [ch.StreamId, .. ch.Alternates];
+        ++_speedRun;
+        Player.Play(client.GetLiveUrl(ids[i], _settings.OutputFormat),
+            alternates: ids.Where((_, j) => j != i).Select(id => client.GetLiveUrl(id, _settings.OutputFormat)).ToList());
+        ShowToast(TextHelpers.QualityChoices([ch.Ranks[i]])[0].Label);
     }
 
     public bool LiveSpeedTest

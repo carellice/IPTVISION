@@ -141,13 +141,15 @@ window.IPTV = IPTV;
   /**
    * Lo stesso canale in più qualità diventa uno solo, "Rai 1", con le altre versioni in alternates: si provano
    * se il flusso si blocca. Si raggruppa dentro la stessa categoria; resta in testa la versione nei preferiti.
+   * Con byQuality === false ogni qualità resta un canale a sé: si uniscono solo i doppioni con lo stesso nome.
    */
-  function groupChannels(items, favorites, single) {
+  function groupChannels(items, favorites, single, byQuality) {
+    var grouped = byQuality !== false;
     // Elenco unico: lo stesso canale si unisce anche tra categorie diverse e parte dalla qualità migliore;
     // se il flusso si blocca il player gira sulle altre, dalla migliore alla peggiore.
     var groups = {}, order = [];
     items.forEach(function (c) {
-      var k = (single ? '' : c.categoryId) + '|' + channelKey(c.name);
+      var k = (single ? '' : c.categoryId) + '|' + (grouped ? channelKey(c.name) : normalize(c.name));
       if (!groups[k]) { groups[k] = []; order.push(k); }
       groups[k].push(c);
     });
@@ -157,13 +159,23 @@ window.IPTV = IPTV;
         .sort(function (a, b) { return b.r - a.r || a.i - b.i; }).map(function (x) { return x.c; });
       if (g.length === 1) return g[0];
       var main = single ? g[0] : g.filter(function (c) { return favorites.indexOf(c.streamId) >= 0; })[0] || g[0];
-      var name = withoutQuality(main.name), out = {};
+      var name = grouped ? withoutQuality(main.name) : main.name, out = {};
       for (var p in main) out[p] = main[p];
       out.name = name; out.key = normalize(name); out.initials = initials(name);
       out.logo = main.logo || g.map(function (c) { return c.logo; }).filter(Boolean)[0] || null;
       out.alternates = g.filter(function (c) { return c !== main; }).map(function (c) { return c.streamId; });
       out.ranks = [main].concat(g.filter(function (c) { return c !== main; })).map(function (c) { return qualityRank(c.name); });
       return out;
+    });
+  }
+
+  /** Le qualità tra cui scegliere nel player: { index, label } con l'indice in ranks, dalla migliore, una per qualità. */
+  function qualityChoices(ranks) {
+    var seen = {}, out = [];
+    ranks.forEach(function (r, i) { if (!seen[r]) { seen[r] = true; out.push({ index: i, rank: r }); } });
+    return out.sort(function (a, b) { return b.rank - a.rank; }).map(function (q) {
+      var l = QUALITY_LABELS[q.rank];
+      return { index: q.index, label: l.charAt(0).toUpperCase() + l.slice(1) };
     });
   }
 
@@ -319,7 +331,7 @@ window.IPTV = IPTV;
   }
 
   IPTV.u = {
-    h: h, append: append, normalize: normalize, initials: initials, variantKey: variantKey, qualityOf: qualityOf, groupChannels: groupChannels, channelKey: channelKey,
+    h: h, append: append, normalize: normalize, initials: initials, variantKey: variantKey, qualityOf: qualityOf, groupChannels: groupChannels, qualityChoices: qualityChoices, channelKey: channelKey,
     techResolution: techResolution, techDetails: techDetails,
     groupVariants: groupVariants, joinMeta: joinMeta, formatTime: formatTime, clock: clock, today: today,
     fetchTimeout: fetchTimeout, delay: delay, toast: toast, pickBySpeed: pickBySpeed, downloadSpeed: downloadSpeed, qualityLabels: QUALITY_LABELS, art: art, progressBar: progressBar,

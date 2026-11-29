@@ -106,6 +106,9 @@ public sealed class PlayerService : IDisposable
     public int Attempt { get; private set; }
     public int NetworkCachingMs { get; set; }
     public bool IsActive => _url != null;
+
+    /// <summary>L'indirizzo che sta suonando adesso (dopo un cambio automatico di qualità può non essere il primo).</summary>
+    public string? CurrentUrl => _url;
     public bool IsLive => _live;
 
     /// <summary>Posizione corrente in ms (film/episodi).</summary>

@@ -88,6 +88,8 @@ export class PlayerController {
 
   get isActive() { return this.source != null }
   get isLive() { return this.source?.kind === 'live' }
+  /** The live stream playing now (after an automatic quality switch it may not be the first). */
+  get liveId() { return this.source?.kind === 'live' ? this.source.id : null }
 
   constructor() {
     window.setInterval(() => this.watchdog(), 1000)

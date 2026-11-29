@@ -588,6 +588,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Library(cats.filter { it.id !in hidden && by[it.id]?.isNotEmpty() == true }, visible, by)
     }
 
+    fun setGroupQualities(value: Boolean) {
+        settings.groupQualities = value
+        setSingleChannelList(settings.singleChannelList)
+    }
+
     fun setSingleChannelList(value: Boolean) {
         settings.singleChannelList = value
         liveOpen = null
@@ -616,7 +621,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!f.exists()) return null
         return try {
             val cats = file("live_cats", key).takeIf { it.exists() }?.let(XtreamClient::parseCategories) ?: emptyList()
-            library(cats, groupChannels(XtreamClient.parseChannels(f), settings.favorites, settings.singleChannelList), Channel::categoryId)
+            library(cats, groupChannels(XtreamClient.parseChannels(f), settings.favorites, settings.singleChannelList, settings.groupQualities), Channel::categoryId)
         } catch (e: Exception) {
             Log.w("Cache canali illeggibile", e); null
         }
@@ -1257,6 +1262,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else start(0)
         ensureShortEpg(ch)
         if (screen != Screen.Player) push(Screen.Player)
+    }
+
+    /** Qualità del canale in diretta tra cui scegliere a mano (indice della versione e nome); vuota se ce n'è una sola. */
+    fun liveQualities(): List<Pair<Int, String>> {
+        val ch = (playing as? Playing.Live)?.channel ?: return emptyList()
+        if (!settings.groupQualities || ch.ranks.size != ch.alternates.size + 1) return emptyList()
+        return TextHelpers.qualityChoices(ch.ranks).takeIf { it.size > 1 } ?: emptyList()
+    }
+
+    /** La versione del canale in diretta che sta suonando, per segnarla nell'elenco delle qualità. */
+    fun liveQualityIndex(): Int {
+        val ch = (playing as? Playing.Live)?.channel ?: return -1
+        val c = client ?: return -1
+        return (listOf(ch.streamId) + ch.alternates).indexOfFirst { c.liveUrl(it, settings.outputFormat) == player.currentUrl }
+    }
+
+    /** Passa a mano alla versione [i] del canale in diretta; le altre restano di riserva se il flusso si blocca. */
+    fun setLiveQuality(i: Int) {
+        val ch = (playing as? Playing.Live)?.channel ?: return
+        val c = client ?: return
+        val ids = listOf(ch.streamId) + ch.alternates
+        speedJob?.cancel()
+        player.play(c.liveUrl(ids[i], settings.outputFormat), live = true,
+            alternates = ids.filterIndexed { j, _ -> j != i }.map { c.liveUrl(it, settings.outputFormat) })
+        notice = TextHelpers.qualityLabels[ch.ranks[i]].replaceFirstChar(Char::uppercase)
     }
 
     /** Canale successivo (+1) o precedente (-1) nella lista da cui è stato aperto. */

@@ -33,6 +33,9 @@ final class Player: ObservableObject {
         }
     }
 
+    /// L'indirizzo che sta suonando adesso (dopo un cambio automatico di qualità può non essere il primo).
+    var currentUrl: URL? { url }
+
     func play(_ url: URL, live: Bool, start: Double, alternates: [URL] = []) {
         self.url = url
         self.live = live

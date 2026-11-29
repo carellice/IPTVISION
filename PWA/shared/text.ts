@@ -78,6 +78,14 @@ export function qualityRank(name: string): number {
 const qualityMbps = [2, 4, 5, 9, 25]
 export const qualityLabels = ['SD', 'qualità standard', 'HD', 'FHD', '4K']
 
+/** The qualities to choose from in the player: index in ranks and label, best first, one per quality. */
+export function qualityChoices(ranks: number[]): { index: number; label: string }[] {
+  const seen = new Set<number>()
+  return ranks.map((r, index) => ({ r, index })).filter(({ r }) => !seen.has(r) && !!seen.add(r))
+    .sort((a, b) => b.r - a.r)
+    .map(({ r, index }) => ({ index, label: qualityLabels[r][0].toUpperCase() + qualityLabels[r].slice(1) }))
+}
+
 /** The version to start from with [mbps] of speed: the best quality it carries, else the lowest. */
 export function pickBySpeed(ranks: number[], mbps: number): number {
   let pick = -1

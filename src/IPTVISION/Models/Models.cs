@@ -327,6 +327,11 @@ public static class TextHelpers
         return pick >= 0 ? pick : low;
     }
 
+    /// <summary>Le qualità tra cui scegliere nel player: indice in <paramref name="ranks"/> e nome, dalla migliore, una per qualità.</summary>
+    public static IReadOnlyList<(int Index, string Label)> QualityChoices(IReadOnlyList<int> ranks) =>
+        Enumerable.Range(0, ranks.Count).DistinctBy(i => ranks[i]).OrderByDescending(i => ranks[i])
+            .Select(i => (i, char.ToUpperInvariant(QualityLabels[ranks[i]][0]) + QualityLabels[ranks[i]][1..])).ToList();
+
     /// <summary>"Rai 1 FHD" → "Rai 1": il nome da mostrare per un canale raggruppato.</summary>
     public static string WithoutQuality(string name)
     {

@@ -6,7 +6,7 @@ import { clock, episodeLabel, episodeTitle, formatTime } from '../../../shared/t
 import { ActionButton, Artwork, Badge, Clickable, Icon, type IconName, ProgressLine, Spinner } from '../components/ui.tsx'
 import { spring } from '../components/motion.ts'
 import {
-  addBackHandler, app, back, cancelCountdown, guideOf, nextEpisode, playChannel, playChannelNumber, playEpisodeOffset, player, toggleFavorite, useApp, zap,
+  addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, playChannel, playChannelNumber, playEpisodeOffset, player, setLiveQuality, toggleFavorite, useApp, zap,
 } from '../lib/app.ts'
 
 // ui/PlayerScreen.kt: full screen video, info and controls overlays that hide by themselves,
@@ -354,12 +354,20 @@ function ChannelPanel({ close }: { close: () => void }) {
 
 function TracksPanel({ close }: { close: () => void }) {
   const audio = player.audioTracks
+  const qualities = liveQualities()
+  const current = liveQualityIndex()
   return (
     <div style={{ position: 'absolute', inset: 0, background: '#00000099', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       onClick={(e) => { e.stopPropagation(); close() }}>
       <div className="scroll" onClick={(e) => e.stopPropagation()}
         style={{ width: 420, maxWidth: 'calc(100% - 32px)', maxHeight: 'calc(100% - 32px)', borderRadius: 16, background: 'var(--panel)', padding: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ color: 'var(--text2)', fontWeight: 700, padding: 6 }}>Audio</div>
+        {qualities.length > 0 && <>
+          <div style={{ color: 'var(--text2)', fontWeight: 700, padding: 6 }}>Qualità</div>
+          {qualities.map((q) => (
+            <TrackRow key={q.index} label={q.label} selected={q.index === current} onClick={() => { setLiveQuality(q.index, q.label); close() }} />
+          ))}
+        </>}
+        <div style={{ color: 'var(--text2)', fontWeight: 700, padding: qualities.length ? '14px 6px 6px' : 6 }}>Audio</div>
         {audio.length <= 1 && <div style={{ color: 'var(--text3)', padding: 6 }}>Una sola traccia</div>}
         {audio.length > 1 && audio.map((t) => (
           <TrackRow key={t.index} label={t.label} selected={t.selected} onClick={() => { player.selectAudio(t.index); close() }} />

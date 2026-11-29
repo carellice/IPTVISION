@@ -26,11 +26,12 @@ struct Channel: Identifiable, Hashable {
 /// categoria. Resta in testa la versione nei preferiti, altrimenti la prima della lista.
 /// Elenco unico (single): lo stesso canale si unisce anche tra categorie diverse e parte dalla qualità migliore;
 /// se il flusso si interrompe il player gira sulle altre, dalla migliore alla peggiore.
-func groupChannels(_ items: [Channel], favorites: Set<Int>, single: Bool = false) -> [Channel] {
+/// Con byQuality spento ogni qualità resta un canale a sé: si uniscono solo i doppioni con lo stesso nome.
+func groupChannels(_ items: [Channel], favorites: Set<Int>, single: Bool = false, byQuality: Bool = true) -> [Channel] {
     var groups: [String: [Channel]] = [:]
     var order: [String] = []
     for c in items {
-        let k = (single ? "" : c.categoryId ?? "") + "|" + TextHelpers.channelKey(c.name)
+        let k = (single ? "" : c.categoryId ?? "") + "|" + (byQuality ? TextHelpers.channelKey(c.name) : TextHelpers.normalize(c.name))
         if groups[k] == nil { order.append(k) }
         groups[k, default: []].append(c)
     }
@@ -45,7 +46,7 @@ func groupChannels(_ items: [Channel], favorites: Set<Int>, single: Bool = false
         }
         if g.count == 1 { return g[0] }
         let main = single ? g[0] : g.first { favorites.contains($0.streamId) } ?? g[0]
-        let name = TextHelpers.withoutQuality(main.name)
+        let name = byQuality ? TextHelpers.withoutQuality(main.name) : main.name
         return Channel(streamId: main.streamId, num: main.num, name: name, logo: main.logo ?? g.compactMap(\.logo).first,
                        categoryId: main.categoryId, epgId: main.epgId ?? g.compactMap(\.epgId).first,
                        searchKey: TextHelpers.normalize(name), alternates: g.filter { $0.streamId != main.streamId }.map(\.streamId),
@@ -255,6 +256,15 @@ enum TextHelpers {
     /// Mb/s che serve a ogni qualità per non bloccarsi, per qualityRank: SD, senza sigla, HD, FHD, 4K.
     private static let qualityMbps: [Double] = [2, 4, 5, 9, 25]
     static let qualityLabels = ["SD", "qualità standard", "HD", "FHD", "4K"]
+
+    /// Le qualità tra cui scegliere nel player: indice in ranks e nome, dalla migliore, una per qualità.
+    static func qualityChoices(_ ranks: [Int]) -> [(index: Int, label: String)] {
+        var seen = Set<Int>()
+        return ranks.indices.filter { seen.insert(ranks[$0]).inserted }.sorted { ranks[$0] > ranks[$1] }.map { i in
+            let l = qualityLabels[ranks[i]]
+            return (i, l.prefix(1).uppercased() + l.dropFirst())
+        }
+    }
 
     /// La versione da cui partire con mbps di velocità: la qualità migliore che regge, se no la più bassa.
     static func pickBySpeed(_ ranks: [Int], mbps: Double) -> Int {
