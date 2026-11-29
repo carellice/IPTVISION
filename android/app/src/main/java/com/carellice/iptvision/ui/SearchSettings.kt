@@ -232,6 +232,10 @@ fun SettingsSection(vm: AppViewModel) {
         Toggle("Canali in un elenco unico", "Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore.", vm.settings.singleChannelList) {
             vm.setSingleChannelList(it)
         }
+        if (!vm.isTv) Toggle("Gesti per volume e luminosità", "Nel player trascina in verticale: a destra il volume, a sinistra la luminosità. Spenta, nei comandi del player ci sono i pulsanti che aprono gli slider.", vm.settings.playerGestures) {
+            vm.settings.playerGestures = it
+            vm.refreshUi()
+        }
         Toggle("Raggruppa i canali per qualità", "Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé.", vm.settings.groupQualities) {
             vm.setGroupQualities(it)
         }

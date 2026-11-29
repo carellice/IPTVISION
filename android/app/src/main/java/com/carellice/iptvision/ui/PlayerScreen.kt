@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +136,8 @@ fun PlayerScreen(vm: AppViewModel) {
     var interaction by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(false) }
+    // Slider aperto dai pulsanti, quando i gesti sono spenti: true = volume, false = luminosità.
+    var level by remember { mutableStateOf<Boolean?>(null) }
     var digits by remember { mutableStateOf("") }
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
@@ -153,14 +156,14 @@ fun PlayerScreen(vm: AppViewModel) {
     val itemKey = when (p) { is Playing.Live -> "c${p.channel.streamId}"; is Playing.Film -> p.movie.key; is Playing.Ep -> p.episode.key }
     LaunchedEffect(itemKey) { if (overlay == Overlay.None) show(Overlay.Info) }
     LaunchedEffect(overlay, interaction, pc.state) {
-        if (overlay != Overlay.None && pc.state == PlaybackState.Playing && !tracks) {
+        if (overlay != Overlay.None && pc.state == PlaybackState.Playing && !tracks && level == null) {
             delay(if (overlay == Overlay.Info) 4000 else 6000)
             overlay = Overlay.None
         }
     }
-    LaunchedEffect(overlay, panel, tracks) {
+    LaunchedEffect(overlay, panel, tracks, level) {
         when {
-            panel || tracks -> {}
+            panel || tracks || level != null -> {}
             overlay == Overlay.Controls -> runCatching { playFocus.requestFocus() }
             else -> runCatching { rootFocus.requestFocus() }
         }
@@ -177,6 +180,7 @@ fun PlayerScreen(vm: AppViewModel) {
         when {
             locked -> { unlockShown = true; lockTaps++ }
             tracks -> tracks = false
+            level != null -> level = null
             panel -> panel = false
             overlay == Overlay.Controls -> overlay = Overlay.None
             else -> vm.back()
@@ -201,7 +205,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 // Con i comandi a schermo le frecce spostano il focus tra i pulsanti: prima arrivavano qui,
                 // ▶ mostrava le informazioni e ◀ l'elenco canali, e i comandi sparivano. Ogni tasto li tiene a schermo.
                 // Pannello canali o audio e sottotitoli aperti: i tasti sono tutti loro.
-                if (panel || tracks || locked) return@onKeyEvent false
+                if (panel || tracks || level != null || locked) return@onKeyEvent false
                 if (overlay == Overlay.Controls) {
                     interaction++
                     if (code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_DPAD_RIGHT ||
@@ -230,22 +234,18 @@ fun PlayerScreen(vm: AppViewModel) {
                 true
             }
             // Telefono: trascinando in verticale sulla metà destra cambia il volume, sulla sinistra la luminosità.
-            .then(if (vm.isTv || locked) Modifier else Modifier.pointerInput(Unit) {
-                val audio = activity.getSystemService(AudioManager::class.java)
-                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            .then(if (vm.isTv || locked || !vm.settings.playerGestures) Modifier else Modifier.pointerInput(Unit) {
                 var right = false
                 var level = 0f
                 detectVerticalDragGestures(
                     onDragStart = { o ->
                         right = o.x > size.width / 2
-                        level = if (right) audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
-                        else activity.window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+                        level = getLevel(activity, right)
                     },
                     onVerticalDrag = { change, dy ->
                         change.consume()
                         level = (level - dy / (size.height * 0.8f)).coerceIn(0f, 1f)
-                        if (right) audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).roundToInt(), 0)
-                        else activity.window.attributes = activity.window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) }
+                        setLevel(activity, right, level)
                         gesture = right to level
                     },
                 )
@@ -305,7 +305,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     InfoBlock(vm, p)
                     if (overlay == Overlay.Controls) {
                         VSpace(14.dp)
-                        Controls(vm, p, playFocus, onChannels = { panel = true }, onTracks = { tracks = true }, onAny = { interaction++ },
+                        Controls(vm, p, playFocus, onChannels = { panel = true }, onTracks = { tracks = true }, onLevel = { level = it }, onAny = { interaction++ },
                             onLock = { locked = true; overlay = Overlay.None; unlockShown = true; lockTaps++ })
                     } else if (vm.isTv) {
                         VSpace(10.dp)
@@ -323,6 +323,8 @@ fun PlayerScreen(vm: AppViewModel) {
         }
 
         if (tracks) TracksPanel(vm) { tracks = false }
+
+        level?.let { vol -> LevelPanel(activity, vol) { level = null } }
 
         if (!locked) {
             vm.nextEpisodeCountdown?.let { s -> NextEpisodeCard(vm, s, Modifier.align(Alignment.BottomEnd)) }
@@ -436,7 +438,7 @@ private fun InfoBlock(vm: AppViewModel, p: Playing) {
 }
 
 @Composable
-private fun Controls(vm: AppViewModel, p: Playing, playFocus: FocusRequester, onChannels: () -> Unit, onTracks: () -> Unit, onAny: () -> Unit, onLock: () -> Unit) {
+private fun Controls(vm: AppViewModel, p: Playing, playFocus: FocusRequester, onChannels: () -> Unit, onTracks: () -> Unit, onLevel: (Boolean) -> Unit, onAny: () -> Unit, onLock: () -> Unit) {
     val pc = vm.player
     val paused = pc.state == PlaybackState.Paused
     if (p !is Playing.Live && pc.durationMs > 0) {
@@ -468,7 +470,52 @@ private fun Controls(vm: AppViewModel, p: Playing, playFocus: FocusRequester, on
             }
         }
         RoundButton(Icons.Default.Subtitles, "Audio e sottotitoli", onClick = act(onTracks))
+        if (!vm.isTv && !vm.settings.playerGestures) {
+            RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Volume", onClick = act { onLevel(true) })
+            RoundButton(Icons.Filled.BrightnessMedium, "Luminosità", onClick = act { onLevel(false) })
+        }
         if (!vm.isTv) RoundButton(Icons.Default.Lock, "Blocca comandi", onClick = onLock)
+    }
+}
+
+/** Volume (0..1) del dispositivo, oppure luminosità del player (quella di sistema se non è stata cambiata). */
+private fun getLevel(activity: Activity, volume: Boolean): Float {
+    if (!volume) return activity.window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+    val audio = activity.getSystemService(AudioManager::class.java)
+    return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+}
+
+private fun setLevel(activity: Activity, volume: Boolean, level: Float) {
+    if (!volume) {
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) }
+        return
+    }
+    val audio = activity.getSystemService(AudioManager::class.java)
+    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0)
+}
+
+/** Slider di volume o luminosità aperto dai pulsanti del player; si chiude toccando fuori o con Indietro. */
+@Composable
+private fun LevelPanel(activity: Activity, volume: Boolean, close: () -> Unit) {
+    var value by remember(volume) { mutableFloatStateOf(getLevel(activity, volume)) }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClick = close), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.width(420.dp).clip(skinCorners(16.dp)).material(C.Panel)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (volume) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.BrightnessMedium, if (volume) "Volume" else "Luminosità",
+                tint = C.Text, modifier = Modifier.size(26.dp))
+            HSpace(12.dp)
+            Slider(
+                value = value,
+                onValueChange = { value = it; setLevel(activity, volume, it) },
+                modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = C.Accent, inactiveTrackColor = C.StrokeStrong),
+            )
+            HSpace(12.dp)
+            Text("${(value * 100).roundToInt()}%", color = C.Text, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+        }
     }
 }
 

@@ -74,6 +74,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getBoolean("groupQualities", true)
         set(v) = p.edit().putBoolean("groupQualities", v).apply()
 
+    /** Telefono: trascinando in verticale sul player si cambiano volume e luminosità; spento, ci sono i pulsanti con gli slider. */
+    var playerGestures: Boolean
+        get() = p.getBoolean("playerGestures", true)
+        set(v) = p.edit().putBoolean("playerGestures", v).apply()
+
     /** Speedtest prima di ogni canale in diretta, per scegliere la qualità che la connessione regge. */
     var speedTest: Boolean
         get() = p.getBoolean("speedTest", false)
