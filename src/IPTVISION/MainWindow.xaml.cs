@@ -157,13 +157,7 @@ public partial class MainWindow : Window
         EmptyState.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
 
-        var what = _vm.Mode switch { LibraryMode.Movies => "film", LibraryMode.Series => "serie", _ => "canale" };
-        if (!string.IsNullOrWhiteSpace(_vm.SearchText))
-        {
-            EmptyGlyph.Text = "";
-            EmptyText.Text = $"Nessun {what} trovato per “{_vm.SearchText.Trim()}”";
-        }
-        else if (_vm.SelectedCategory?.IsFavorites == true)
+        if (_vm.SelectedCategory?.IsFavorites == true)
         {
             EmptyGlyph.Text = "";
             EmptyText.Text = "Nessun preferito.\nPassa sopra un canale e tocca la stella, oppure premi P mentre lo guardi.";
@@ -528,6 +522,34 @@ public partial class MainWindow : Window
             _ => key,
         };
 
+        // Pagina della ricerca: frecce e Invio vanno alla casella e ai risultati; Esc torna indietro.
+        if (_vm.IsSearchOpen && !(ctrl && key is Key.F or Key.M))
+        {
+            if (SearchBox.IsKeyboardFocusWithin)
+            {
+                switch (key)
+                {
+                    case Key.Escape:
+                        if (_vm.SearchText.Length > 0) _vm.SearchText = "";
+                        else _vm.IsSearchOpen = false;
+                        return true;
+                    case Key.Down:
+                        FocusSearchList();
+                        return true;
+                    case Key.Enter:
+                        // Il binding della ricerca ha un piccolo ritardo: applica subito il testo digitato.
+                        SearchBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+                        if (SearchList.Items.Cast<object>().FirstOrDefault(i => i is not SearchHeader) is { } first) Activate(first);
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+            if (key != Key.Escape) return false;
+            _vm.IsSearchOpen = false;
+            return true;
+        }
+
         // "Film e serie": la pagina scorre da sola (rotellina, frecce, Tab); Esc torna all'elenco.
         if (_vm.ShowDiscover && !ctrl)
         {
@@ -541,13 +563,7 @@ public partial class MainWindow : Window
 
         if (ctrl && key == Key.F)
         {
-            _vm.ShowDiscover = false;
-            if (_fullscreen) ToggleFullscreen();
-            if (_vm.OpenSeries != null) _vm.CloseSeriesCommand.Execute(null);
-            SetPanel(true, save: true);
-            _vm.IsSettingsOpen = false;
-            SearchBox.Focus();
-            SearchBox.SelectAll();
+            OpenSearchPage();
             return true;
         }
         if (ctrl && key == Key.R)
@@ -564,26 +580,6 @@ public partial class MainWindow : Window
             return true;
         }
 
-        if (SearchBox.IsKeyboardFocusWithin)
-        {
-            switch (key)
-            {
-                case Key.Escape:
-                    if (_vm.SearchText.Length > 0) _vm.SearchText = "";
-                    else Focus();
-                    return true;
-                case Key.Down:
-                    FocusList();
-                    return true;
-                case Key.Enter:
-                    // Il binding della ricerca ha un piccolo ritardo: applica subito il testo digitato.
-                    SearchBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-                    if (ActiveList().Items.Cast<object>().FirstOrDefault(i => i is not SearchHeader) is { } first) Activate(first);
-                    return true;
-                default:
-                    return false;
-            }
-        }
         if (Keyboard.FocusedElement is TextBox or System.Windows.Controls.PasswordBox) return false;
         if (mods != ModifierKeys.None && mods != ModifierKeys.Shift) return false;
 
@@ -620,7 +616,6 @@ public partial class MainWindow : Window
                 else if (_vm.IsDownloadsOpen) _vm.IsDownloadsOpen = false;
                 else if (_vm.NextEpisodeOffer != null) _vm.CancelNextEpisodeCommand.Execute(null);
                 else if (_vm.OpenSeries != null) _vm.CloseSeriesCommand.Execute(null);
-                else if (_vm.IsSearchActive) _vm.SearchText = "";
                 else if (_vm.IsCategoryOpen) _vm.CloseCategoryCommand.Execute(null);
                 else return false;
                 return true;
@@ -710,7 +705,6 @@ public partial class MainWindow : Window
     /// <summary>La lista visibile ora nel pannello.</summary>
     private ListBox ActiveList() =>
         _vm.OpenSeries != null ? EpisodeList
-        : _vm.IsSearchActive ? SearchList
         : !_vm.IsCategoryOpen ? CategoryList
         : _vm.IsGridView ? GridList
         : _vm.Mode switch
@@ -750,6 +744,32 @@ public partial class MainWindow : Window
         if (list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) is ListBoxItem item) item.Focus();
         else list.Focus();
     }
+
+    private void FocusSearchList()
+    {
+        var i = SearchList.Items.Cast<object>().ToList().FindIndex(x => x is not SearchHeader);
+        if (i < 0) return;
+        SearchList.SelectedIndex = i;
+        SearchList.UpdateLayout();
+        if (SearchList.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem item) item.Focus();
+        else SearchList.Focus();
+    }
+
+    /// <summary>Apre la pagina della ricerca, con il cursore nella casella.</summary>
+    private void OpenSearchPage()
+    {
+        if (_fullscreen) ToggleFullscreen();
+        // Serie e scelta della versione aperte dai risultati si vedono nel pannello.
+        if (!_panelVisible) SetPanel(true, save: true);
+        _vm.IsSettingsOpen = false;
+        _vm.IsSearchOpen = true;
+        UpdateLayout(); // la casella era nascosta: senza, il focus non arriva
+        SearchBox.Focus();
+        Keyboard.Focus(SearchBox);
+        SearchBox.SelectAll();
+    }
+
+    private void SearchEntry_Click(object sender, MouseButtonEventArgs e) => OpenSearchPage();
 
     private void FocusLogin()
     {
@@ -865,8 +885,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            if (!_panelVisible) SetPanel(true, save: true);
-            _vm.IsSettingsOpen = false;
+            OpenSearchPage();
             box = SearchBox;
         }
         box.Focus();

@@ -277,15 +277,11 @@
 
                     <!-- Ricerca unica: canali, film e serie -->
                     <Grid Margin="14,6,14,10">
-                        <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Height="40" FontSize="13.5" Padding="34,0,92,0"
-                                 Tag="{Binding SearchPlaceholder}"
-                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                        <TextBox Style="{StaticResource InputBox}" Height="40" FontSize="13.5" Padding="34,0,64,0" Tag="{Binding SearchPlaceholder}"
+                                 IsReadOnly="True" Focusable="False" Cursor="Hand" PreviewMouseLeftButtonUp="SearchEntry_Click" />
                         <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" HorizontalAlignment="Left" Margin="13,0,0,0"
                                    Foreground="{StaticResource TextTertiaryBrush}" IsHitTestVisible="False" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,0">
-                            <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="10" Content="&#xE894;"
-                                    Command="{Binding ClearSearchCommand}"
-                                    Visibility="{Binding SearchText, Converter={StaticResource NullToVis}}" ToolTip="Cancella ricerca (Esc)" />
                             <Button x:Name="MicButton" Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="13" Content="&#xE720;"
                                     Click="Mic_Click" ToolTip="Cerca con la voce (Ctrl+M)" />
                             <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="13" Content="&#xE82F;"
@@ -294,7 +290,7 @@
                     </Grid>
 
                     <!-- Sezioni: TV / Film / Serie -->
-                    <StackPanel Grid.Row="1" Visibility="{Binding IsSearchActive, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                    <StackPanel Grid.Row="1">
                     <Border Margin="14,0,14,10" Background="{StaticResource SegmentTrackBrush}" CornerRadius="10" Padding="3">
                         <UniformGrid Columns="{Binding ModeTabColumns}" PreviewMouseLeftButtonDown="ModeTabs_PreviewMouseLeftButtonDown">
                             <RadioButton Style="{StaticResource ModeTab}" GroupName="mode" IsChecked="{Binding IsLiveMode}" ToolTip="TV in diretta (Ctrl+1)">
@@ -345,16 +341,6 @@
                     </Border>
                     </StackPanel>
 
-                    <!-- Ambito della ricerca: tutto oppure solo canali, film o serie -->
-                    <Border Grid.Row="1" Margin="14,0,14,8" Background="{StaticResource SegmentTrackBrush}" CornerRadius="10" Padding="2"
-                            Visibility="{Binding IsSearchActive, Converter={StaticResource BoolToVis}}">
-                        <UniformGrid Columns="4">
-                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeAll}" Content="Tutto" />
-                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeChannels}" Content="Canali" />
-                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeMovies}" Content="Film" />
-                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeSeries}" Content="Serie" />
-                        </UniformGrid>
-                    </Border>
 
                     <!-- Intestazione della categoria aperta -->
                     <Grid Grid.Row="2" Margin="8,0,14,4" Visibility="{Binding ShowCategoryHeader, Converter={StaticResource BoolToVis}}">
@@ -427,56 +413,6 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <!-- Risultati della ricerca unica -->
-                    <ListBox x:Name="SearchList" ContextMenuOpening="Library_ContextMenuOpening" ContextMenu="{StaticResource EmptyMenu}" Grid.Row="2" Grid.RowSpan="2" ItemsSource="{Binding SearchResults}" Style="{StaticResource LibraryList}"
-                             Visibility="{Binding IsSearchActive, Converter={StaticResource BoolToVis}}"
-                             PreviewMouseLeftButtonUp="ChannelList_PreviewMouseLeftButtonUp" KeyDown="ChannelList_KeyDown">
-                        <ListBox.Resources>
-                            <DataTemplate DataType="{x:Type m:SearchHeader}">
-                                <StackPanel Orientation="Horizontal" Margin="10,12,0,4">
-                                    <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource TextTertiaryBrush}" />
-                                    <TextBlock Text="{Binding Count}" FontSize="11.5" Margin="8,0,0,0" Foreground="{StaticResource TextTertiaryBrush}" Opacity="0.7" />
-                                </StackPanel>
-                            </DataTemplate>
-                            <DataTemplate DataType="{x:Type m:SearchHit}">
-                                <Grid Height="62" Margin="8,0,10,0" Background="Transparent">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border x:Name="Thumb" Width="48" Height="36" CornerRadius="7" Background="#1C1F27" BorderBrush="#262A34" BorderThickness="1">
-                                        <Grid>
-                                            <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <Image Source="{Binding Item.Logo}" Stretch="Uniform" Margin="4" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            <Image Source="{Binding Item.Art}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                        </Grid>
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
-                                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"
-                                                   TextTrimming="CharacterEllipsis" Visibility="{Binding Subtitle, Converter={StaticResource NullToVis}}" />
-                                    </StackPanel>
-                                </Grid>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsPoster}" Value="True">
-                                        <Setter TargetName="Thumb" Property="Width" Value="36" />
-                                        <Setter TargetName="Thumb" Property="Height" Value="52" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ListBox.Resources>
-                    </ListBox>
-                    <StackPanel Grid.Row="1" Grid.RowSpan="3" VerticalAlignment="Bottom" HorizontalAlignment="Center" Orientation="Horizontal" Margin="0,0,0,10"
-                                Visibility="{Binding IsSearchCatalogLoading, Converter={StaticResource BoolToVis}}">
-                        <ContentControl Style="{StaticResource Spinner}" Width="44" Height="44">
-                            <ContentControl.LayoutTransform>
-                                <ScaleTransform ScaleX="0.4" ScaleY="0.4" />
-                            </ContentControl.LayoutTransform>
-                        </ContentControl>
-                        <TextBlock Text="Cerco anche in film e serie…" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
-                                   VerticalAlignment="Center" Margin="8,0,0,0" />
-                    </StackPanel>
 
                     <!-- Lista canali -->
                     <ListBox x:Name="ChannelList" Grid.Row="3" ItemsSource="{Binding VisibleChannels}"
@@ -1872,6 +1808,97 @@
                         </DataTemplate>
                     </ItemsControl.Resources>
                 </ItemsControl>
+            </Grid>
+
+            <!-- ==== Ricerca: pagina a sé su tutta la finestra, come su Android. Esc o ← tornano dove si era. ==== -->
+            <Grid x:Name="SearchLayer" Grid.ColumnSpan="2" Panel.ZIndex="30" Background="{StaticResource BgBrush}"
+                  Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}}">
+                <Grid MaxWidth="1000" Margin="32,18,32,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="-6,0,0,14">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE72B;" FontSize="14" Command="{Binding CloseSearchCommand}"
+                                ToolTip="Indietro (Esc)" VerticalAlignment="Center" />
+                        <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Cerca" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding SearchSubtitle}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Height="46" FontSize="15" Padding="38,0,72,0"
+                                 Tag="{Binding SearchPlaceholder}"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="14" HorizontalAlignment="Left" Margin="15,0,0,0"
+                                   Foreground="{StaticResource TextTertiaryBrush}" IsHitTestVisible="False" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
+                            <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="10" Content="&#xE894;"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Visibility="{Binding SearchText, Converter={StaticResource NullToVis}}" ToolTip="Cancella ricerca (Esc)" />
+                            <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="14" Content="&#xE720;"
+                                    Click="Mic_Click" ToolTip="Cerca con la voce (Ctrl+M)" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="2" Margin="0,0,0,10" HorizontalAlignment="Left" Width="440" Background="{StaticResource SegmentTrackBrush}" CornerRadius="10" Padding="2">
+                        <UniformGrid Columns="4">
+                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeAll}" Content="Tutto" />
+                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeChannels}" Content="Canali" />
+                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeMovies}" Content="Film" />
+                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="scope" IsChecked="{Binding IsScopeSeries}" Content="Serie" />
+                        </UniformGrid>
+                    </Border>
+                    <ListBox x:Name="SearchList" ContextMenuOpening="Library_ContextMenuOpening" ContextMenu="{StaticResource EmptyMenu}" Grid.Row="3" ItemsSource="{Binding SearchResults}" Style="{StaticResource LibraryList}"
+                             PreviewMouseLeftButtonUp="ChannelList_PreviewMouseLeftButtonUp" KeyDown="ChannelList_KeyDown">
+                        <ListBox.Resources>
+                            <DataTemplate DataType="{x:Type m:SearchHeader}">
+                                <StackPanel Orientation="Horizontal" Margin="10,12,0,4">
+                                    <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource TextTertiaryBrush}" />
+                                    <TextBlock Text="{Binding Count}" FontSize="11.5" Margin="8,0,0,0" Foreground="{StaticResource TextTertiaryBrush}" Opacity="0.7" />
+                                </StackPanel>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type m:SearchHit}">
+                                <Grid Height="62" Margin="8,0,10,0" Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="Thumb" Width="48" Height="36" CornerRadius="7" Background="#1C1F27" BorderBrush="#262A34" BorderThickness="1">
+                                        <Grid>
+                                            <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Image Source="{Binding Item.Logo}" Stretch="Uniform" Margin="4" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Image Source="{Binding Item.Art}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"
+                                                   TextTrimming="CharacterEllipsis" Visibility="{Binding Subtitle, Converter={StaticResource NullToVis}}" />
+                                    </StackPanel>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsPoster}" Value="True">
+                                        <Setter TargetName="Thumb" Property="Width" Value="36" />
+                                        <Setter TargetName="Thumb" Property="Height" Value="52" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.Resources>
+                    </ListBox>
+                    <StackPanel Grid.Row="3" VerticalAlignment="Bottom" HorizontalAlignment="Center" Orientation="Horizontal" Margin="0,0,0,10"
+                                Visibility="{Binding IsSearchCatalogLoading, Converter={StaticResource BoolToVis}}">
+                        <ContentControl Style="{StaticResource Spinner}" Width="44" Height="44">
+                            <ContentControl.LayoutTransform>
+                                <ScaleTransform ScaleX="0.4" ScaleY="0.4" />
+                            </ContentControl.LayoutTransform>
+                        </ContentControl>
+                        <TextBlock Text="Cerco anche in film e serie…" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
+                                   VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Grid>
             </Grid>
 
             <!-- ==== Video ==== -->

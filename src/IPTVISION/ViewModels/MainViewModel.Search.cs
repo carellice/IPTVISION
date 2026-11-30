@@ -17,6 +17,17 @@ public sealed partial class MainViewModel
 
     [ObservableProperty] private bool _isSearchCatalogLoading;
 
+    /// <summary>Pagina della ricerca: occupa tutta la finestra, come su Android. Il testo resta alla riapertura.</summary>
+    [ObservableProperty] private bool _isSearchOpen;
+
+    partial void OnIsSearchOpenChanged(bool value) => OnPropertyChanged(nameof(ShowVideo));
+
+    [RelayCommand]
+    private void CloseSearch() => IsSearchOpen = false;
+
+    public string SearchSubtitle => !IsSearchActive ? "Canali, film e serie insieme"
+        : SearchHitCount == 1 ? "1 risultato" : $"{SearchHitCount} risultati";
+
     public int SearchHitCount => SearchHits.Count;
 
     private void RunSearch()
@@ -122,6 +133,8 @@ public sealed partial class MainViewModel
     [RelayCommand]
     public void ActivateSearchHit(SearchHit? hit)
     {
+        if (hit == null) return;
+        IsSearchOpen = false;
         switch (hit?.Item)
         {
             case Channel c: PlayChannel(c); break;

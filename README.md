@@ -84,7 +84,7 @@ Con il server di casa, in **Impostazioni → Profili** (nel browser e nell'app A
 Si possono salvare più account Xtream Codes, ognuno con un nome a scelta (per esempio "Casa" o "Sport"). In **Impostazioni → Liste IPTV** (Windows, Android, TV LG e Samsung, browser) si vede per ogni lista la data di scadenza dell'abbonamento, se il provider la indica, e si passa dall'una all'altra senza riscrivere la password. **Aggiungi lista** apre la schermata di accesso; dopo **Esci dall'account** le liste salvate si scelgono con un clic. Con il **server di casa** collegato le liste sono quelle del server, uguali su tutti i dispositivi: quelle già salvate sul dispositivo si aggiungono al momento del collegamento e cambiare lista da un dispositivo la cambia per tutti.
 
 ### 🔎 Ricerca unica, anche a voce
-Cerca insieme tra canali, film e serie, oppure solo in uno dei tre (**Tutto**, **Canali**, **Film**, **Serie**): i risultati sono raggruppati per tipo e non serve scrivere gli accenti. Il pulsante 🎤 o **Ctrl+M** attiva la digitazione vocale di Windows, che capisce l'italiano.
+Su Windows la ricerca è una pagina a sé su tutta la finestra (**Ctrl+F** o clic sulla casella in alto a sinistra; **Esc** torna indietro), come su Android. Cerca insieme tra canali, film e serie, oppure solo in uno dei tre (**Tutto**, **Canali**, **Film**, **Serie**): i risultati sono raggruppati per tipo e non serve scrivere gli accenti. Il pulsante 🎤 o **Ctrl+M** attiva la digitazione vocale di Windows, che capisce l'italiano.
 
 <img src="docs/screenshots/ricerca.png" alt="Ricerca unica" />
 

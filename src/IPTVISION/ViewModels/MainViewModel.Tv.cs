@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
 
     public bool ShowTvLayer => IsTvMode && IsTvBrowsing;
     // "Chi guarda?" sta sopra: il video è una finestra nativa e lo coprirebbe.
-    public bool ShowVideo => !ShowTvLayer && !ShowDiscover && !IsProfilePickerOpen;
+    public bool ShowVideo => !ShowTvLayer && !ShowDiscover && !IsSearchOpen && !IsProfilePickerOpen;
     public bool IsTvSearchScreen => TvScreen == TvScreen.Search;
     public bool IsTvSeriesScreen => TvScreen == TvScreen.Series;
     public bool IsTvSearchZone => TvZone == TvZone.Search;

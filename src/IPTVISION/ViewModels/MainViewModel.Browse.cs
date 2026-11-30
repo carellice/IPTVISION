@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _isGridView;
     [ObservableProperty] private IReadOnlyList<GridRow> _gridRows = [];
 
-    public bool ShowGridList => !IsSearchActive && IsCategoryOpen && IsGridView;
+    public bool ShowGridList => IsCategoryOpen && IsGridView;
 
     /// <summary>Sezione corrente → chiave usata nelle impostazioni.</summary>
     private string ModeKey => Mode.ToString();

@@ -125,8 +125,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsSeriesMode { get => Mode == LibraryMode.Series; set { if (value) Mode = LibraryMode.Series; } }
 
     /// <summary>Elementi mostrati ora nel pannello: risultati, categorie o contenuti della categoria aperta.</summary>
-    public int VisibleCount => IsSearchActive ? SearchHitCount
-        : SelectedCategory == null ? Categories.Count
+    public int VisibleCount => SelectedCategory == null ? Categories.Count
         : Mode switch
         {
             LibraryMode.Movies => VisibleMovies.Count,
@@ -139,7 +138,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         get
         {
             var n = VisibleCount;
-            if (IsSearchActive) return n == 1 ? "1 risultato" : $"{n} risultati";
             if (SelectedCategory == null) return n == 1 ? "1 categoria" : $"{n} categorie";
             return Mode switch
             {
@@ -158,14 +156,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ => "Cerca canali, film e serie   (Ctrl+F)",
     };
 
-    // Cosa mostra il pannello: elenco categorie, contenuti della categoria o risultati di ricerca.
+    // Cosa mostra il pannello: elenco categorie o contenuti della categoria. I risultati di ricerca hanno una pagina a sé.
     public bool IsSearchActive => !string.IsNullOrWhiteSpace(SearchText);
     public bool IsCategoryOpen => SelectedCategory != null;
-    public bool ShowCategoryList => !IsSearchActive && !IsCategoryOpen;
-    public bool ShowChannelList => !IsSearchActive && IsCategoryOpen && !IsGridView && Mode == LibraryMode.Live;
-    public bool ShowMovieList => !IsSearchActive && IsCategoryOpen && !IsGridView && Mode == LibraryMode.Movies;
-    public bool ShowSeriesList => !IsSearchActive && IsCategoryOpen && !IsGridView && Mode == LibraryMode.Series;
-    public bool ShowCategoryHeader => !IsSearchActive && IsCategoryOpen;
+    public bool ShowCategoryList => !IsCategoryOpen;
+    public bool ShowChannelList => IsCategoryOpen && !IsGridView && Mode == LibraryMode.Live;
+    public bool ShowMovieList => IsCategoryOpen && !IsGridView && Mode == LibraryMode.Movies;
+    public bool ShowSeriesList => IsCategoryOpen && !IsGridView && Mode == LibraryMode.Series;
+    public bool ShowCategoryHeader => IsCategoryOpen;
 
     private void UpdateViewFlags()
     {
@@ -610,6 +608,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(VisibleCount));
         OnPropertyChanged(nameof(ItemCountText));
+        OnPropertyChanged(nameof(SearchSubtitle));
     }
 
     private void ApplyFilter()
