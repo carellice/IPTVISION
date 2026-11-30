@@ -32,7 +32,7 @@ export function MovieDetail({ movie: m }: { movie: Movie }) {
   const resume = resumeMs(m.key)
   const info = app.vodInfo
   const tm = useLookup('movie', m.name, m.year, undefined, hasTmdb())
-  const poster = img(tm?.poster, 'w500') ?? m.poster
+  const poster = m.poster || img(tm?.poster, 'w500')
   const plot = info?.plot || tm?.overview
   const body = (wide: boolean) => (
     <div>
@@ -92,7 +92,7 @@ export function SeriesDetail({ series: s }: { series: Series }) {
       {(wide) => (
         <div className="scroll" style={{ flex: 1, padding: '8px 4px' }}>
           <div style={{ display: 'flex' }}>
-            <Artwork url={img(tm?.poster, 'w500') ?? s.cover} initials={s.initials} fontSize={24} style={{ width: wide ? 180 : 110, aspectRatio: '2 / 3', borderRadius: 12 }} />
+            <Artwork url={s.cover || img(tm?.poster, 'w500')} initials={s.initials} fontSize={24} style={{ width: wide ? 180 : 110, aspectRatio: '2 / 3', borderRadius: 12 }} />
             <div style={{ flex: 1, minWidth: 0, marginLeft: 20 }}>
               <div style={{ color: 'var(--text)', fontSize: wide ? 30 : 22, lineHeight: wide ? '38px' : '28px', fontWeight: 700 }}>{s.name}</div>
               <div style={{ height: 4 }} />

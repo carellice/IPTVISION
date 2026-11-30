@@ -118,7 +118,8 @@ private class Title(val movie: Entry<Movie>?, val show: Entry<Series>?, val tmdb
     val name: String get() = movie?.item?.name ?: show!!.item.name
     val year: String? get() = movie?.item?.year ?: show?.item?.year
     val initials: String get() = movie?.item?.initials ?: show!!.item.initials
-    val poster: String? get() = movie?.item?.poster ?: show?.item?.cover
+    /** La locandina della lista, se c'è: vince su quella di TMDB, che cercando per nome a volte prende il titolo sbagliato. */
+    val poster: String? get() = (movie?.item?.poster ?: show?.item?.cover)?.takeIf { it.isNotBlank() }
     val kind get() = if (isMovie) Tmdb.Kind.Movie else Tmdb.Kind.Tv
 }
 
@@ -457,7 +458,7 @@ private fun PosterTile(vm: AppViewModel, t: Title, known: Tmdb.Card?, lookup: Bo
     val (back, opened) = returnFocus(t)
     Column(Modifier.width(if (wide) 154.dp else 112.dp).then(back).tvClickable(shape = RoundedCornerShape(8.dp), focusScale = 1.08f, background = Color.Transparent, focusedBackground = Color.Transparent, onLongClick = onLong) { opened(); vm.openTitle(t) }) {
         Box {
-            Artwork(Tmdb.img(tm?.poster) ?: t.poster, t.initials, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(skinCorners(8.dp)), fontSize = 20)
+            Artwork(t.poster ?: Tmdb.img(tm?.poster), t.initials, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(skinCorners(8.dp)), fontSize = 20)
             if (p > 0f && p < 1f) ProgressLine(p, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
             if (!t.isMovie && !caption) KindBadge()
         }
@@ -528,7 +529,7 @@ private fun TopTile(vm: AppViewModel, t: Title, n: Int) {
     ) {
         // Il numero grande col solo contorno, mezzo nascosto dietro la locandina (come su Windows).
         RankNumber(n, h * (150f / 210f), Modifier.offset(x = h * (22f / 210f)))
-        Artwork(Tmdb.img(t.tmdb?.poster) ?: t.poster, t.initials, Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(skinCorners(8.dp)), fontSize = 18)
+        Artwork(t.poster ?: Tmdb.img(t.tmdb?.poster), t.initials, Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(skinCorners(8.dp)), fontSize = 18)
     }
 }
 

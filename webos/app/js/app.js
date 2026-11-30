@@ -1185,7 +1185,8 @@
     content.appendChild(h('div', { class: 'scroll' }, grid));
   }
 
-  function posterUrl(t) { return IPTV.Tmdb.img(t.tmdb && t.tmdb.poster) || t.entry.item.poster || t.entry.item.cover; }
+  // La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
+  function posterUrl(t) { return t.entry.item.poster || t.entry.item.cover || IPTV.Tmdb.img(t.tmdb && t.tmdb.poster); }
 
   /** La scheda TMDB del titolo quando manca (la mia lista, aggiunti di recente, continua a guardare). */
   function withTmdb(t, cb) {
@@ -1210,7 +1211,7 @@
     var el = V.focusable(h('div', { class: 'dtile' }, [art, caption ? h('div', { class: 'cap', text: it.name }) : null]), function () { openTitle(t); });
     el.dataset.key = 'd-' + itemKey(it);
     el.listItem = it;
-    if (lookup) withTmdb(t, function (c) { swapArt(art, IPTV.Tmdb.img(c.poster)); });
+    if (lookup && !(it.poster || it.cover)) withTmdb(t, function (c) { swapArt(art, IPTV.Tmdb.img(c.poster)); });
     return el;
   }
 
@@ -1291,7 +1292,7 @@
     buttons.push(myListButton(m));
     root.appendChild(h('div', { class: 'detail' }, [
       backdrop(tm),
-      h('div', { class: 'poster' }, u.art(IPTV.Tmdb.img(tm && tm.poster, 'w500') || m.poster, m.initials)),
+      h('div', { class: 'poster' }, u.art(m.poster || IPTV.Tmdb.img(tm && tm.poster, 'w500'), m.initials)),
       h('div', { class: 'grow' }, [
         h('h2', { text: m.name }),
         h('div', { class: 'muted', text: u.joinMeta(info.year || m.year, info.genre, info.duration, m.rating > 0 ? '★ ' + m.rating.toFixed(1) : null) }),
@@ -1349,7 +1350,7 @@
     if (d.season === null && resume) d.season = resume.season;
     var box = h('div', { class: 'list' });
     var head = h('div', { class: 'row', style: 'margin-bottom:1rem' }, [
-      h('div', { class: 'poster', style: 'width:10rem;height:15rem;margin-right:1.6rem;border-radius:0.8rem;overflow:hidden;position:relative;background:var(--surface-hover)' }, u.art(IPTV.Tmdb.img(tm && tm.poster, 'w500') || s.cover, s.initials)),
+      h('div', { class: 'poster', style: 'width:10rem;height:15rem;margin-right:1.6rem;border-radius:0.8rem;overflow:hidden;position:relative;background:var(--surface-hover)' }, u.art(s.cover || IPTV.Tmdb.img(tm && tm.poster, 'w500'), s.initials)),
       h('div', { class: 'grow' }, [
         h('h2', { text: s.name }),
         h('div', { class: 'muted', text: u.joinMeta((info && info.year) || s.year, (info && info.genre) || s.genre, seasons.length ? seasons.length + ' stagioni' : null) }),

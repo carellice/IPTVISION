@@ -85,7 +85,7 @@ fun MovieDetailScreen(vm: AppViewModel, m: Movie) {
     val resume = vm.positions.resumeMs(m.key)
     val info = vm.vodInfo
     val tm = rememberTmdb(vm, Tmdb.Kind.Movie, m.name, m.year)
-    val poster = Tmdb.img(tm?.poster, "w500") ?: m.poster
+    val poster = m.poster.takeIf { !it.isNullOrBlank() } ?: Tmdb.img(tm?.poster, "w500")
     val play = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { play.requestFocus() } }
     DetailFrame(vm, Tmdb.img(tm?.backdrop, "w1280")) { wide ->
@@ -148,7 +148,7 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Series) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
             item {
                 Row {
-                    Artwork(Tmdb.img(tm?.poster, "w500") ?: s.cover, s.initials, Modifier.width(if (wide) 180.dp else 110.dp).aspectRatio(2f / 3f).clip(skinCorners(12.dp)), fontSize = 24)
+                    Artwork(s.cover.takeIf { !it.isNullOrBlank() } ?: Tmdb.img(tm?.poster, "w500"), s.initials, Modifier.width(if (wide) 180.dp else 110.dp).aspectRatio(2f / 3f).clip(skinCorners(12.dp)), fontSize = 24)
                     HSpace(20.dp)
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = C.Text, fontSize = if (wide) 30.sp else 22.sp, fontWeight = FontWeight.Bold)

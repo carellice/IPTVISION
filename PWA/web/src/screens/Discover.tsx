@@ -246,6 +246,7 @@ function Row({ title, onAll, captions = false, children }: { title: string; onAl
   )
 }
 
+// La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
 const posterOf = (t: Title) => (t.kind === 'movie' ? t.entry.item.poster : t.entry.item.cover)
 const yearOf = (t: Title) => t.entry.item.year
 const progressOf = (t: Title) => (t.kind === 'movie' ? entryProgress(t.entry) : 0)
@@ -257,7 +258,7 @@ function PosterTile({ t, known, lookup = false, caption = false, onLong }: { t: 
   return (
     <Clickable onClick={() => openTitle(t)} onLongClick={onLong} title={nameOf(t)} background="transparent" radius={8} className="dtile" style={{ flexShrink: 0, width: wide ? 154 : 112 }}>
       <div style={{ position: 'relative' }}>
-        <Artwork url={img(tm?.poster) ?? posterOf(t)} initials={t.entry.item.initials} fontSize={20} style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 8 }} />
+        <Artwork url={posterOf(t) || img(tm?.poster)} initials={t.entry.item.initials} fontSize={20} style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 8 }} />
         {p > 0 && p < 1 && <ProgressLine progress={p} style={{ position: 'absolute', left: 6, right: 6, bottom: 6 }} />}
         {t.kind === 'tv' && !caption && <KindBadge />}
       </div>
@@ -298,7 +299,7 @@ function TopTile({ t, n }: { t: Title; n: number }) {
         fontSize: h * 0.95, lineHeight: `${h * 0.8}px`, fontWeight: 900, letterSpacing: n === 10 ? -h * 0.12 : 0, color: 'var(--bg)',
         WebkitTextStroke: '3px var(--text3)', marginRight: -h * 0.12, fontFamily: 'system-ui, sans-serif', userSelect: 'none',
       }}>{n}</div>
-      <Artwork url={img(t.tmdb?.poster) ?? posterOf(t)} initials={t.entry.item.initials} fontSize={18}
+      <Artwork url={posterOf(t) || img(t.tmdb?.poster)} initials={t.entry.item.initials} fontSize={18}
         style={{ height: h, aspectRatio: '2 / 3', borderRadius: 8, position: 'relative', boxShadow: '-6px 0 14px rgba(0,0,0,.45)' }} />
     </Clickable>
   )

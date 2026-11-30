@@ -14,7 +14,8 @@ struct DiscoverTitle: Identifiable, Hashable {
     var isMovie: Bool { movie != nil }
     var name: String { movie?.item.name ?? show?.item.name ?? "" }
     var year: String? { movie?.item.year ?? show?.item.year }
-    var poster: String? { movie?.item.poster ?? show?.item.cover }
+    // La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
+    var poster: String? { (movie?.item.poster ?? show?.item.cover).flatMap { $0.isEmpty ? nil : $0 } }
     var kind: Tmdb.Kind { isMovie ? .movie : .tv }
 }
 
@@ -367,7 +368,7 @@ private struct PosterTile: View {
         let progress = title.movie.map { $0.variants.map { model.positions.progress($0.key) }.max() ?? 0 } ?? 0
         TitleLink(title: title) {
             VStack(alignment: .leading, spacing: 6) {
-                RemoteImage(url: Tmdb.img((card ?? title.card)?.poster) ?? title.poster, placeholder: TextHelpers.initials(title.name))
+                RemoteImage(url: title.poster ?? Tmdb.img((card ?? title.card)?.poster), placeholder: TextHelpers.initials(title.name))
                     .frame(width: 112, height: 168)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.corner(8)))
                     .overlay(alignment: .topLeading) {
@@ -394,7 +395,7 @@ private struct TopTile: View {
                 Text("\(rank)").font(.system(size: 130, weight: .black)).foregroundStyle(Color.black)
                     .shadow(color: .gray, radius: 0, x: 1, y: 1).shadow(color: .gray, radius: 0, x: -1, y: -1)
                     .frame(height: 150, alignment: .bottom)
-                RemoteImage(url: Tmdb.img(title.card?.poster) ?? title.poster, placeholder: TextHelpers.initials(title.name))
+                RemoteImage(url: title.poster ?? Tmdb.img(title.card?.poster), placeholder: TextHelpers.initials(title.name))
                     .frame(width: 100, height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.corner(8)))
             }

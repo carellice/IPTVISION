@@ -200,7 +200,7 @@ struct MovieDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
-                    RemoteImage(url: Tmdb.img(tm?.poster, "w500") ?? movie.poster, placeholder: TextHelpers.initials(movie.name))
+                    RemoteImage(url: movie.poster.flatMap { $0.isEmpty ? nil : $0 } ?? Tmdb.img(tm?.poster, "w500"), placeholder: TextHelpers.initials(movie.name))
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .frame(width: 130)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.corner(12)))
@@ -267,7 +267,7 @@ struct SeriesDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
-                    RemoteImage(url: Tmdb.img(tm?.poster, "w500") ?? show.cover, placeholder: TextHelpers.initials(show.name))
+                    RemoteImage(url: show.cover.flatMap { $0.isEmpty ? nil : $0 } ?? Tmdb.img(tm?.poster, "w500"), placeholder: TextHelpers.initials(show.name))
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .frame(width: 130)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.corner(12)))

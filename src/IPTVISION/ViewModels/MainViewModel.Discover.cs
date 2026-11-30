@@ -92,7 +92,9 @@ public sealed partial class DiscoverTile : ObservableObject
             _looked = true;
             Card = await Tmdb.Lookup(key, Kind, Name, Year);
         }
-        if (_posterAsked) LogoService.Instance.Request(Tmdb.Img(Card?.Poster) ?? (Item is Movie m ? m.Data.Poster : ((Series)Item).Data.Cover), img => Poster = img, 240);
+        // La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
+        var own = Item is Movie m ? m.Data.Poster : ((Series)Item).Data.Cover;
+        if (_posterAsked) LogoService.Instance.Request(string.IsNullOrWhiteSpace(own) ? Tmdb.Img(Card?.Poster) : own, img => Poster = img, 240);
         if (_sceneAsked) LogoService.Instance.Request(Tmdb.Img(Card?.Backdrop, "w780") ?? (Item is Movie mm ? mm.Data.Poster : ((Series)Item).Data.Cover), img => Scene = img, 480);
     }
 }
