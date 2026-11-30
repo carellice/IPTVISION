@@ -538,8 +538,8 @@ public partial class MainWindow : Window
                         return true;
                     case Key.Enter:
                         // Il binding della ricerca ha un piccolo ritardo: applica subito il testo digitato.
+                        // La pagina resta aperta: si sceglie il risultato con le frecce o il mouse.
                         SearchBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-                        if (SearchList.Items.Cast<object>().FirstOrDefault(i => i is not SearchHeader) is { } first) Activate(first);
                         return true;
                     default:
                         return false;

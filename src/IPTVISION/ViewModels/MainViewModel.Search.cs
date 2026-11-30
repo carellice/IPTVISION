@@ -135,12 +135,26 @@ public sealed partial class MainViewModel
     {
         if (hit == null) return;
         IsSearchOpen = false;
-        switch (hit?.Item)
+        // Ricerca aperta da "Film e serie": la pagina va chiusa come per i titoli toccati lì, se no copre il video.
+        var fromDiscover = ShowDiscover;
+        switch (hit.Item)
         {
-            case Channel c: PlayChannel(c); break;
-            case Movie m: OpenMovie(m); break;
-            case Series s: OpenSeriesItem(s); break;
-            case CategoryHit c: OpenCategoryHit(c); break;
+            case Channel c: ShowDiscover = false; PlayChannel(c); break;
+            case Movie m:
+                if (!m.HasVariants) ShowDiscover = false;
+                OpenMovie(m);
+                if (fromDiscover) _vodFromDiscover = true;
+                break;
+            case Series s:
+                ShowDiscover = false;
+                if (fromDiscover)
+                {
+                    if (Mode != LibraryMode.Series) Mode = LibraryMode.Series;
+                    _seriesFromDiscover = true;
+                }
+                OpenSeriesItem(s);
+                break;
+            case CategoryHit c: ShowDiscover = false; OpenCategoryHit(c); break;
         }
     }
 }
