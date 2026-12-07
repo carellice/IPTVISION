@@ -19,12 +19,18 @@ enum SpeedTest {
     }
 
     /// La velocità che avrà un canale: con il server di casa la più lenta tra Internet del server e la strada dal server a qui.
-    static func live(homeServer: String?, token: String?) async -> Double? {
-        guard let homeServer, let token else { return await download(internetUrl) }
+    /// [label] le mostra entrambe: "Server 80 · qui 45 Mb/s".
+    static func live(homeServer: String?, token: String?) async -> (mbps: Double?, label: String) {
+        guard let homeServer, let token else {
+            let mbps = await download(internetUrl)
+            return (mbps, mbps.map { "\(Int($0.rounded())) Mb/s" } ?? "")
+        }
         async let server = try? ServerApi.speed(homeServer, token: token)
         async let here = download(homeServer + "/api/speedtest/down?bytes=50000000", token: token)
-        let known = [await server ?? nil, await here].compactMap { $0 }
-        return known.min()
+        let s = await server ?? nil
+        let h = await here
+        let label = [s.map { "Server \(Int($0.rounded()))" }, h.map { "qui \(Int($0.rounded()))" }].compactMap { $0 }.joined(separator: " · ") + " Mb/s"
+        return ([s, h].compactMap { $0 }.min(), label)
     }
 
     /// Conta i byte che arrivano e chiude il download dopo 1,5 secondi dal primo.

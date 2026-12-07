@@ -42,14 +42,41 @@ public static class SpeedTest
         }
     }
 
+    /// <summary>Una misura vale per qualche minuto: canali e film dopo il primo partono senza aspettare lo speedtest.</summary>
+    private static readonly TimeSpan Keep = TimeSpan.FromMinutes(5);
+    private static (string? Server, DateTime At, double Mbps)? _last;
+
+    /// <summary>L'ultima misura da mostrare: con il server di casa entrambe le velocità, "Server 80 · qui 45 Mb/s".</summary>
+    public static string Label { get; private set; } = "";
+
+    /// <summary>C'è una misura recente per <paramref name="homeServer"/>: <see cref="LiveAsync"/> risponde subito.</summary>
+    public static bool Fresh(string? homeServer) => _last is { } l && l.Server == homeServer && DateTime.UtcNow - l.At < Keep;
+
     /// <summary>La velocità che avrà un canale: con il server di casa la più lenta tra Internet del server e la strada dal server al PC.</summary>
     public static async Task<double?> LiveAsync(string? homeServer, string? token)
     {
-        if (homeServer == null || token == null) return await DownloadAsync(InternetUrl);
-        var server = ServerSpeedAsync(homeServer, token);
-        var here = DownloadAsync(homeServer + "/api/speedtest/down?bytes=50000000", token);
-        var known = new[] { await server, await here }.Where(v => v != null).Select(v => v!.Value).ToList();
-        return known.Count > 0 ? known.Min() : null;
+        if (Fresh(homeServer)) return _last!.Value.Mbps;
+        double? mbps;
+        if (homeServer == null || token == null)
+        {
+            mbps = await DownloadAsync(InternetUrl);
+            if (mbps is { } v) Label = $"{Math.Round(v)} Mb/s";
+        }
+        else
+        {
+            var server = ServerSpeedAsync(homeServer, token);
+            var here = DownloadAsync(homeServer + "/api/speedtest/down?bytes=50000000", token);
+            var s = await server;
+            var h = await here;
+            var parts = new List<string>();
+            if (s is { } sv) parts.Add($"Server {Math.Round(sv)}");
+            if (h is { } hv) parts.Add($"qui {Math.Round(hv)}");
+            Label = string.Join(" · ", parts) + " Mb/s";
+            var known = new[] { s, h }.Where(v => v != null).Select(v => v!.Value).ToList();
+            mbps = known.Count > 0 ? known.Min() : null;
+        }
+        _last = mbps is { } m ? (homeServer, DateTime.UtcNow, m) : null;
+        return mbps;
     }
 
     private static async Task<double?> ServerSpeedAsync(string url, string token)

@@ -50,7 +50,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -192,7 +191,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var section: Section
         get() = sectionState
         set(v) {
-            if (v != sectionState) enteredSection = v
+            if (v != sectionState) {
+                enteredSection = v
+                if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList) refreshContinue()
+            }
             sectionState = v
         }
     /** Sezione appena aperta arrivando da un'altra pagina: la sua lista parte dall'inizio, non dal canale in onda. */
@@ -919,6 +921,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Entrando in film e serie "Continua a guardare" si rifà: col server di casa arrivano anche le posizioni degli altri dispositivi. */
+    private fun refreshContinue() {
+        savePosition()
+        positionsVersion++
+        if (settings.homeServer != null) { flushServerOps(); pullServer() }
+    }
+
     /** Preferiti e posizioni cambiati da un altro dispositivo dello stesso account. */
     fun pullServer(force: Boolean = false) {
         val url = settings.homeServer ?: return
@@ -1223,12 +1232,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             alternates = ids.filterIndexed { j, _ -> j != i }.map { c.liveUrl(it, settings.outputFormat) })
         speedJob?.cancel()
         if (settings.speedTest && ids.size > 1 && ch.ranks.size == ids.size) {
-            notice = "Misuro la velocità…"
+            if (!SpeedTest.fresh(settings.homeServer)) notice = "Misuro la velocità…"
             speedJob = viewModelScope.launch {
                 val mbps = SpeedTest.live(settings.homeServer, settings.password)
                 if ((playing as? Playing.Live)?.channel != ch) return@launch
                 val i = mbps?.let { TextHelpers.pickBySpeed(ch.ranks, it) } ?: 0
-                if (mbps != null) notice = "${mbps.roundToInt()} Mb/s · ${TextHelpers.qualityLabels[ch.ranks[i]]}"
+                if (mbps != null) notice = "${SpeedTest.label} · ${TextHelpers.qualityLabels[ch.ranks[i]]}"
                 start(i)
             }
         } else start(0)
@@ -1319,11 +1328,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (playing !== p || list.isEmpty()) return@launch
             var i = 0
             if (settings.speedTest && list.size > 1) {
-                notice = "Misuro la velocità…"
+                if (!SpeedTest.fresh(settings.homeServer)) notice = "Misuro la velocità…"
                 val mbps = SpeedTest.live(settings.homeServer, settings.password)
                 if (playing !== p) return@launch
                 val ranks = list.map { it.second }
-                if (mbps != null) { i = TextHelpers.pickBySpeed(ranks, mbps); notice = "${mbps.roundToInt()} Mb/s · ${TextHelpers.qualityLabels[ranks[i]]}" }
+                if (mbps != null) { i = TextHelpers.pickBySpeed(ranks, mbps); notice = "${SpeedTest.label} · ${TextHelpers.qualityLabels[ranks[i]]}" }
             }
             player.play(list[i].first, live = false, resumeMs = resumeMs, alternates = list.filterIndexed { j, _ -> j != i }.map { it.first })
         }
@@ -1334,6 +1343,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         push(Screen.SeriesDetail(s))
         val c = client ?: return
         seriesInfoLoading = true
+        // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
+        series?.items.orEmpty().filter { it.variantKey == s.variantKey && it.seriesId != s.seriesId && it.seriesId !in versionInfo }.forEach { o ->
+            viewModelScope.launch { runCatching { c.seriesInfo(o.seriesId) }.getOrNull()?.let { versionInfo[o.seriesId] = it } }
+        }
         viewModelScope.launch {
             try {
                 seriesInfo = c.seriesInfo(s.seriesId)
@@ -1366,7 +1379,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val more = if (c == null) emptyList() else coroutineScope {
                 others.map { o ->
                     async {
-                        val info = versionInfo[o.seriesId] ?: withTimeoutOrNull(5000) { runCatching { c.seriesInfo(o.seriesId) }.getOrNull() }?.also { versionInfo[o.seriesId] = it }
+                        val info = versionInfo[o.seriesId] ?: withTimeoutOrNull(1500) { runCatching { c.seriesInfo(o.seriesId) }.getOrNull() }?.also { versionInfo[o.seriesId] = it }
                         info?.episodes?.firstOrNull { it.season == ep.season && it.number == ep.number }?.let { c.episodeUrl(it.id, it.extension) to TextHelpers.qualityRank(o.name) }
                     }
                 }.awaitAll().filterNotNull()

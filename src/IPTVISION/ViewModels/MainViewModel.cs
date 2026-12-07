@@ -432,6 +432,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateViewFlags();
         if (value == LibraryMode.Movies) _ = EnsureMoviesAsync();
         else if (value == LibraryMode.Series) _ = EnsureSeriesAsync();
+        if (value != LibraryMode.Live) _ = RefreshContinueAsync();
     }
 
     [RelayCommand]
@@ -1026,12 +1027,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             alternates: ids.Where((_, j) => j != i).Select(id => client.GetLiveUrl(id, _settings.OutputFormat)).ToList());
         var run = ++_speedRun;
         if (!_settings.LiveSpeedTest || ids.Length < 2) { Start(0); return; }
-        ShowToast("Misuro la velocità…");
+        if (!SpeedTest.Fresh(_settings.HomeServer)) ShowToast("Misuro la velocità…");
         var token = _settings.HomeServer == null ? null : SettingsService.Unprotect(_settings.ProtectedPassword);
         var mbps = await SpeedTest.LiveAsync(_settings.HomeServer, token);
         if (run != _speedRun || CurrentChannel != ch || IsVod) return;
         var pick = mbps is { } m ? TextHelpers.PickBySpeed(ch.Ranks, m) : 0;
-        if (mbps is { } shown) ShowToast($"{Math.Round(shown)} Mb/s · {TextHelpers.QualityLabels[ch.Ranks[pick]]}");
+        if (mbps != null) ShowToast($"{SpeedTest.Label} · {TextHelpers.QualityLabels[ch.Ranks[pick]]}");
         Start(pick);
     }
 

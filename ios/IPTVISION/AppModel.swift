@@ -725,11 +725,36 @@ final class AppModel: ObservableObject {
     /// La versione da cui partire: con lo speedtest la qualità migliore che la connessione regge, se no la prima.
     func liveStartIndex(_ ch: Channel) async -> Int {
         guard speedTest, !ch.alternates.isEmpty, ch.ranks.count == ch.alternates.count + 1 else { return 0 }
-        notice = "Misuro la velocità…"
-        guard let mbps = await SpeedTest.live(homeServer: homeServer, token: homeServer == nil ? nil : account?.password) else { return 0 }
+        if !speedFresh { notice = "Misuro la velocità…" }
+        guard let mbps = await measureSpeed() else { return 0 }
         let i = TextHelpers.pickBySpeed(ch.ranks, mbps: mbps)
-        notice = "\(Int(mbps.rounded())) Mb/s · \(TextHelpers.qualityLabels[ch.ranks[i]])"
+        notice = "\(speedLabel) · \(TextHelpers.qualityLabels[ch.ranks[i]])"
         return i
+    }
+
+    /// Una misura vale per qualche minuto: canali e film dopo il primo partono senza aspettare lo speedtest.
+    private var speedLast: (server: String?, at: Date, mbps: Double)?
+    private var speedLabel = ""
+    private var speedFresh: Bool {
+        guard let l = speedLast else { return false }
+        return l.server == homeServer && Date().timeIntervalSince(l.at) < 300
+    }
+
+    private func measureSpeed() async -> Double? {
+        if speedFresh, let l = speedLast { return l.mbps }
+        let server = homeServer
+        let r = await SpeedTest.live(homeServer: server, token: server == nil ? nil : account?.password)
+        speedLabel = r.label
+        speedLast = r.mbps.map { (server, Date(), $0) }
+        return r.mbps
+    }
+
+    /// Le altre versioni della serie si leggono subito, così l'episodio parte senza aspettarle.
+    func prefetchVersions(_ s: Series) {
+        guard let c = client else { return }
+        for o in series?.items.filter({ $0.variantKey == s.variantKey && $0.seriesId != s.seriesId && versionInfo[$0.seriesId] == nil }) ?? [] {
+            Task { if let info = try? await c.seriesInfo(o.seriesId) { versionInfo[o.seriesId] = info } }
+        }
     }
 
     /// Qualità del canale in diretta tra cui scegliere a mano; vuota se ce n'è una sola.
@@ -769,7 +794,7 @@ final class AppModel: ObservableObject {
                 if info == nil {
                     info = await withTaskGroup(of: SeriesInfo?.self) { g in
                         g.addTask { try? await c.seriesInfo(o.seriesId) }
-                        g.addTask { try? await Task.sleep(nanoseconds: 5_000_000_000); return nil }
+                        g.addTask { try? await Task.sleep(nanoseconds: 1_500_000_000); return nil }
                         let first = await g.next() ?? nil
                         g.cancelAll()
                         return first
@@ -784,11 +809,11 @@ final class AppModel: ObservableObject {
         list = list.enumerated().sorted { ($0.element.rank, -$0.offset) > ($1.element.rank, -$1.offset) }.map(\.element)
         var i = 0
         if speedTest && list.count > 1 {
-            notice = "Misuro la velocità…"
-            if let mbps = await SpeedTest.live(homeServer: homeServer, token: homeServer == nil ? nil : account?.password) {
+            if !speedFresh { notice = "Misuro la velocità…" }
+            if let mbps = await measureSpeed() {
                 let ranks = list.map(\.rank)
                 i = TextHelpers.pickBySpeed(ranks, mbps: mbps)
-                notice = "\(Int(mbps.rounded())) Mb/s · \(TextHelpers.qualityLabels[ranks[i]])"
+                notice = "\(speedLabel) · \(TextHelpers.qualityLabels[ranks[i]])"
             }
         }
         return [list[i].url] + list.enumerated().filter { $0.offset != i }.map(\.element.url)

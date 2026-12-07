@@ -556,7 +556,12 @@
         if (first) Nav.focus(first); else Nav.move(metro() ? 'down' : 'right');
       }, function () {
         // Col telecomando basta spostarsi sulla voce per aprire la sezione.
-        if (A.section !== s.id) { A.section = s.id; A.discoverFrom = null; render(false, root.querySelector('[data-key="nav-' + s.id + '"]')); }
+        if (A.section !== s.id) {
+          A.section = s.id; A.discoverFrom = null;
+          render(false, root.querySelector('[data-key="nav-' + s.id + '"]'));
+          // Film e serie: "Continua a guardare" con le posizioni appena arrivate dagli altri dispositivi (ridisegna Server.onState).
+          if (Server.active() && /^(Discover|MyList|Movies|Series)$/.test(s.id)) Server.flush().then(function () { return Server.pull(); });
+        }
       });
       if (A.section === s.id) activeItem = el;
       rail.appendChild(el);
@@ -1340,6 +1345,13 @@
     var s = d.series;
     if (!d.info && !d.loading && A.client) {
       d.loading = true;
+      // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
+      var vkey = u.variantKey(s.name);
+      (A.series ? A.series.items : []).forEach(function (o) {
+        if (o !== s && !versionInfo[o.seriesId] && u.variantKey(o.name) === vkey) {
+          A.client.seriesInfo(o.seriesId).then(function (i) { versionInfo[o.seriesId] = i; }, function () {});
+        }
+      });
       A.client.seriesInfo(s.seriesId).then(function (info) { d.info = info; if (A.screen === 'series' && A.data === d) render(); })
         .catch(function (e) { d.info = { episodes: [] }; u.toast(e.message || 'Impossibile caricare gli episodi.'); if (A.data === d) render(); });
     }
@@ -1599,6 +1611,19 @@
 
   // Speedtest prima di un canale: senza server di casa si misura Internet di questo TV.
   var SPEED_URL = 'https://speed.cloudflare.com/__down?bytes=50000000', speedRun = 0;
+  // Una misura vale per qualche minuto: canali e film dopo il primo partono senza aspettare lo speedtest.
+  var speedLast = null, speedLabel = '';
+  function speedFresh() { return !!speedLast && speedLast.server === (Server.active() ? Server.url() : null) && Date.now() - speedLast.at < 300000; }
+  function liveSpeed() {
+    if (speedFresh()) return Promise.resolve(speedLast.mbps);
+    var server = Server.active() ? Server.url() : null;
+    var measure = server ? Server.speed() : u.downloadSpeed(SPEED_URL, null).then(function (mbps) { return { mbps: mbps, label: mbps == null ? '' : Math.round(mbps) + ' Mb/s' }; });
+    return measure.then(function (r) {
+      speedLabel = r.label;
+      speedLast = r.mbps == null ? null : { server: server, at: Date.now(), mbps: r.mbps };
+      return r.mbps;
+    });
+  }
 
   function playChannel(ch, playlist) {
     savePosition();
@@ -1613,11 +1638,11 @@
     }
     var run = ++speedRun;
     if (S.get('speedTest') && ch.ranks && ids.length > 1) {
-      u.toast('Misuro la velocità…');
-      (Server.active() ? Server.speed() : u.downloadSpeed(SPEED_URL, null)).then(function (mbps) {
+      if (!speedFresh()) u.toast('Misuro la velocità…');
+      liveSpeed().then(function (mbps) {
         if (run !== speedRun || !A.playing || A.playing.channel !== ch) return;
         var i = mbps == null ? 0 : u.pickBySpeed(ch.ranks, mbps);
-        if (mbps != null) u.toast(Math.round(mbps) + ' Mb/s · ' + u.qualityLabels[ch.ranks[i]]);
+        if (mbps != null) u.toast(speedLabel + ' · ' + u.qualityLabels[ch.ranks[i]]);
         start(i);
       });
     } else start(0);
@@ -1662,11 +1687,11 @@
       if (!still()) return;
       var ranks = list.map(function (v) { return v.rank; });
       var measure = S.get('speedTest') && list.length > 1;
-      if (measure) u.toast('Misuro la velocità…');
-      return (measure ? (Server.active() ? Server.speed() : u.downloadSpeed(SPEED_URL, null)) : Promise.resolve(null)).then(function (mbps) {
+      if (measure && !speedFresh()) u.toast('Misuro la velocità…');
+      return (measure ? liveSpeed() : Promise.resolve(null)).then(function (mbps) {
         if (!still()) return;
         var i = mbps == null ? 0 : u.pickBySpeed(ranks, mbps);
-        if (mbps != null) u.toast(Math.round(mbps) + ' Mb/s · ' + u.qualityLabels[ranks[i]]);
+        if (mbps != null) u.toast(speedLabel + ' · ' + u.qualityLabels[ranks[i]]);
         Player.play(list[i].url, false, resume, list.filter(function (v, j) { return j !== i; }).map(function (v) { return v.url; }));
       });
     });
@@ -1683,7 +1708,7 @@
     // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
     var more = others.map(function (o) {
       var info = versionInfo[o.seriesId] ? Promise.resolve(versionInfo[o.seriesId])
-        : Promise.race([client.seriesInfo(o.seriesId).then(function (i) { return (versionInfo[o.seriesId] = i); }), u.delay(5000)]).catch(function () { return null; });
+        : Promise.race([client.seriesInfo(o.seriesId).then(function (i) { return (versionInfo[o.seriesId] = i); }), u.delay(1500)]).catch(function () { return null; });
       return info.then(function (i) {
         var same = i && i.episodes.filter(function (x) { return x.season === e.season && x.number === e.number; })[0];
         return same ? { url: client.episodeUrl(same.id, same.ext), rank: u.qualityRank(o.name) } : null;

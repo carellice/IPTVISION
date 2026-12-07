@@ -181,6 +181,8 @@ public sealed partial class MainViewModel
     private bool _myListOpen;
     /// <summary>Le righe vanno rifatte (catalogo, TMDB, filtro o posizioni cambiati); se no si riapre la pagina dov'era.</summary>
     private bool _discoverStale = true;
+    /// <summary>Posizioni cambiate dall'ultima volta che si è fatta la pagina: "Continua a guardare" va rifatto.</summary>
+    private bool _positionsDirty;
 
     public bool IsMyListMode
     {
@@ -278,6 +280,8 @@ public sealed partial class MainViewModel
     {
         if (!HasTmdb) { Mode = LibraryMode.Movies; return; }
         if (_myListOpen != myList) { _myListOpen = myList; _discoverStale = true; }
+        if (_positionsDirty) _discoverStale = true;
+        _ = RefreshContinueAsync();
         if (Mode == LibraryMode.Live) Mode = LibraryMode.Movies;
         IsSettingsOpen = false;
         ShowDiscover = true;
@@ -356,6 +360,7 @@ public sealed partial class MainViewModel
     private void BuildDiscover()
     {
         _discoverStale = false;
+        _positionsDirty = false;
         bool Pass(ArtworkItem i) => _discoverFilter == "all" || (_discoverFilter == "tv") == i is Series;
 
         // Il catalogo ritrovabile per titolo, ogni titolo con tutte le sue versioni.

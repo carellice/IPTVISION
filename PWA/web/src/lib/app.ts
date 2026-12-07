@@ -238,6 +238,8 @@ export function setSection(s: Section) {
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
   if (s === 'Discover' || s === 'MyList') { ensureMovies(); ensureSeries() }
+  // Films and series: "Continua a guardare" with the positions just saved by the other devices.
+  if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'MyList') void flush().then(pull)
   emit()
 }
 
@@ -901,14 +903,24 @@ async function downloadSpeed(): Promise<number | null> {
   }
 }
 
+/** A measure holds for a few minutes: channels and films after the first start without waiting for the speedtest. */
+let speedLast: { at: number; mbps: number } | null = null
+/** The last measure to show, both speeds: "Server 80 · qui 45 Mb/s". */
+let speedLabel = ''
+const speedFresh = () => speedLast != null && Date.now() - speedLast.at < 300_000
+
 /** The speed a live stream gets: the slower of the server's Internet and the way from the server to here. */
 async function liveSpeed(): Promise<number | null> {
+  if (speedFresh()) return speedLast!.mbps
   const [server, here] = await Promise.all([
     api<{ mbps: number | null }>('/api/speedtest').then((r) => r.mbps).catch(() => null),
     downloadSpeed(),
   ])
+  speedLabel = [server == null ? null : `Server ${Math.round(server)}`, here == null ? null : `qui ${Math.round(here)}`].filter(Boolean).join(' · ') + ' Mb/s'
   const known = [server, here].filter((v): v is number => v != null)
-  return known.length ? Math.min(...known) : null
+  const mbps = known.length ? Math.min(...known) : null
+  speedLast = mbps == null ? null : { at: Date.now(), mbps }
+  return mbps
 }
 
 /** The other versions' info of a series, to find the same episode in them. */
@@ -929,10 +941,10 @@ function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: n
     const ranks = list.map((v) => v.rank)
     let i = 0
     if (app.settings.speedTest && list.length > 1) {
-      toast('Misuro la velocità…')
+      if (!speedFresh()) toast('Misuro la velocità…')
       const mbps = await liveSpeed()
       if (!still()) return
-      if (mbps != null) { i = pickBySpeed(ranks, mbps); toast(`${Math.round(mbps)} Mb/s · ${qualityLabels[ranks[i]]}`) }
+      if (mbps != null) { i = pickBySpeed(ranks, mbps); toast(`${speedLabel} · ${qualityLabels[ranks[i]]}`) }
     }
     player.play({ kind, id: list[i].id, ext: list[i].ext, alternates: list.filter((_, j) => j !== i).map(({ id, ext }) => ({ id, ext })) }, resume)
   })
@@ -947,11 +959,11 @@ export function playChannel(ch: Channel, playlist: Channel[]) {
   const ids = [ch.streamId, ...(ch.alternates ?? [])]
   if (app.settings.speedTest && ch.ranks && ids.length > 1) {
     const run = ++speedRun
-    toast('Misuro la velocità…')
+    if (!speedFresh()) toast('Misuro la velocità…')
     liveSpeed().then((mbps) => {
       if (run !== speedRun || app.playing?.kind !== 'Live' || app.playing.channel !== ch) return
       const i = mbps == null ? 0 : pickBySpeed(ch.ranks!, mbps)
-      if (mbps != null) toast(`${Math.round(mbps)} Mb/s · ${qualityLabels[ch.ranks![i]]}`)
+      if (mbps != null) toast(`${speedLabel} · ${qualityLabels[ch.ranks![i]]}`)
       player.play({ kind: 'live', id: ids[i], alternates: ids.filter((_, j) => j !== i) })
     })
   } else {
@@ -1005,6 +1017,13 @@ export function openSeries(s: Series) {
   app.seriesInfoLoading = true
   push({ kind: 'SeriesDetail', series: s })
   emit()
+  // The other versions of the series are read now, so the episode starts at once without waiting for them.
+  const key = variantKey(s.name)
+  for (const o of app.series?.items ?? []) {
+    if (o !== s && !versionInfo.has(o.seriesId) && variantKey(o.name) === key) {
+      api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i) }).catch(() => { /* found at play time */ })
+    }
+  }
   api<SeriesInfo>(`/api/series/${s.seriesId}`)
     .then((info) => { app.seriesInfo = info })
     .catch(() => { toast('Impossibile caricare gli episodi.', true) })
@@ -1032,7 +1051,7 @@ export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromSta
   const more = others.map(async (o) => {
     const info = versionInfo.get(o.seriesId) ?? await Promise.race([
       api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i); return i }),
-      new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
     ]).catch(() => null)
     const same = info?.episodes.find((x) => x.season === ep.season && x.number === ep.number)
     return same ? { id: same.id, ext: same.extension, rank: qualityRank(o.name) } : null

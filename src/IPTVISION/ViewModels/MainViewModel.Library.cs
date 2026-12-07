@@ -355,6 +355,9 @@ public sealed partial class MainViewModel
         Seasons = [];
         VisibleEpisodes = [];
         SeriesError = null;
+        // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
+        foreach (var o in _series.Where(x => x != s && !_versionInfo.ContainsKey(x.SeriesId) && TextHelpers.VariantKey(x.Name) == TextHelpers.VariantKey(s.Name)).ToList())
+            _ = PrefetchVersionAsync(o.SeriesId);
 
         var info = await GetSeriesInfoAsync(s, cts.Token);
         if (cts.IsCancellationRequested || OpenSeries != s) return;
@@ -371,6 +374,12 @@ public sealed partial class MainViewModel
         var lastId = _positions.GetLastEpisode(s.SeriesId)?.EpisodeId;
         var last = info.Episodes.FirstOrDefault(e => e.Id == lastId);
         SelectedSeason = Seasons.FirstOrDefault(x => x.Number == last?.Season) ?? Seasons.FirstOrDefault();
+    }
+
+    private async Task PrefetchVersionAsync(int seriesId)
+    {
+        try { if (_client is { } c) _versionInfo[seriesId] = await c.GetSeriesInfoAsync(seriesId, CancellationToken.None); }
+        catch (Exception ex) { Log.Write($"Versione {seriesId} della serie non disponibile", ex); }
     }
 
     private async Task<SeriesInfo?> GetSeriesInfoAsync(Series s, CancellationToken ct)
@@ -520,7 +529,7 @@ public sealed partial class MainViewModel
                 var info = _versionInfo.GetValueOrDefault(o.SeriesId);
                 if (info == null)
                 {
-                    using var cts = new CancellationTokenSource(5000);
+                    using var cts = new CancellationTokenSource(1500);
                     try { _versionInfo[o.SeriesId] = info = await _client!.GetSeriesInfoAsync(o.SeriesId, cts.Token); }
                     catch (Exception ex) { Log.Write($"Versione {o.SeriesId} della serie non disponibile", ex); }
                 }
@@ -565,12 +574,12 @@ public sealed partial class MainViewModel
         var i = 0;
         if (_settings.LiveSpeedTest && list.Count > 1)
         {
-            ShowToast("Misuro la velocità…");
+            if (!SpeedTest.Fresh(_settings.HomeServer)) ShowToast("Misuro la velocità…");
             var token = _settings.HomeServer == null ? null : SettingsService.Unprotect(_settings.ProtectedPassword);
             var mbps = await SpeedTest.LiveAsync(_settings.HomeServer, token);
             if (run != _speedRun || !still()) return;
             var ranks = list.Select(v => v.Rank).ToList();
-            if (mbps is { } m) { i = TextHelpers.PickBySpeed(ranks, m); ShowToast($"{Math.Round(m)} Mb/s · {TextHelpers.QualityLabels[ranks[i]]}"); }
+            if (mbps is { } m) { i = TextHelpers.PickBySpeed(ranks, m); ShowToast($"{SpeedTest.Label} · {TextHelpers.QualityLabels[ranks[i]]}"); }
         }
         Player.Play(list[i].Url, live: false, startMs: resume, alternates: list.Where((_, j) => j != i).Select(v => v.Url).ToList());
     }

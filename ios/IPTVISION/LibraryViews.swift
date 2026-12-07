@@ -20,6 +20,8 @@ struct MovieCategories: View {
         .navigationDestination(for: String.self) { MovieGrid(categoryId: $0) }
         .navigationDestination(for: TitleEntry<Movie>.self) { MovieDetail(entry: $0) }
         .task { await model.ensureMovies() }
+        // Ogni volta che si torna qui: "Continua a guardare" con le posizioni degli altri dispositivi.
+        .task { await model.syncServer() }
     }
 }
 
@@ -41,6 +43,7 @@ struct SeriesCategories: View {
         .navigationDestination(for: String.self) { SeriesGrid(categoryId: $0) }
         .navigationDestination(for: TitleEntry<Series>.self) { SeriesDetail(entry: $0) }
         .task { await model.ensureSeries() }
+        .task { await model.syncServer() }
     }
 }
 
@@ -302,6 +305,7 @@ struct SeriesDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: show.seriesId) { tm = await Tmdb.lookup(model.tmdbKey, .tv, show.name, show.year) }
         .task(id: show.seriesId) {
+            model.prefetchVersions(show)
             loading = true
             info = try? await model.client?.seriesInfo(show.seriesId)
             loading = false

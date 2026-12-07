@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /** Speedtest veloce prima di un canale in diretta, per scegliere la qualità che la connessione regge. */
 object SpeedTest {
@@ -42,13 +43,28 @@ object SpeedTest {
         }
     }
 
+    /** Una misura vale per qualche minuto: canali e film dopo il primo partono senza aspettare lo speedtest. */
+    private const val KEEP_MS = 5 * 60_000L
+    private var last: Triple<String?, Long, Double>? = null
+
+    /** L'ultima misura da mostrare: con il server di casa entrambe le velocità, "Server 80 · qui 45 Mb/s". */
+    var label = ""; private set
+
+    /** C'è una misura recente per [homeServer]: [live] risponde subito. */
+    fun fresh(homeServer: String?) = last?.let { it.first == homeServer && System.currentTimeMillis() - it.second < KEEP_MS } == true
+
     /** La velocità che avrà un canale: con il server di casa la più lenta tra Internet del server e la strada dal server a qui. */
     suspend fun live(homeServer: String?, token: String?): Double? {
-        if (homeServer == null || token == null) return download(INTERNET_URL)
-        return coroutineScope {
+        if (fresh(homeServer)) return last!!.third
+        val mbps = if (homeServer == null || token == null) download(INTERNET_URL)?.also { label = "${it.roundToInt()} Mb/s" }
+        else coroutineScope {
             val server = async { try { ServerApi.speed(homeServer, token) } catch (_: Exception) { null } }
             val here = async { download("$homeServer/api/speedtest/down?bytes=50000000", token) }
-            listOfNotNull(server.await(), here.await()).minOrNull()
+            val s = server.await(); val h = here.await()
+            label = listOfNotNull(s?.let { "Server ${it.roundToInt()}" }, h?.let { "qui ${it.roundToInt()}" }).joinToString(" · ") + " Mb/s"
+            listOfNotNull(s, h).minOrNull()
         }
+        last = mbps?.let { Triple(homeServer, System.currentTimeMillis(), it) }
+        return mbps
     }
 }

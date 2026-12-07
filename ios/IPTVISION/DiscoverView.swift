@@ -57,6 +57,8 @@ struct DiscoverView: View {
             await model.ensureSeries()
             await model.loadTmdb()
         }
+        // Ogni volta che si torna qui: "Continua a guardare" con le posizioni degli altri dispositivi.
+        .task { await model.syncServer() }
         .task(id: "\(model.movies?.items.count ?? -1)|\(model.series?.items.count ?? -1)|\(model.tmdbRows?.count ?? -1)") { await match() }
     }
 
