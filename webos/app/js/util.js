@@ -331,7 +331,7 @@ window.IPTV = IPTV;
   }
 
   IPTV.u = {
-    h: h, append: append, normalize: normalize, initials: initials, variantKey: variantKey, qualityOf: qualityOf, groupChannels: groupChannels, qualityChoices: qualityChoices, channelKey: channelKey,
+    h: h, append: append, normalize: normalize, initials: initials, variantKey: variantKey, qualityRank: qualityRank, qualityOf: qualityOf, groupChannels: groupChannels, qualityChoices: qualityChoices, channelKey: channelKey,
     techResolution: techResolution, techDetails: techDetails,
     groupVariants: groupVariants, joinMeta: joinMeta, formatTime: formatTime, clock: clock, today: today,
     fetchTimeout: fetchTimeout, delay: delay, toast: toast, pickBySpeed: pickBySpeed, downloadSpeed: downloadSpeed, qualityLabels: QUALITY_LABELS, art: art, progressBar: progressBar,

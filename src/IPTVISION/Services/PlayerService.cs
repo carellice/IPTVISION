@@ -151,7 +151,7 @@ public sealed class PlayerService : IDisposable
     public void Play(string url, bool live = true, long startMs = 0, IReadOnlyList<string>? alternates = null)
     {
         _url = url;
-        _urls = live ? [url, .. alternates ?? []] : [];
+        _urls = [url, .. alternates ?? []];
         _urlIndex = 0;
         _live = live;
         _resumeMs = live ? 0 : Math.Max(0, startMs);

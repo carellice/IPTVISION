@@ -192,7 +192,8 @@ struct MovieDetail: View {
     @State var info: VodInfo?
     @State var tm: Tmdb.Card?
 
-    private var movie: Movie { selected ?? entry.item }
+    /// Più versioni (FHD, 4K…): si mostra la migliore, quella da guardare si sceglie al Play.
+    private var movie: Movie { selected ?? entry.variants.max { TextHelpers.qualityRank($0.name) < TextHelpers.qualityRank($1.name) } ?? entry.item }
 
     var body: some View {
         let _ = model.positionsVersion
@@ -210,12 +211,6 @@ struct MovieDetail: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                         if let g = info?.genre { Text(g).font(.subheadline).foregroundStyle(.secondary) }
                     }
-                }
-                if entry.hasVariants {
-                    Picker("Versione", selection: Binding(get: { movie.streamId }, set: { id in selected = entry.variants.first { $0.streamId == id }; info = nil })) {
-                        ForEach(entry.variants) { v in Text(TextHelpers.quality(of: v.name) ?? v.name).tag(v.streamId) }
-                    }
-                    .pickerStyle(.segmented)
                 }
                 HStack {
                     Button {
@@ -258,7 +253,7 @@ struct SeriesDetail: View {
     @State var loading = true
     @State var season = 1
 
-    private var show: Series { selected ?? entry.item }
+    private var show: Series { selected ?? entry.variants.max { TextHelpers.qualityRank($0.name) < TextHelpers.qualityRank($1.name) } ?? entry.item }
 
     var body: some View {
         let _ = model.positionsVersion
@@ -275,12 +270,6 @@ struct SeriesDetail: View {
                         Text(show.name).font(.title2.bold())
                         Text(show.meta).font(.subheadline).foregroundStyle(.secondary)
                     }
-                }
-                if entry.hasVariants {
-                    Picker("Versione", selection: Binding(get: { show.seriesId }, set: { id in selected = entry.variants.first { $0.seriesId == id } })) {
-                        ForEach(entry.variants) { v in Text(TextHelpers.quality(of: v.name) ?? v.name).tag(v.seriesId) }
-                    }
-                    .pickerStyle(.segmented)
                 }
                 HStack {
                     if let next = model.resumeEpisode(eps, series: show.seriesId) {

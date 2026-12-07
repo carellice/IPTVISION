@@ -38,7 +38,6 @@ import com.carellice.iptvision.ui.PlayerScreen
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.SeriesDetailScreen
 import com.carellice.iptvision.ui.ServerDialog
-import com.carellice.iptvision.ui.VariantDialog
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -136,7 +135,6 @@ class MainActivity : ComponentActivity() {
                         is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
                         Screen.Player -> PlayerScreen(vm)
                     }
-                    VariantDialog(vm)
                     QuizDialog(vm)
                     ServerDialog(vm)
                     ProfilePicker(vm)

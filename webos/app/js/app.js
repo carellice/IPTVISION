@@ -931,7 +931,7 @@
         A.openCat.Live = null;
         if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
       }));
-    box.appendChild(settingRow('Speedtest all\'avvio dei canali', 'Prima di ogni canale in diretta misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.',
+    box.appendChild(settingRow('Speedtest all\'avvio dei canali', 'Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.',
       S.get('speedTest'), function () { S.set('speedTest', !S.get('speedTest')); }));
     box.appendChild(settingRow('Nascondi XXX', 'Toglie canali, film e serie delle categorie con XXX nel nome.',
       S.get('hideAdult'), function () { S.set('hideAdult', !S.get('hideAdult')); reapplyHidden(); }));
@@ -1037,7 +1037,7 @@
 
   /** I film partono subito (da dove si era rimasti), le serie aprono gli episodi. */
   function playTitle(t) {
-    if (t.entry.item.kind === 'movie' && t.entry.variants.length === 1) playMovie(t.entry.item, false); else openTitle(t);
+    if (t.entry.item.kind === 'movie') playMovie(bestVariant(t.entry), false); else openTitle(t);
   }
 
   function maxProgress(e) {
@@ -1267,10 +1267,12 @@
 
   // ---------- Film, serie e versioni ----------
 
-  function openEntry(e) {
-    if (e.variants.length > 1) { showVariants(e); return; }
-    openItem(e.item);
+  /** Titolo in più versioni (FHD, 4K…): si apre la qualità migliore, la versione da guardare si sceglie al Play. */
+  function bestVariant(e) {
+    return e.variants.reduce(function (a, v) { return u.qualityRank(v.name) > u.qualityRank(a.name) ? v : a; });
   }
+
+  function openEntry(e) { openItem(bestVariant(e)); }
 
   function openItem(it) {
     if (it.kind === 'movie') push('movie', { movie: it, info: null });
@@ -1440,61 +1442,6 @@
     box.appendChild(remove);
     box.appendChild(V.focusable(h('div', { class: 'opt' }, '     Annulla'), closeModal));
     openModal(box, remove);
-  }
-
-  /** Titolo pubblicato più volte (per esempio in FHD e in 4K): si sceglie quale versione aprire. */
-  // Dati tecnici delle versioni dei film, chiesti al server la prima volta che si apre la scelta.
-  var variantInfo = {};
-  var RESOLUTION_TAGS = { '4K': 1, 'UHD': 1, '2160P': 1, 'FHD': 1, '1080P': 1, 'HD': 1, '720P': 1, 'SD': 1, '480P': 1 };
-
-  /** Qualità di una versione: dal file se il server la dà, più le sigle del nome che non dicono la stessa cosa. */
-  function variantQuality(v, tech) {
-    var res = u.techResolution(tech);
-    var tags = (u.qualityOf(v.name) || '').split(' ').filter(function (t) { return t && !(res && RESOLUTION_TAGS[t]); });
-    if (res) tags.unshift(res);
-    return tags.join(' ');
-  }
-
-  function categoryName(lib, id) {
-    var name = null;
-    if (lib) lib.cats.forEach(function (c) { if (c.id === id) name = c.name; });
-    return name;
-  }
-
-  function showVariants(e) {
-    A.modalReturn = Nav.current();
-    var box = h('div', { class: 'dialog' }, [h('h3', { text: 'Scegli la versione' }), h('div', { class: 'sub ellipsis', text: e.item.name })]);
-    var list = h('div', { class: 'scroll', style: 'max-height:32rem' });
-    e.variants.forEach(function (v, i) {
-      var p = v.posKey ? Pos.progress(v.posKey) : 0;
-      var movie = v.kind === 'movie';
-      var cat = categoryName(movie ? A.movies : A.series, v.categoryId);
-      var badge = h('span', { class: 'badge q', text: variantQuality(v, null) || 'Versione ' + (i + 1) });
-      var details = h('div', { class: 'dim', text: movie && !(v.streamId in variantInfo) ? 'Leggo i dettagli della versione…' : (cat ? 'Categoria: ' + cat : '') });
-      // Si aggiornano solo badge e dettagli, senza ridisegnare la finestra: il focus resta dov'è.
-      var fill = function (info) {
-        var tech = info && info.tech;
-        badge.textContent = variantQuality(v, tech) || 'Versione ' + (i + 1);
-        details.textContent = u.techDetails(tech).concat(info && info.duration ? [info.duration] : [], cat ? ['Categoria: ' + cat] : []).join('  ·  ');
-      };
-      if (movie && v.streamId in variantInfo) fill(variantInfo[v.streamId]);
-      else if (movie && A.client) {
-        A.client.vodInfo(v.streamId).then(function (info) { variantInfo[v.streamId] = info; fill(info); })
-          .catch(function () { variantInfo[v.streamId] = null; fill(null); });
-      }
-      list.appendChild(V.focusable(h('div', { class: 'opt' }, [
-        h('div', { class: 'thumb poster' }, u.art(v.poster || v.cover, v.initials)),
-        h('div', { class: 'grow' }, [
-          h('div', null, [badge, p > 0 && p < 1 ? h('span', { class: 'badge', text: 'Iniziato' }) : null, p >= 1 ? h('span', { class: 'badge', text: 'Visto' }) : null]),
-          h('div', { class: 't ellipsis', style: 'margin-top:0.3rem;font-weight:600', text: v.name }),
-          h('div', { class: 'dim', text: v.meta }),
-          details,
-        ]),
-      ]), function () { closeModal(); openItem(v); }));
-    });
-    box.appendChild(list);
-    box.appendChild(h('div', { class: 'hint', text: 'OK per scegliere · Indietro per annullare' }));
-    openModal(box);
   }
 
   // ---------- Cosa guardo? ----------
@@ -1688,18 +1635,63 @@
   function playMovie(m, fromStart) {
     savePosition();
     cancelCountdown();
-    A.playing = { kind: 'movie', movie: m };
-    Player.play(A.client.movieUrl(m.streamId, m.ext), false, fromStart ? 0 : Pos.resumeMs(m.posKey));
+    var p = A.playing = { kind: 'movie', movie: m };
+    // Le altre versioni dello stesso film: la posizione è la più avanti tra tutte.
+    var key = u.variantKey(m.name);
+    var versions = [m].concat((A.movies ? A.movies.items : []).filter(function (v) { return v !== m && u.variantKey(v.name) === key; }));
+    var resume = fromStart ? 0 : Math.max.apply(null, versions.map(function (v) { return Pos.resumeMs(v.posKey); }));
+    playVersions(p, resume, Promise.resolve(versions.map(function (v) { return { url: A.client.movieUrl(v.streamId, v.ext), rank: u.qualityRank(v.name) }; })));
     enterPlayer();
+  }
+
+  // Info delle altre versioni di una serie, per trovarci lo stesso episodio.
+  var versionInfo = {};
+
+  /**
+   * Film o episodio in più versioni (FHD, 4K…): con lo speedtest acceso parte dalla qualità che la connessione
+   * regge, altrimenti dalla migliore; le altre restano di riserva e il player ci passa da solo se il flusso si blocca.
+   */
+  function playVersions(p, resume, versions) {
+    var run = ++speedRun;
+    // Durante l'attesa non suona il contenuto di prima (la sua posizione finirebbe su questo).
+    Player.stop();
+    function still() { return run === speedRun && A.playing === p; }
+    versions.then(function (list) {
+      list = list.map(function (v, i) { return { url: v.url, rank: v.rank, i: i }; })
+        .sort(function (a, b) { return b.rank - a.rank || a.i - b.i; });
+      if (!still()) return;
+      var ranks = list.map(function (v) { return v.rank; });
+      var measure = S.get('speedTest') && list.length > 1;
+      if (measure) u.toast('Misuro la velocità…');
+      return (measure ? (Server.active() ? Server.speed() : u.downloadSpeed(SPEED_URL, null)) : Promise.resolve(null)).then(function (mbps) {
+        if (!still()) return;
+        var i = mbps == null ? 0 : u.pickBySpeed(ranks, mbps);
+        if (mbps != null) u.toast(Math.round(mbps) + ' Mb/s · ' + u.qualityLabels[ranks[i]]);
+        Player.play(list[i].url, false, resume, list.filter(function (v, j) { return j !== i; }).map(function (v) { return v.url; }));
+      });
+    });
   }
 
   function playEpisode(s, e, eps, fromStart) {
     savePosition();
     cancelCountdown();
-    A.playing = { kind: 'episode', series: s, episode: e, episodes: eps };
+    var p = A.playing = { kind: 'episode', series: s, episode: e, episodes: eps };
     Pos.setLastEpisode(s.seriesId, e.id);
     Pos.save();
-    Player.play(A.client.episodeUrl(e.id, e.ext), false, fromStart ? 0 : Pos.resumeMs(e.posKey));
+    var key = u.variantKey(s.name), client = A.client;
+    var others = (A.series ? A.series.items : []).filter(function (o) { return o !== s && u.variantKey(o.name) === key; });
+    // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
+    var more = others.map(function (o) {
+      var info = versionInfo[o.seriesId] ? Promise.resolve(versionInfo[o.seriesId])
+        : Promise.race([client.seriesInfo(o.seriesId).then(function (i) { return (versionInfo[o.seriesId] = i); }), u.delay(5000)]).catch(function () { return null; });
+      return info.then(function (i) {
+        var same = i && i.episodes.filter(function (x) { return x.season === e.season && x.number === e.number; })[0];
+        return same ? { url: client.episodeUrl(same.id, same.ext), rank: u.qualityRank(o.name) } : null;
+      });
+    });
+    playVersions(p, fromStart ? 0 : Pos.resumeMs(e.posKey), Promise.all(more).then(function (found) {
+      return [{ url: client.episodeUrl(e.id, e.ext), rank: u.qualityRank(s.name) }].concat(found.filter(Boolean));
+    }));
     enterPlayer();
   }
 

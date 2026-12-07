@@ -10,7 +10,7 @@ import { api } from './api.ts'
 
 export type PlaybackState = 'Idle' | 'Connecting' | 'Buffering' | 'Playing' | 'Paused' | 'Reconnecting'
 
-export type Source = { kind: 'live'; id: number; alternates?: number[] } | { kind: 'movie' | 'series'; id: string; ext: string }
+export type Source = { kind: 'live'; id: number; alternates?: number[] } | { kind: 'movie' | 'series'; id: string; ext: string; alternates?: { id: string; ext: string }[] }
 
 type Probe = {
   duration: number
@@ -301,6 +301,13 @@ export class PlayerController {
       this.source = { ...src, id: ids[1], alternates: [...ids.slice(2), src.id] }
       this.note(`passo alla qualità ${this.source.id}`)
       if (this.attempt < ids.length) delay = 300
+    } else if (src.kind !== 'live' && src.alternates?.length) {
+      // A film or episode in several versions: move to the next one, from the same position.
+      const all = [{ id: src.id, ext: src.ext }, ...src.alternates]
+      this.source = { ...src, ...all[1], alternates: [...all.slice(2), all[0]] }
+      this.probe = null
+      this.note(`passo alla versione ${this.source.id}`)
+      if (this.attempt < all.length) delay = 300
     }
     console.warn(`Riconnessione (${reason}), tentativo ${this.attempt} tra ${delay}ms`)
     this.note(`riconnessione (${reason}), tentativo ${this.attempt} tra ${delay} ms`)

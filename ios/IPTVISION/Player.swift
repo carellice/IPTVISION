@@ -39,7 +39,7 @@ final class Player: ObservableObject {
     func play(_ url: URL, live: Bool, start: Double, alternates: [URL] = []) {
         self.url = url
         self.live = live
-        urls = live ? [url] + alternates : []
+        urls = [url] + alternates
         urlIndex = 0
         retries = 0
         retryAt = nil

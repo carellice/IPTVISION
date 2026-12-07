@@ -3,7 +3,7 @@ import { groupVariants } from '../../../shared/text.ts'
 import { AlertDialog, Artwork, Clickable, Dialog, Empty, Icon, Loading, Pill, ProgressLine, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, closeCategory, entryProgress, flush, pull, refreshAll, lastEpisode, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playMovie,
+  app, bestVariant, closeCategory, entryProgress, flush, pull, refreshAll, lastEpisode, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playMovie,
   removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, MYLIST_ID } from '../lib/library.ts'
@@ -34,7 +34,7 @@ function openTitle(t: Title) {
 
 /** Films start at once (from where they were left), series open their episodes. */
 function playTitle(t: Title) {
-  if (t.kind === 'movie' && t.entry.variants.length === 1) playMovie(t.entry.item)
+  if (t.kind === 'movie') playMovie(bestVariant(t.entry))
   else openTitle(t)
 }
 

@@ -62,7 +62,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - Locandine, categorie, anno e voto.
 - Se interrompi un film o un episodio, la volta dopo riparte da lì. La sezione **Continua a guardare** raccoglie tutto quello che hai lasciato a metà.
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Alla fine di un episodio parte il successivo dopo 10 secondi, e puoi annullarlo.
-- Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo apri scegli quale guardare: per ogni versione si vede la qualità letta dal titolo.
+- Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Speedtest all'avvio dei canali** acceso quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni).
 
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.

@@ -739,15 +739,59 @@ final class AppModel: ObservableObject {
         return q.count > 1 ? q : []
     }
 
-    /// Le altre qualità del canale in diretta, da provare se il flusso si interrompe.
-    func alternateUrls(for p: Playing) -> [URL] {
-        guard let c = client, case .live(let ch, _) = p else { return [] }
-        return ch.alternates.map { c.liveUrl($0, ext: outputFormat) }
-    }
-
     func resumePoint(for p: Playing, fromStart: Bool) -> Double {
         guard !fromStart, let k = p.key else { return 0 }
+        // Film in più versioni: la posizione è la più avanti tra tutte.
+        if case .film(let m) = p { return movieKeys(m).map { positions.resume($0) }.max() ?? 0 }
         return positions.resume(k)
+    }
+
+    /// Info delle altre versioni di una serie, per trovarci lo stesso episodio.
+    private var versionInfo: [Int: SeriesInfo] = [:]
+
+    /**
+     * Film o episodio in più versioni (FHD, 4K…): gli indirizzi a partire dalla versione da guardare. Con lo speedtest
+     * acceso è la qualità che la connessione regge, altrimenti la migliore; le altre restano di riserva se il flusso si blocca.
+     */
+    func vodUrls(for p: Playing) async -> [URL] {
+        guard let c = client else { return [] }
+        var list: [(url: URL, rank: Int)]
+        switch p {
+        case .live: return []
+        case .film(let m):
+            let others = movies?.items.filter { $0.variantKey == m.variantKey && $0.streamId != m.streamId } ?? []
+            list = ([m] + others).map { (c.movieUrl($0), TextHelpers.qualityRank($0.name)) }
+        case .episode(let s, let e, _):
+            list = [(c.episodeUrl(e), TextHelpers.qualityRank(s.name))]
+            // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
+            for o in series?.items.filter({ $0.variantKey == s.variantKey && $0.seriesId != s.seriesId }) ?? [] {
+                var info = versionInfo[o.seriesId]
+                if info == nil {
+                    info = await withTaskGroup(of: SeriesInfo?.self) { g in
+                        g.addTask { try? await c.seriesInfo(o.seriesId) }
+                        g.addTask { try? await Task.sleep(nanoseconds: 5_000_000_000); return nil }
+                        let first = await g.next() ?? nil
+                        g.cancelAll()
+                        return first
+                    }
+                    versionInfo[o.seriesId] = info
+                }
+                if let same = info?.episodes.first(where: { $0.season == e.season && $0.number == e.number }) {
+                    list.append((c.episodeUrl(same), TextHelpers.qualityRank(o.name)))
+                }
+            }
+        }
+        list = list.enumerated().sorted { ($0.element.rank, -$0.offset) > ($1.element.rank, -$1.offset) }.map(\.element)
+        var i = 0
+        if speedTest && list.count > 1 {
+            notice = "Misuro la velocità…"
+            if let mbps = await SpeedTest.live(homeServer: homeServer, token: homeServer == nil ? nil : account?.password) {
+                let ranks = list.map(\.rank)
+                i = TextHelpers.pickBySpeed(ranks, mbps: mbps)
+                notice = "\(Int(mbps.rounded())) Mb/s · \(TextHelpers.qualityLabels[ranks[i]])"
+            }
+        }
+        return [list[i].url] + list.enumerated().filter { $0.offset != i }.map(\.element.url)
     }
 
     /// Canale successivo (+1) o precedente (-1) nella lista da cui è stato aperto.

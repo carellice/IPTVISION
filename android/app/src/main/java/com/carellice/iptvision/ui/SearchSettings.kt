@@ -239,7 +239,7 @@ fun SettingsSection(vm: AppViewModel) {
         Toggle("Raggruppa i canali per qualità", "Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé.", vm.settings.groupQualities) {
             vm.setGroupQualities(it)
         }
-        Toggle("Speedtest all'avvio dei canali", "Prima di ogni canale in diretta misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.", vm.settings.speedTest) {
+        Toggle("Speedtest all'avvio dei canali", "Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.", vm.settings.speedTest) {
             vm.settings.speedTest = it
             vm.refreshUi()
         }

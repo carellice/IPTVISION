@@ -143,7 +143,7 @@
       delete nativeAudio[url];
       nativeFailed[url] = true;
       console.log('Il lettore del TV non apre il canale: torno a mpegts.js');
-    } else if (live && everPlayed && urls.length > 1) {
+    } else if ((everPlayed || !live) && urls.length > 1) {
       urlIndex = (urlIndex + 1) % urls.length;
       url = urls[urlIndex];
       console.log('Passo alla qualità ' + (urlIndex + 1) + ' di ' + urls.length);
@@ -160,6 +160,8 @@
     var wait = Math.min(15000, 1000 * Math.pow(2, Math.min(attempt - 1, 4)));
     // Una diretta che andava e cade una volta si riapre subito: di solito è il fornitore che ha chiuso la connessione.
     if (live && everPlayed && (attempt === 1 || attempt < urls.length)) wait = 300;
+    // Film o episodio in più versioni: si passa subito alla successiva.
+    if (!live && urls.length > 1 && attempt < urls.length) wait = 300;
     console.log('Riconnessione (' + reason + '), tentativo ' + attempt + ' tra ' + wait + ' ms');
     destroyTs();
     // Si chiude anche il lettore del TV: molti fornitori accettano una sola connessione, e quella
@@ -219,7 +221,7 @@
     clearTimeout(retryTimer);
     retryTimer = null;
     url = newUrl; live = isLive; resumeMs = startMs || 0;
-    urls = isLive ? [newUrl].concat(alternates || []) : []; urlIndex = 0;
+    urls = [newUrl].concat(alternates || []); urlIndex = 0;
     attempt = 0; everPlayed = false; userPaused = false;
     start();
   };

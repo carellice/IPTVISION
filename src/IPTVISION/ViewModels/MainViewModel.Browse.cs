@@ -273,13 +273,11 @@ public sealed partial class MainViewModel
         else OpenSeriesFromList(s);
     }
 
+    /// <summary>Niente scelta a mano: si apre la qualità migliore, al Play si decide quale versione guardare.</summary>
     private void ShowVariants(ArtworkItem item)
     {
-        foreach (var v in item.Variants)
-            if (v is Movie m) m.Progress = _positions.GetProgress(m.Key);
-        VariantChoices = item.Variants;
         VariantOwner = item;
-        foreach (var v in item.Variants) _ = LoadVariantInfoAsync(v);
+        ChooseVariant(item.Variants.MaxBy(v => TextHelpers.QualityRank(v.ItemName)));
     }
 
     /// <summary>Per ogni versione: risoluzione e dati del file (dal server, solo per i film) e categoria.</summary>

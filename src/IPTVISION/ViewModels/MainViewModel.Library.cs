@@ -451,8 +451,13 @@ public sealed partial class MainViewModel
         CurrentMovie = m;
         m.IsPlaying = true;
 
-        var resume = _positions.GetResumeMs(m.Key);
-        Player.Play(url, live: false, startMs: resume);
+        // Le altre versioni dello stesso film: la posizione è la più avanti tra tutte.
+        var local = DownloadService.LocalFile(m.Key) != null;
+        var key = TextHelpers.VariantKey(m.Name);
+        var versions = local || _client == null ? [m] : _movies.Where(v => v == m || TextHelpers.VariantKey(v.Name) == key).ToList();
+        var resume = versions.Max(v => _positions.GetResumeMs(v.Key));
+        PlayVersions(() => Task.FromResult(versions.Select(v => (v == m ? url : _client!.GetMovieUrl(v.StreamId, v.Extension), TextHelpers.QualityRank(v.Name))).ToList()),
+            resume, () => CurrentMovie == m);
 
         NowPlayingTitle = m.Name;
         NowPlayingSubtitle = null;
@@ -505,7 +510,25 @@ public sealed partial class MainViewModel
         }
 
         var resume = _positions.GetResumeMs(ep.Key);
-        Player.Play(url, live: false, startMs: resume);
+        var others = series == null || _client == null || DownloadService.LocalFile(ep.Key) != null ? []
+            : _series.Where(s => s != series && TextHelpers.VariantKey(s.Name) == TextHelpers.VariantKey(series.Name)).ToList();
+        PlayVersions(async () =>
+        {
+            // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
+            var more = await Task.WhenAll(others.Select(async o =>
+            {
+                var info = _versionInfo.GetValueOrDefault(o.SeriesId);
+                if (info == null)
+                {
+                    using var cts = new CancellationTokenSource(5000);
+                    try { _versionInfo[o.SeriesId] = info = await _client!.GetSeriesInfoAsync(o.SeriesId, cts.Token); }
+                    catch (Exception ex) { Log.Write($"Versione {o.SeriesId} della serie non disponibile", ex); }
+                }
+                var same = info?.Episodes.FirstOrDefault(e => e.Season == ep.Season && e.Number == ep.Number);
+                return same == null ? ((string, int)?)null : (_client!.GetEpisodeUrl(same.Id, same.Extension), TextHelpers.QualityRank(o.Name));
+            }));
+            return [(url, TextHelpers.QualityRank(series?.Name ?? "")), .. more.OfType<(string, int)>()];
+        }, resume, () => CurrentEpisode == ep);
         _positions.SetLastEpisode(ep.SeriesId, ep.Id);
         _positions.Save();
 
@@ -523,6 +546,33 @@ public sealed partial class MainViewModel
         AfterVodStart(resume);
         MediaStarted?.Invoke(ep);
         if (Mode == LibraryMode.Series) RefreshContinueCount();
+    }
+
+    /// <summary>Info delle altre versioni di una serie, per trovarci lo stesso episodio.</summary>
+    private readonly Dictionary<int, SeriesInfo> _versionInfo = [];
+
+    /// <summary>
+    /// Film o episodio in più versioni (FHD, 4K…): con lo speedtest acceso parte dalla qualità che la connessione
+    /// regge, altrimenti dalla migliore; le altre restano di riserva e il player ci passa da solo se il flusso si blocca.
+    /// </summary>
+    private async void PlayVersions(Func<Task<List<(string Url, int Rank)>>> versions, long resume, Func<bool> still)
+    {
+        var run = ++_speedRun;
+        // Durante l'attesa non suona il contenuto di prima (la sua posizione finirebbe su questo).
+        Player.Stop();
+        var list = (await versions()).OrderByDescending(v => v.Rank).ToList();
+        if (run != _speedRun || !still()) return;
+        var i = 0;
+        if (_settings.LiveSpeedTest && list.Count > 1)
+        {
+            ShowToast("Misuro la velocità…");
+            var token = _settings.HomeServer == null ? null : SettingsService.Unprotect(_settings.ProtectedPassword);
+            var mbps = await SpeedTest.LiveAsync(_settings.HomeServer, token);
+            if (run != _speedRun || !still()) return;
+            var ranks = list.Select(v => v.Rank).ToList();
+            if (mbps is { } m) { i = TextHelpers.PickBySpeed(ranks, m); ShowToast($"{Math.Round(m)} Mb/s · {TextHelpers.QualityLabels[ranks[i]]}"); }
+        }
+        Player.Play(list[i].Url, live: false, startMs: resume, alternates: list.Where((_, j) => j != i).Select(v => v.Url).ToList());
     }
 
     private void EnterVod()

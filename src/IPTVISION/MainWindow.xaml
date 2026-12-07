@@ -1241,7 +1241,7 @@
                                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding LiveSpeedTest}" Margin="0,6,0,0">
                                         <StackPanel>
                                             <TextBlock Text="Speedtest all'avvio dei canali" />
-                                            <TextBlock Text="Prima di ogni canale in diretta misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge"
+                                            <TextBlock Text="Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge"
                                                        Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>

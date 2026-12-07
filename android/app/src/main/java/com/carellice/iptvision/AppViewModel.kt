@@ -46,6 +46,10 @@ import com.carellice.iptvision.player.PlayerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -71,13 +75,6 @@ enum class ListSort(val label: String) {
 }
 
 enum class SearchScope(val label: String) { All("Tutto"), Channels("Canali"), Movies("Film"), Series("Serie") }
-
-/** Un titolo pubblicato più volte: si sceglie quale versione aprire. */
-sealed interface VariantChoice {
-    val title: String
-    data class Films(override val title: String, val items: List<Movie>) : VariantChoice
-    data class Shows(override val title: String, val items: List<Series>) : VariantChoice
-}
 
 sealed interface Screen {
     data object Login : Screen
@@ -208,7 +205,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Restituisce false se non c'è niente da chiudere (l'activity può uscire). */
     fun back(): Boolean {
-        if (variantChoice != null) { variantChoice = null; return true }
         if (stack.size > 1) {
             val top = stack.removeAt(stack.lastIndex)
             if (top == Screen.Player) leavePlayer()
@@ -223,7 +219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** C'è qualcosa da chiudere con Indietro prima di uscire dall'app. */
     val canGoBack: Boolean
-        get() = variantChoice != null || stack.size > 1 ||
+        get() = stack.size > 1 ||
             (screen == Screen.Home && ((openCategory(section) != null && !categoryLocked(section)) || section != Section.Live))
 
     // ---------- Stato ----------
@@ -318,28 +314,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings.setGrid(s.name, value)
     }
 
-    var variantChoice by mutableStateOf<VariantChoice?>(null)
+    /** Titolo in più versioni (FHD, 4K…): si apre la qualità migliore, la versione da guardare si sceglie al Play. */
+    fun openMovieEntry(e: Entry<Movie>) = openMovie(e.variants.maxBy { TextHelpers.qualityRank(it.name) })
 
-    /** Dati tecnici delle versioni nella finestra di scelta, chiesti al server quando la si apre. */
-    val variantInfo = androidx.compose.runtime.mutableStateMapOf<Int, VodInfo?>()
-
-    private fun loadVariantInfo(items: List<Movie>) {
-        val c = client ?: return
-        items.filter { it.streamId !in variantInfo }.forEach { m ->
-            viewModelScope.launch {
-                variantInfo[m.streamId] = try { c.vodInfo(m.streamId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            }
-        }
-    }
-
-    /** Film dalle liste: se ne esistono più versioni si sceglie prima quale. */
-    fun openMovieEntry(e: Entry<Movie>) {
-        if (e.hasVariants) { variantChoice = VariantChoice.Films(e.item.name, e.variants); loadVariantInfo(e.variants) } else openMovie(e.item)
-    }
-
-    fun openSeriesEntry(e: Entry<Series>) {
-        if (e.hasVariants) variantChoice = VariantChoice.Shows(e.item.name, e.variants) else openSeries(e.item)
-    }
+    fun openSeriesEntry(e: Entry<Series>) = openSeries(e.variants.maxBy { TextHelpers.qualityRank(it.name) })
 
     /** Cambia quando la guida TV o le posizioni si aggiornano: le liste si ridisegnano. */
     var epgVersion by mutableIntStateOf(0); private set
@@ -1311,12 +1289,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun localUrl(key: String): String? = downloads.localFile(key)?.let { Uri.fromFile(it).toString() }
 
     fun playMovie(m: Movie, fromStart: Boolean = false) {
-        val url = localUrl(m.key) ?: client?.movieUrl(m.streamId, m.ext) ?: return
+        val local = localUrl(m.key)
+        val c = client
+        if (local == null && c == null) return
         savePosition()
         cancelCountdown()
-        playing = Playing.Film(m)
-        player.play(url, live = false, resumeMs = if (fromStart) 0 else positions.resumeMs(m.key))
+        val p = Playing.Film(m)
+        playing = p
+        // Le altre versioni dello stesso film: la posizione è la più avanti tra tutte.
+        val versions = if (local != null) listOf(m) else listOf(m) + movies?.items.orEmpty().filter { it.variantKey == m.variantKey && it.streamId != m.streamId }
+        val resume = if (fromStart) 0L else versions.maxOf { positions.resumeMs(it.key) }
+        playVersions(p, resume) { versions.map { (local ?: c!!.movieUrl(it.streamId, it.ext)) to TextHelpers.qualityRank(it.name) } }
         if (screen != Screen.Player) push(Screen.Player)
+    }
+
+    /** Info delle altre versioni di una serie, per trovarci lo stesso episodio. */
+    private val versionInfo = HashMap<Int, SeriesInfo>()
+
+    /**
+     * Film o episodio in più versioni (FHD, 4K…): con lo speedtest acceso parte dalla qualità che la connessione
+     * regge, altrimenti dalla migliore; le altre restano di riserva e il player ci passa da solo se il flusso si blocca.
+     */
+    private fun playVersions(p: Playing, resumeMs: Long, versions: suspend () -> List<Pair<String, Int>>) {
+        speedJob?.cancel()
+        // Durante l'attesa non suona il contenuto di prima (la sua posizione finirebbe su questo).
+        player.stop()
+        speedJob = viewModelScope.launch {
+            val list = versions().sortedByDescending { it.second }
+            if (playing !== p || list.isEmpty()) return@launch
+            var i = 0
+            if (settings.speedTest && list.size > 1) {
+                notice = "Misuro la velocità…"
+                val mbps = SpeedTest.live(settings.homeServer, settings.password)
+                if (playing !== p) return@launch
+                val ranks = list.map { it.second }
+                if (mbps != null) { i = TextHelpers.pickBySpeed(ranks, mbps); notice = "${mbps.roundToInt()} Mb/s · ${TextHelpers.qualityLabels[ranks[i]]}" }
+            }
+            player.play(list[i].first, live = false, resumeMs = resumeMs, alternates = list.filterIndexed { j, _ -> j != i }.map { it.first })
+        }
     }
 
     fun openSeries(s: Series) {
@@ -1346,9 +1356,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val url = localUrl(ep.key) ?: client?.episodeUrl(ep.id, ep.extension) ?: return
         savePosition()
         cancelCountdown()
-        playing = Playing.Ep(s, ep, episodes)
+        val p = Playing.Ep(s, ep, episodes)
+        playing = p
         positions.setLastEpisode(s.seriesId, ep.id)
-        player.play(url, live = false, resumeMs = if (fromStart) 0 else positions.resumeMs(ep.key))
+        val others = if (localUrl(ep.key) != null) emptyList() else series?.items.orEmpty().filter { it.variantKey == s.variantKey && it.seriesId != s.seriesId }
+        playVersions(p, if (fromStart) 0 else positions.resumeMs(ep.key)) {
+            // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
+            val c = client
+            val more = if (c == null) emptyList() else coroutineScope {
+                others.map { o ->
+                    async {
+                        val info = versionInfo[o.seriesId] ?: withTimeoutOrNull(5000) { runCatching { c.seriesInfo(o.seriesId) }.getOrNull() }?.also { versionInfo[o.seriesId] = it }
+                        info?.episodes?.firstOrNull { it.season == ep.season && it.number == ep.number }?.let { c.episodeUrl(it.id, it.extension) to TextHelpers.qualityRank(o.name) }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            listOf(url to TextHelpers.qualityRank(s.name)) + more
+        }
         if (screen != Screen.Player) push(Screen.Player)
     }
 

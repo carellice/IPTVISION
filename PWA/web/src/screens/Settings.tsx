@@ -113,7 +113,7 @@ export function SettingsSection() {
           checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
         <Toggle title="Raggruppa i canali per qualità" subtitle="Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé."
           checked={app.settings.groupQualities} onChange={setGroupQualities} />
-        <Toggle title="Speedtest all'avvio dei canali" subtitle="Prima di ogni canale in diretta misura la velocità del server di casa e di questo dispositivo e sceglie la qualità che la connessione regge."
+        <Toggle title="Speedtest all'avvio dei canali" subtitle="Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità del server di casa e di questo dispositivo e sceglie la qualità che la connessione regge."
           checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
         <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome."
           checked={app.hideAdult} onChange={setHideAdult} />

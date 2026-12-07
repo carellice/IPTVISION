@@ -143,7 +143,7 @@ class PlayerController(context: Context) {
     fun play(url: String, live: Boolean, resumeMs: Long = 0, alternates: List<String> = emptyList()) {
         main.removeCallbacks(retry)
         this.url = url
-        urls = if (live) listOf(url) + alternates else emptyList()
+        urls = listOf(url) + alternates
         urlIndex = 0
         this.isLive = live
         this.resumeMs = resumeMs

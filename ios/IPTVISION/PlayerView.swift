@@ -195,11 +195,18 @@ struct PlayerView: View {
             }
             return
         }
-        player.play(url, live: isLive, start: model.resumePoint(for: p, fromStart: false), alternates: model.alternateUrls(for: p))
+        // Durante l'attesa non suona il contenuto di prima.
+        player.stop()
+        Task { @MainActor in
+            let urls = await model.vodUrls(for: p)
+            // Intanto è partito altro: niente.
+            guard model.playing == p else { return }
+            player.play(urls.first ?? url, live: false, start: model.resumePoint(for: p, fromStart: false), alternates: Array(urls.dropFirst()))
+        }
     }
 
     private func savePosition() {
-        guard let p = model.playing, !isLive, player.duration > 0 else { return }
+        guard let p = model.playing, !isLive, player.currentUrl != nil, player.duration > 0 else { return }
         model.savePosition(p, position: player.time, duration: player.duration)
     }
 

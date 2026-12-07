@@ -3,7 +3,7 @@ import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Epis
 import { type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
-import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels } from '../../../shared/text.ts'
+import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
 import { ApiError, api } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
@@ -28,7 +28,6 @@ export type Playing =
   | { kind: 'Film'; movie: Movie }
   | { kind: 'Ep'; series: Series; episode: Episode; episodes: Episode[] }
 
-export type VariantChoice = { kind: 'Films'; title: string; items: Movie[] } | { kind: 'Shows'; title: string; items: Series[] }
 
 /** With a TMDB key films and series become one screen, "Film e serie". */
 export const sectionList = (): Section[] => (hasTmdb() ? ['Live', 'Discover', 'MyList', 'Search', 'Settings'] : ['Live', 'Movies', 'Series', 'Search', 'Settings'])
@@ -133,7 +132,6 @@ export const app = {
 
   searchQuery: '',
   searchScope: 'All' as SearchScope,
-  variantChoice: null as VariantChoice | null,
   quizOpen: false,
 
   /** Profiles of the account: each has its own favorites, positions and lists. */
@@ -181,7 +179,6 @@ function push(s: Screen) {
 /** Things Back closes, in the order of AppViewModel.back(). */
 function depth(): number {
   let d = 0
-  if (app.variantChoice) d++
   if (app.quizOpen) d++
   d += app.stack.length - 1
   if (screen().kind === 'Home' && app.open[app.section] != null) d++
@@ -223,7 +220,6 @@ export function addBackHandler(h: () => boolean): () => void {
 
 /** Returns false when there is nothing to close. */
 export function back(): boolean {
-  if (app.variantChoice) { app.variantChoice = null; emit(); return true }
   if (app.quizOpen) { app.quizOpen = false; emit(); return true }
   if (app.stack.length > 1) {
     const top = app.stack[app.stack.length - 1]
@@ -786,17 +782,15 @@ export function seriesFor(categoryId: string): Entry<Series>[] {
 /** Progress of a grouped title: the furthest of its versions. */
 export const entryProgress = (e: Entry<Movie>) => Math.max(...e.variants.map((m) => progress(m.key)))
 
+/** A title in several versions (FHD, 4K…): the best quality opens, the version to watch is picked on Play. */
+export const bestVariant = <T extends { name: string }>(e: Entry<T>) => e.variants.reduce((a, v) => (qualityRank(v.name) > qualityRank(a.name) ? v : a))
+
 export function openMovieEntry(e: Entry<Movie>) {
-  if (e.variants.length > 1) { app.variantChoice = { kind: 'Films', title: e.item.name, items: e.variants }; emit() } else openMovie(e.item)
+  openMovie(bestVariant(e))
 }
 
 export function openSeriesEntry(e: Entry<Series>) {
-  if (e.variants.length > 1) { app.variantChoice = { kind: 'Shows', title: e.item.name, items: e.variants }; emit() } else openSeries(e.item)
-}
-
-export function closeVariants() {
-  app.variantChoice = null
-  emit()
+  openSeries(bestVariant(e))
 }
 
 // --- guide ------------------------------------------------------------------------------------------
@@ -917,6 +911,33 @@ async function liveSpeed(): Promise<number | null> {
   return known.length ? Math.min(...known) : null
 }
 
+/** The other versions' info of a series, to find the same episode in them. */
+const versionInfo = new Map<number, SeriesInfo>()
+
+/**
+ * A film or episode in several versions (FHD, 4K…): with the speedtest on it starts from the quality the connection
+ * can take, else from the best; the others stay in reserve and the player moves to them if the stream stalls.
+ */
+function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: number, versions: Promise<{ id: string; ext: string; rank: number }[]>) {
+  const run = ++speedRun
+  // While waiting the previous content doesn't play (its position would end up on this one).
+  player.stop()
+  const still = () => run === speedRun && app.playing === p
+  versions.then(async (found) => {
+    const list = found.map((v, i) => ({ ...v, i })).sort((a, b) => b.rank - a.rank || a.i - b.i)
+    if (!still() || list.length === 0) return
+    const ranks = list.map((v) => v.rank)
+    let i = 0
+    if (app.settings.speedTest && list.length > 1) {
+      toast('Misuro la velocità…')
+      const mbps = await liveSpeed()
+      if (!still()) return
+      if (mbps != null) { i = pickBySpeed(ranks, mbps); toast(`${Math.round(mbps)} Mb/s · ${qualityLabels[ranks[i]]}`) }
+    }
+    player.play({ kind, id: list[i].id, ext: list[i].ext, alternates: list.filter((_, j) => j !== i).map(({ id, ext }) => ({ id, ext })) }, resume)
+  })
+}
+
 export function playChannel(ch: Channel, playlist: Channel[]) {
   savePosition()
   cancelCountdown()
@@ -969,8 +990,12 @@ export function openMovie(m: Movie) {
 export function playMovie(m: Movie, fromStart = false) {
   savePosition()
   cancelCountdown()
-  app.playing = { kind: 'Film', movie: m }
-  player.play({ kind: 'movie', id: String(m.streamId), ext: m.ext }, fromStart ? 0 : resumeMs(m.key))
+  const p = (app.playing = { kind: 'Film', movie: m })
+  // The other versions of the same film: the position is the furthest among them.
+  const key = variantKey(m.name)
+  const versions = [m, ...(app.movies?.items ?? []).filter((v) => v !== m && variantKey(v.name) === key)]
+  const resume = fromStart ? 0 : Math.max(...versions.map((v) => resumeMs(v.key)))
+  playVersions(p, 'movie', resume, Promise.resolve(versions.map((v) => ({ id: String(v.streamId), ext: v.ext, rank: qualityRank(v.name) }))))
   if (screen().kind !== 'Player') push({ kind: 'Player' })
   emit()
 }
@@ -999,9 +1024,23 @@ export function resumeEpisode(eps: Episode[], seriesId: number): Episode | null 
 export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
   savePosition()
   cancelCountdown()
-  app.playing = { kind: 'Ep', series: s, episode: ep, episodes }
+  const p = (app.playing = { kind: 'Ep', series: s, episode: ep, episodes })
   setLastEpisode(s.seriesId, ep.id)
-  player.play({ kind: 'series', id: ep.id, ext: ep.extension }, fromStart ? 0 : resumeMs(`e:${ep.id}`))
+  const key = variantKey(s.name)
+  const others = (app.series?.items ?? []).filter((o) => o !== s && variantKey(o.name) === key)
+  // The same episode (season and number) in the other versions of the series, if found quickly.
+  const more = others.map(async (o) => {
+    const info = versionInfo.get(o.seriesId) ?? await Promise.race([
+      api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i); return i }),
+      new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+    ]).catch(() => null)
+    const same = info?.episodes.find((x) => x.season === ep.season && x.number === ep.number)
+    return same ? { id: same.id, ext: same.extension, rank: qualityRank(o.name) } : null
+  })
+  playVersions(p, 'series', fromStart ? 0 : resumeMs(`e:${ep.id}`), Promise.all(more).then((found) => [
+    { id: ep.id, ext: ep.extension, rank: qualityRank(s.name) },
+    ...found.filter((v): v is { id: string; ext: string; rank: number } => v != null),
+  ]))
   if (screen().kind !== 'Player') push({ kind: 'Player' })
   emit()
 }

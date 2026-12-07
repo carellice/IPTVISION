@@ -1,50 +1,11 @@
 import { useMemo, useState } from 'react'
-import type { Movie, Series } from '../../../shared/model.ts'
 import * as quiz from '../../../shared/quiz.ts'
-import { qualityOf } from '../../../shared/text.ts'
-import { Artwork, Badge, Clickable, Dialog, Pill, Spinner } from '../components/ui.tsx'
-import { app, closeVariants, openMovie, openPick, openSeries, progress, recommend, useApp } from '../lib/app.ts'
+import { Artwork, Clickable, Dialog, Pill, Spinner } from '../components/ui.tsx'
+import { app, openPick, recommend, useApp } from '../lib/app.ts'
 
-// VariantDialog (ui/Browse.kt) and QuizDialog (ui/Quiz.kt).
+// QuizDialog (ui/Quiz.kt).
 
 const card = { borderRadius: 18, background: 'var(--panel)', padding: 20, display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: '100%' } as const
-
-/** A title published more than once: choose which version to open (quality read from the name). */
-export function VariantDialog() {
-  useApp()
-  const choice = app.variantChoice
-  const opts = choice?.kind === 'Films'
-    ? choice.items.map((m: Movie) => ({ key: m.key, name: m.name, quality: qualityOf(m.name), meta: m.meta, url: m.poster, initials: m.initials, progress: progress(m.key), open: () => { closeVariants(); openMovie(m) } }))
-    : choice?.kind === 'Shows'
-      ? choice.items.map((s: Series) => ({ key: s.key, name: s.name, quality: qualityOf(s.name), meta: s.meta, url: s.cover, initials: s.initials, progress: 0, open: () => { closeVariants(); openSeries(s) } }))
-      : []
-  return (
-    <Dialog open={choice != null} onDismiss={() => history.back()}>
-      <div style={card}>
-        <div style={{ color: 'var(--text)', fontSize: 20, fontWeight: 700 }}>Scegli la versione</div>
-        <div className="ellipsis" style={{ color: 'var(--text2)', fontSize: 13 }}>{choice?.title}</div>
-        <div style={{ height: 12 }} />
-        <div className="scroll" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 4 }}>
-          {opts.map((o, i) => (
-            <Clickable key={o.key} onClick={o.open} style={{ display: 'flex', alignItems: 'center', padding: 10, flexShrink: 0 }}>
-              <Artwork url={o.url} initials={o.initials} fontSize={12} style={{ width: 44, aspectRatio: '2 / 3', borderRadius: 6 }} />
-              <div style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <Badge text={o.quality ?? `Versione ${i + 1}`} color="var(--accentSoft)" />
-                  {o.progress > 0 && o.progress < 1 && <Badge text="Iniziato" />}
-                  {o.progress >= 1 && <Badge text="Visto" color="var(--accent)" />}
-                </div>
-                <div style={{ height: 4 }} />
-                <div className="clamp2" style={{ color: 'var(--text)', fontWeight: 600, fontSize: 14 }}>{o.name}</div>
-                {o.meta && <div className="ellipsis" style={{ color: 'var(--text3)', fontSize: 12 }}>{o.meta}</div>}
-              </div>
-            </Clickable>
-          ))}
-        </div>
-      </div>
-    </Dialog>
-  )
-}
 
 /** "Cosa guardo?": multiple choice questions, then a few films or series to choose from. */
 export function QuizDialog() {
