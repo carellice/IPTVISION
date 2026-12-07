@@ -73,7 +73,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Liste IPTV") {
+            Section {
                 ForEach(model.shownLists) { l in
                     let active = model.homeServer == nil ? (model.account.map(l.isSame) ?? false) : l.active == true
                     Button { if !active { model.use(l) } } label: {
@@ -90,8 +90,40 @@ struct SettingsView: View {
                 }
                 .onDelete { $0.map { model.shownLists[$0] }.forEach(model.removeList) }
                 Button { adding = true } label: { Label("Aggiungi lista", systemImage: "plus") }
+                Button(role: .destructive) { model.logout() } label: { Label("Esci dall'account", systemImage: "rectangle.portrait.and.arrow.right") }
+            } header: {
+                Text("Account · liste IPTV")
+            } footer: {
+                Text("Tocca una lista per usarla, scorri a sinistra per rimuoverla.")
             }
             ServerSettingsSection()
+            Section {
+                Toggle("Elenco unico dei canali", isOn: $model.singleChannelList)
+                Toggle("Un canale per tutte le qualità", isOn: $model.groupQualities)
+            } header: {
+                Text("TV in diretta")
+            } footer: {
+                Text("Elenco unico: come il digitale terrestre, niente categorie e ogni canale una volta sola. Un canale per tutte le qualità: \"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\" e la qualità si sceglie nel player.")
+            }
+            Section {
+                Toggle("Qualità automatica", isOn: $model.speedTest)
+                Picker("Formato della diretta", selection: $model.outputFormat) {
+                    Text("MPEG-TS").tag("ts")
+                    Text("HLS (m3u8)").tag("m3u8")
+                }
+            } header: {
+                Text("Riproduzione")
+            } footer: {
+                Text("Qualità automatica misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge. Cambia formato solo se un canale non parte.")
+            }
+            TmdbSection()
+            Section {
+                Toggle("Nascondi XXX", isOn: $model.hideAdult)
+            } header: {
+                Text("Contenuti")
+            } footer: {
+                Text("Toglie canali, film e serie delle categorie con \"XXX\" nel nome, anche da Tutti e dalla ricerca.")
+            }
             Section {
                 Picker("Stile grafico", selection: $skin) {
                     Text("Moderno").tag("classic")
@@ -108,28 +140,12 @@ struct SettingsView: View {
                      : skin == "dueffe" ? "Fondo quasi nero, superfici calde, avorio e oro, titoli in Bricolage Grotesque."
                      : "Lo stile di sempre, con le schede in basso.")
             }
-            TmdbSection()
-            Section {
-                Toggle("Canali in un elenco unico", isOn: $model.singleChannelList)
-                Toggle("Raggruppa i canali per qualità", isOn: $model.groupQualities)
-                Toggle("Speedtest all'avvio dei canali", isOn: $model.speedTest)
-                Toggle("Nascondi XXX", isOn: $model.hideAdult)
-                Picker("Formato della diretta", selection: $model.outputFormat) {
-                    Text("MPEG-TS").tag("ts")
-                    Text("HLS (m3u8)").tag("m3u8")
-                }
-            } header: {
-                Text("Visione")
-            } footer: {
-                Text("Nascondi XXX toglie le categorie con \"XXX\" nel nome. Se un canale non parte, prova l'altro formato.")
-            }
-            Section {
-                Button { Task { await model.refreshAll() } } label: { Label("Aggiorna liste", systemImage: "arrow.clockwise") }
-                Button { model.clearCache() } label: { Label("Svuota cache", systemImage: "trash") }
-                Button(role: .destructive) { model.logout() } label: { Label("Esci dall'account", systemImage: "rectangle.portrait.and.arrow.right") }
-            }
             Section {
                 LabeledContent("Versione", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                Button { Task { await model.refreshAll() } } label: { Label("Aggiorna liste e guida", systemImage: "arrow.clockwise") }
+                Button { model.clearCache() } label: { Label("Svuota cache", systemImage: "trash") }
+            } header: {
+                Text("App")
             } footer: {
                 Text("IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.")
             }
@@ -171,9 +187,9 @@ struct TmdbSection: View {
                 Button("Rimuovi chiave", role: .destructive) { model.setTmdbKey("") }
             }
         } header: {
-            Text("TMDB")
+            Text("Film e serie · copertine (TMDB)")
         } footer: {
-            Text("Con una chiave di themoviedb.org (la \"Chiave API\" o il \"Token di accesso in lettura\" che trovi nel tuo profilo TMDB, alla voce API) film e serie diventano una sola schermata, \"Film e serie\", con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati.")
+            Text("Con una chiave di themoviedb.org (\"Chiave API\" o \"Token di accesso in lettura\", nel tuo profilo TMDB alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.")
         }
     }
 }

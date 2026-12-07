@@ -185,6 +185,9 @@ body.playing #root { display: none; }
 .search-row input.focused { border-color: var(--accent); }
 .search-row .mic { margin: 0 0 0 0.8rem; white-space: nowrap; }
 .group-title { color: var(--text2); font-weight: 700; font-size: 0.85rem; margin: 1rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.05rem; }
+/* Impostazioni: ogni sezione si stacca dalla precedente con una linea e un titolo più grande; dentro, titoletti piccoli. */
+.set-group { color: var(--text); font-size: 1.15rem; text-transform: none; letter-spacing: 0; margin: 1.8rem 0 0.7rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.12); max-width: 52rem; }
+.sub-title { color: var(--text3); font-weight: 700; font-size: 0.75rem; margin: 0.9rem 0 0.4rem; text-transform: uppercase; letter-spacing: 0.05rem; }
 .setting { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; background: var(--surface); padding: 0.8rem 1rem; margin-bottom: 0.5rem; max-width: 52rem; }
 .setting .grow span { display: block; color: var(--text3); font-size: 0.8rem; margin-top: 0.15rem; }
 .switch { width: 3.2rem; height: 1.7rem; border-radius: 1rem; background: var(--surface-pressed); position: relative; }

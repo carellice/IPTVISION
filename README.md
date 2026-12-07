@@ -56,13 +56,13 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - Le righe tipiche dei canali 576i/1080i del digitale vengono tolte in automatico (deinterlacciamento).
 - La lista canali è salvata sul PC: anche se il server è lento all'avvio, la visione parte subito.
 - Se un canale è pubblicato in più qualità ("Rai 1 FHD", "Rai 1 HD", "Rai 1 4K"...) compare una volta sola, "Rai 1". Se il flusso si blocca e parte la riconnessione, IPTVISION passa da solo a un'altra qualità dello stesso canale.
-- Con **Raggruppa i canali per qualità** (nelle impostazioni, accesa di base) la qualità si sceglie anche a mano nel player, dal menu di audio e sottotitoli. Spenta, ogni qualità ("Rai 1 FHD", "Rai 1 HD"...) resta un canale a sé.
+- Con **Un canale per tutte le qualità** (Impostazioni → TV in diretta, accesa di base) la qualità si sceglie anche a mano nel player, dal menu di audio e sottotitoli. Spenta, ogni qualità ("Rai 1 FHD", "Rai 1 HD"...) resta un canale a sé.
 
 ### 🎬 Film e serie TV
 - Locandine, categorie, anno e voto.
 - Se interrompi un film o un episodio, la volta dopo riparte da lì. La sezione **Continua a guardare** raccoglie tutto quello che hai lasciato a metà.
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Alla fine di un episodio parte il successivo dopo 10 secondi, e puoi annullarlo.
-- Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Speedtest all'avvio dei canali** acceso quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
+- Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Qualità automatica** accesa (Impostazioni → Riproduzione) quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
 - **Continua a guardare** si aggiorna ogni volta che apri film e serie: con il server di casa arrivano subito anche i titoli lasciati a metà sugli altri dispositivi.
 
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
@@ -74,6 +74,9 @@ Film ed episodi si possono scaricare e guardare senza connessione, per esempio i
 
 ### 🗂️ Elenco o griglia, in ordine
 Prima scegli la categoria, poi vedi canali, film o serie. Ogni sezione si può mostrare come **elenco** o come **griglia** e **ordinare** per nome (A-Z o Z-A), numero di canale, anno, voto o film aggiunti di recente. La scelta resta salvata per ogni sezione.
+
+### ⚙️ Impostazioni
+Su ogni dispositivo le impostazioni hanno le stesse sezioni, nello stesso ordine: **Account**, **Server di casa**, **TV in diretta**, **Riproduzione**, **Film e serie**, **Contenuti**, **Aspetto** e **App** (versione, aggiornamenti, cache). In cima ci sono i pulsanti che portano dritti a ogni sezione, anche col telecomando.
 
 ### 🙈 Nascondi XXX
 Nelle impostazioni (su Windows, Android, TV LG e TV Samsung) c'è **Nascondi XXX**: spariscono tutte le categorie che hanno "XXX" nel nome, in TV in diretta, film e serie, insieme al loro contenuto, che non compare più nemmeno in **Tutti** e nella ricerca. Non distingue maiuscole e minuscole ed è spenta di base; spegnendola torna tutto com'era.

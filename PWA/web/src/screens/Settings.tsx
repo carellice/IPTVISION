@@ -67,17 +67,16 @@ export function SettingsSection() {
     <div className="scroll" style={{ flex: 1 }}>
       <div style={{ maxWidth: 760 }}>
         <SectionTitle title="Impostazioni" />
-        <div style={{ height: 16 }} />
+        {/* The sections in page order: a tap brings each one to the top. */}
+        <Row>
+          {groups.map((g) => <Pill key={g} text={g} selected={false} onClick={() => document.getElementById(groupId(g))?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />)}
+        </Row>
 
-        <Group title="Account" />
+        <Group title="Account IPTV" />
         <Info label="Server" value={app.xtream?.server ?? ''} />
         <Info label="Utente" value={app.xtream?.username ?? ''} />
         {expires && <Info label="Scadenza" value={expires} />}
-
-        <Group title="Profili" />
-        <ProfilesSettings />
-
-        <Group title="Liste IPTV" />
+        <Sub title="Liste IPTV" />
         {lists.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '4px 0' }}>
             {lists.map((l) => (
@@ -96,33 +95,7 @@ export function SettingsSection() {
         )}
         <Row><ActionButton text="Aggiungi lista" icon="list" onClick={addXtreamList} /></Row>
 
-        <Group title="Aspetto" />
-        <Text>Stile grafico di questo dispositivo.</Text>
-        <Row>
-          {skins.map(([s, label]) => <Pill key={s} text={label} selected={skin === s} onClick={() => setSkin(s)} />)}
-        </Row>
-        <Text>{skinNotes[skin]}</Text>
-
-        <Group title="TMDB" />
-        <TmdbKey />
-
-        <Group title="Riproduzione" />
-        <Toggle title="Riprendi l'ultimo canale all'avvio" subtitle="Apri l'app e il canale riparte da dov'eri rimasto."
-          checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
-        <Toggle title="Canali in un elenco unico" subtitle="Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore."
-          checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
-        <Toggle title="Raggruppa i canali per qualità" subtitle="Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé."
-          checked={app.settings.groupQualities} onChange={setGroupQualities} />
-        <Toggle title="Speedtest all'avvio dei canali" subtitle="Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità del server di casa e di questo dispositivo e sceglie la qualità che la connessione regge."
-          checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
-        <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome."
-          checked={app.hideAdult} onChange={setHideAdult} />
-
-        <Group title="Dati" />
-        <Row>
-          <ActionButton text="Aggiorna liste e guida" icon="refresh" onClick={() => { refreshAll(); toast('Aggiorno liste e guida…') }} />
-          <ActionButton text="Svuota cache" icon="delete" onClick={() => { clearCache(); toast('Cache svuotata') }} />
-        </Row>
+        <Row><ActionButton text="Esci dall'account IPTV" icon="logout" onClick={logoutXtream} /></Row>
 
         <Group title="Server di casa" />
         <Info label="Accesso" value={app.username} />
@@ -145,20 +118,49 @@ export function SettingsSection() {
             ))}
           </div>
         )}
+        <Sub title="Profili" />
+        <ProfilesSettings />
+        <Sub title="Il tuo accesso al server" />
         <Row>
           <ActionButton text="Cambia password" icon="lock_reset" onClick={() => setPasswordOpen(true)} />
-          <ActionButton text="Esci" icon="logout" onClick={logout} />
+          <ActionButton text="Esci dal server" icon="logout" onClick={logout} />
+          <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
 
-        <Group title="Aggiornamenti" />
-        <Info label="Versione installata" value={app.serverVersion} />
-        {update && <div style={{ color: 'var(--text2)', fontSize: 13, padding: '6px 0' }}>{update}</div>}
-        <Row><ActionButton text="Controlla ora" icon="system_update" onClick={checkUpdates} /></Row>
+        <Group title="TV in diretta" />
+        <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
+          checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
+        <Toggle title="Elenco unico dei canali" subtitle="Come il digitale terrestre: niente categorie, ogni canale una volta sola."
+          checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
+        <Toggle title="Un canale per tutte le qualità" subtitle={'"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player da Audio e sottotitoli.'}
+          checked={app.settings.groupQualities} onChange={setGroupQualities} />
 
-        <Group title="" />
+        <Group title="Riproduzione" />
+        <Toggle title="Qualità automatica" subtitle="Misura la connessione del server di casa e di questo dispositivo e sceglie la qualità che regge: canali, film ed episodi."
+          checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
+
+        <Group title="Film e serie" />
+        <Sub title="Copertine e tendenze (TMDB)" />
+        <TmdbKey />
+
+        <Group title="Contenuti" />
+        <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca."
+          checked={app.hideAdult} onChange={setHideAdult} />
+
+        <Group title="Aspetto" />
+        <Text>Stile grafico di questo dispositivo.</Text>
         <Row>
-          <ActionButton text="Esci dall'account" icon="logout" onClick={logoutXtream} />
-          <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
+          {skins.map(([s, label]) => <Pill key={s} text={label} selected={skin === s} onClick={() => setSkin(s)} />)}
+        </Row>
+        <Text>{skinNotes[skin]}</Text>
+
+        <Group title="App" />
+        <Info label="Versione" value={app.serverVersion} />
+        {update && <div style={{ color: 'var(--text2)', fontSize: 13, padding: '6px 0' }}>{update}</div>}
+        <Row>
+          <ActionButton text="Cerca aggiornamenti" icon="system_update" onClick={checkUpdates} />
+          <ActionButton text="Aggiorna liste e guida" icon="refresh" onClick={() => { refreshAll(); toast('Aggiorno liste e guida…') }} />
+          <ActionButton text="Svuota cache" icon="delete" onClick={() => { clearCache(); toast('Cache svuotata') }} />
         </Row>
         <div style={{ height: 8 }} />
         <div style={{ color: 'var(--text3)', fontSize: 12 }}>
@@ -200,8 +202,8 @@ function TmdbKey() {
   return (
     <>
       <Text>
-        Con una chiave di themoviedb.org (la "Chiave API" o il "Token di accesso in lettura" che trovi nel tuo profilo TMDB,
-        alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. La chiave vale per tutto l'account: la ricevono anche le app collegate a questo server.
+        Con una chiave di themoviedb.org ("Chiave API" o "Token di accesso in lettura", nel tuo profilo TMDB alla voce API)
+        film e serie diventano una sola schermata, con copertine, tendenze e generi. Vale per tutto l'account, anche per le app collegate.
       </Text>
       {hasTmdb() ? (
         <>
@@ -219,12 +221,22 @@ function TmdbKey() {
   )
 }
 
+/** The sections of the page, in order: the buttons at the top jump to each. */
+const groups = ['Account IPTV', 'Server di casa', 'TV in diretta', 'Riproduzione', 'Film e serie', 'Contenuti', 'Aspetto', 'App']
+const groupId = (title: string) => `set-${groups.indexOf(title)}`
+
+/** Start of a section: a line above and a bigger title, so sections stand apart at a glance. */
 function Group({ title }: { title: string }) {
   return (
-    <div style={{ paddingTop: 18, paddingBottom: 6 }}>
-      {title && <div style={{ color: 'var(--text3)', fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>{title.toUpperCase()}</div>}
+    <div id={groupId(title)} style={{ marginTop: 26, paddingTop: 16, paddingBottom: 8, borderTop: '1px solid var(--stroke-strong, rgba(255,255,255,0.12))', scrollMarginTop: 8 }}>
+      <div style={{ color: 'var(--text)', fontSize: 19, fontWeight: 600 }}>{title}</div>
     </div>
   )
+}
+
+/** Small heading inside a section (Liste IPTV, Profili, TMDB). */
+function Sub({ title }: { title: string }) {
+  return <div style={{ paddingTop: 12, paddingBottom: 6, color: 'var(--text3)', fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>{title.toUpperCase()}</div>
 }
 
 function Row({ children }: { children: ReactNode }) {

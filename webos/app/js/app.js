@@ -847,15 +847,36 @@
     ]), function () { toggle(); render(false, root.querySelector('[data-key="set-' + title + '"]')); });
   }
 
+  /** Le sezioni delle impostazioni, nell'ordine della pagina: i pulsanti in alto portano a ognuna. */
+  var SETTINGS_GROUPS = ['Account', 'Server di casa', 'TV in diretta', 'Riproduzione', 'Film e serie', 'Contenuti', 'Aspetto', 'App'];
+
   function renderSettings(content) {
     var box = h('div');
+    var scroll = h('div', { class: 'scroll' }, box);
     content.appendChild(h('div', { class: 'page-title', text: 'Impostazioni' }));
-    content.appendChild(h('div', { class: 'scroll' }, box));
-    box.appendChild(h('div', { class: 'group-title', text: 'Account' }));
+    content.appendChild(scroll);
+    var titles = {};
+    function group(name) { box.appendChild(titles[name] = h('div', { class: 'group-title set-group', text: name })); }
+    // OK su un pulsante: la sezione sale in cima e il focus va sulla sua prima voce.
+    var jump = h('div', { class: 'seasons' });
+    SETTINGS_GROUPS.forEach(function (name) {
+      jump.appendChild(V.focusable(h('div', { class: 'chip', data: { key: 'jump-' + name }, text: name }), function () {
+        var t = titles[name];
+        if (!t) return;
+        scroll.scrollTop += t.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+        for (var el = t.nextElementSibling; el; el = el.nextElementSibling) {
+          var f = el.classList.contains('f') ? el : el.querySelector('.f');
+          if (f) { Nav.focus(f); break; }
+        }
+      }));
+    });
+    box.appendChild(jump);
+
+    group('Account');
     box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Server' }), S.get('server') || '']));
     box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Utente' }), S.get('username') || '']));
     if (Server.active()) {
-      box.appendChild(h('div', { class: 'group-title', text: 'Liste IPTV' }));
+      box.appendChild(h('div', { class: 'sub-title', text: 'Liste IPTV' }));
       if (!A.serverLists) {
         box.appendChild(h('div', { class: 'dim', text: 'Carico le liste del server…' }));
         A.serverLists = [];
@@ -871,7 +892,7 @@
       });
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Aggiungi lista' }), function () { A.loginError = null; push('login', { adding: true }); }));
     } else {
-      box.appendChild(h('div', { class: 'group-title', text: 'Liste IPTV' }));
+      box.appendChild(h('div', { class: 'sub-title', text: 'Liste IPTV' }));
       var active = S.activeList();
       S.lists().forEach(function (l) {
         var inUse = active === l;
@@ -884,7 +905,9 @@
       });
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Aggiungi lista' }), function () { A.loginError = null; push('login', { adding: true }); }));
     }
-    box.appendChild(h('div', { class: 'group-title', text: 'Server di casa' }));
+    box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Esci dall\'account' }), logout));
+
+    group('Server di casa');
     if (Server.active()) {
       box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Indirizzo' }), Server.url()]));
       box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: Server.error || ('Canali, film e serie passano dal server.' + (Server.syncedAt ? ' Aggiornato alle ' + u.clock(Server.syncedAt / 1000) + '.' : '')) }));
@@ -897,7 +920,37 @@
       box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: 'Spento: il TV si collega direttamente al provider IPTV.' }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Collega il server' }), function () { push('server', {}); }));
     }
-    box.appendChild(h('div', { class: 'group-title', text: 'Aspetto' }));
+
+    group('TV in diretta');
+    box.appendChild(settingRow('Riparti dall\'ultimo canale', 'All\'apertura riprende il canale che stavi guardando.',
+      S.get('autoPlayLast'), function () { S.set('autoPlayLast', !S.get('autoPlayLast')); }));
+    box.appendChild(settingRow('Elenco unico dei canali', 'Come il digitale terrestre: niente categorie, ogni canale una volta sola.',
+      S.get('singleChannelList'), function () {
+        S.set('singleChannelList', !S.get('singleChannelList'));
+        A.openCat.Live = null;
+        if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
+      }));
+    box.appendChild(settingRow('Un canale per tutte le qualità', '"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player dal pulsante Qualità.',
+      S.get('groupQualities'), function () {
+        S.set('groupQualities', !S.get('groupQualities'));
+        A.openCat.Live = null;
+        if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
+      }));
+
+    group('Riproduzione');
+    box.appendChild(settingRow('Qualità automatica', 'Misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge: canali, film ed episodi.',
+      S.get('speedTest'), function () { S.set('speedTest', !S.get('speedTest')); }));
+    box.appendChild(settingRow('Formato HLS per la TV in diretta', 'Prova a cambiarlo solo se un canale non parte: di solito MPEG-TS è più stabile.',
+      S.get('outputFormat') === 'm3u8', function () { S.set('outputFormat', S.get('outputFormat') === 'm3u8' ? 'ts' : 'm3u8'); }));
+
+    group('Film e serie');
+    tmdbSettings(box);
+
+    group('Contenuti');
+    box.appendChild(settingRow('Nascondi XXX', 'Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca.',
+      S.get('hideAdult'), function () { S.set('hideAdult', !S.get('hideAdult')); reapplyHidden(); }));
+
+    group('Aspetto');
     var skin = S.get('skin');
     var skins = h('div', { class: 'seasons' });
     [['classic', 'Moderno'], ['skeuo', 'Skeuomorfico'], ['metro', 'Modern UI'], ['dueffe', 'Dueffe'], ['nothing', 'Nothing']].forEach(function (o) {
@@ -918,48 +971,24 @@
       dueffe: 'Fondo quasi nero, superfici calde, avorio e oro, angoli morbidi.',
       nothing: 'Nero OLED, bianco e un solo rosso, titoli a matrice di punti, linee sottili al posto delle ombre.',
     }[skin] || 'Lo stile di sempre: scuro, arrotondato, menu di lato.' }));
-    tmdbSettings(box);
-    box.appendChild(h('div', { class: 'group-title', text: 'Riproduzione' }));
-    box.appendChild(settingRow('Formato HLS (m3u8) per la TV in diretta', 'Di solito MPEG-TS è più stabile; prova HLS se un canale non parte.',
-      S.get('outputFormat') === 'm3u8', function () { S.set('outputFormat', S.get('outputFormat') === 'm3u8' ? 'ts' : 'm3u8'); }));
-    box.appendChild(settingRow('Riprendi l\'ultimo canale all\'avvio', 'Apri l\'app e il canale riparte da dov\'eri rimasto.',
-      S.get('autoPlayLast'), function () { S.set('autoPlayLast', !S.get('autoPlayLast')); }));
-    box.appendChild(settingRow('Canali in un elenco unico', 'Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore.',
-      S.get('singleChannelList'), function () {
-        S.set('singleChannelList', !S.get('singleChannelList'));
-        A.openCat.Live = null;
-        if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
-      }));
-    box.appendChild(settingRow('Raggruppa i canali per qualità', 'Lo stesso canale in FHD, HD, 4K… compare una volta sola e nel player scegli la qualità dal pulsante Qualità. Spenta, ogni qualità è un canale a sé.',
-      S.get('groupQualities'), function () {
-        S.set('groupQualities', !S.get('groupQualities'));
-        A.openCat.Live = null;
-        if (A.live && A.liveItems) A.live = liveLibrary(A.live.raw.cats, A.liveItems);
-      }));
-    box.appendChild(settingRow('Speedtest all\'avvio dei canali', 'Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.',
-      S.get('speedTest'), function () { S.set('speedTest', !S.get('speedTest')); }));
-    box.appendChild(settingRow('Nascondi XXX', 'Toglie canali, film e serie delle categorie con XXX nel nome.',
-      S.get('hideAdult'), function () { S.set('hideAdult', !S.get('hideAdult')); reapplyHidden(); }));
-    box.appendChild(h('div', { class: 'group-title', text: 'Dati' }));
-    box.appendChild(V.focusable(h('div', { class: 'btn', text: '↻  Aggiorna liste' }), function () {
+
+    group('App');
+    box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Versione' }), IPTV.VERSION]));
+    if (A.update) {
+      box.appendChild(h('div', { class: 'info-line', style: 'color:var(--accent2)', text: 'Disponibile IPTVISION ' + A.update + '. Scarica il file ' + IPTV.Platform.ext + ' dalle release su GitHub e installalo dal PC (vedi README).' }));
+    }
+    box.appendChild(V.focusable(h('div', { class: 'btn', text: '↻  Aggiorna liste e guida' }), function () {
       A.epg = {};
       u.toast('Aggiorno le liste…');
       openAccount(S.account(), false, true);
     }));
-    box.appendChild(h('div', { class: 'group-title', text: 'Versione' }));
-    box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Installata' }), IPTV.VERSION]));
-    if (A.update) {
-      box.appendChild(h('div', { class: 'info-line', style: 'color:var(--accent2)', text: 'Disponibile IPTVISION ' + A.update + '. Scarica il file ' + IPTV.Platform.ext + ' dalle release su GitHub e installalo dal PC (vedi README).' }));
-    }
-    box.appendChild(h('div', { class: 'group-title', text: '' }));
-    box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Esci dall\'account' }), logout));
     box.appendChild(h('div', { class: 'dim', style: 'margin-top:1rem;font-size:0.8rem', text: 'IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.' }));
   }
 
   /** La chiave TMDB del TV: con questa film e serie diventano una sola schermata con copertine, tendenze e generi. */
   function tmdbSettings(box) {
-    box.appendChild(h('div', { class: 'group-title', text: 'TMDB' }));
-    box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0 0.6rem', text: 'Con una chiave di themoviedb.org (la "Chiave API" o il "Token di accesso in lettura" che trovi nel tuo profilo TMDB, alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati.' }));
+    box.appendChild(h('div', { class: 'sub-title', text: 'Copertine e tendenze (TMDB)' }));
+    box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0 0.6rem', text: 'Con una chiave di themoviedb.org ("Chiave API" o "Token di accesso in lettura", nel tuo profilo TMDB alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.' }));
     if (!S.get('tmdbKey') && IPTV.TMDB_KEY) box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Chiave' }), 'Integrata nell\'app (puoi usare la tua)']));
     if (S.get('tmdbKey')) {
       box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Chiave' }), 'Inserita']));

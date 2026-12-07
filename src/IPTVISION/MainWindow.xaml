@@ -1036,9 +1036,21 @@
                                 <Button Style="{StaticResource IconButton}" Content="&#xE8BB;" FontSize="11" HorizontalAlignment="Right"
                                         Command="{Binding ToggleSettingsCommand}" ToolTip="Chiudi (Esc)" />
                             </Grid>
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,0,18,18">
-                                <StackPanel>
-                                    <TextBlock Text="ACCOUNT" Style="{StaticResource SectionTitle}" Margin="2,10,0,10" />
+                            <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,0,18,18">
+                                <StackPanel x:Name="SettingsStack">
+                                    <!-- Le sezioni in ordine: un clic porta a ognuna. -->
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Account" Tag="SetAccount" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Server di casa" Tag="SetServer" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="TV in diretta" Tag="SetLive" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Riproduzione" Tag="SetPlayback" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Film e serie" Tag="SetVod" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Contenuti" Tag="SetContent" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Aspetto" Tag="SetLook" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="App" Tag="SetApp" Click="SettingsJump_Click" Margin="0,0,6,6" />
+                                    </WrapPanel>
+
+                                    <TextBlock x:Name="SetAccount" Text="ACCOUNT" Style="{StaticResource SectionTitle}" Margin="2,10,0,10" />
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
                                             <TextBlock Text="{Binding LoginUsername}" FontWeight="SemiBold" FontSize="13.5" />
@@ -1090,7 +1102,9 @@
                                                 HorizontalAlignment="Left" Margin="0,2,0,0" />
                                     </StackPanel>
 
-                                    <TextBlock Text="SERVER DI CASA" Style="{StaticResource SectionTitle}" />
+                                    <Button Style="{StaticResource DangerButton}" Content="Esci dall'account" Command="{Binding LogoutCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+
+                                    <TextBlock x:Name="SetServer" Text="SERVER DI CASA" Style="{StaticResource SectionTitle}" />
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
                                             <StackPanel Visibility="{Binding IsHomeServer, Converter={StaticResource BoolToVis}}">
@@ -1140,43 +1154,37 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock Text="ASPETTO" Style="{StaticResource SectionTitle}" />
-                                    <TextBlock Text="Stile grafico" Style="{StaticResource FieldLabel}" />
-                                    <Border Background="{StaticResource SegmentTrackBrush}" CornerRadius="9" Padding="2">
-                                        <UniformGrid Columns="5">
-                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Moderno"
-                                                         IsChecked="{Binding IsClassicSkin}" />
-                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Skeuomorfico"
-                                                         IsChecked="{Binding IsSkeuo}" />
-                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Modern UI"
-                                                         IsChecked="{Binding IsMetro}" />
-                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Dueffe"
-                                                         IsChecked="{Binding IsDueffe}" />
-                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Nothing"
-                                                         IsChecked="{Binding IsNothing}" />
-                                        </UniformGrid>
-                                    </Border>
-                                    <TextBlock Text="Cambiando stile IPTVISION si riapre da solo e riprende il canale." Foreground="{StaticResource TextTertiaryBrush}"
-                                               FontSize="11.5" Margin="2,7,0,6" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SetLive" Text="TV IN DIRETTA" Style="{StaticResource SectionTitle}" />
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoPlayLastChannel}">
+                                        <StackPanel>
+                                            <TextBlock Text="Riparti dall'ultimo canale" />
+                                            <TextBlock Text="All'apertura riprende il canale che stavi guardando" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding SingleChannelList}" Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Elenco unico dei canali" />
+                                            <TextBlock Text="Come il digitale terrestre: niente categorie, ogni canale una volta sola"
+                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GroupQualities}" Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Un canale per tutte le qualità" />
+                                            <TextBlock Text="&#x22;Rai 1 FHD&#x22; e &#x22;Rai 1 HD&#x22; diventano &#x22;Rai 1&#x22;; la qualità si sceglie nel player da Audio e sottotitoli"
+                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
 
-                                    <TextBlock Text="TMDB" Style="{StaticResource SectionTitle}" />
-                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="2,0,0,10"
-                                               Text="Con una chiave di themoviedb.org (la &#x22;Chiave API&#x22; o il &#x22;Token di accesso in lettura&#x22; che trovi nel tuo profilo TMDB, alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati." />
-                                    <StackPanel Visibility="{Binding HasTmdb, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="Chiave inserita." FontSize="13" Margin="2,0,0,10" />
-                                        <Button Style="{StaticResource SecondaryButton}" Content="Rimuovi chiave" Command="{Binding RemoveTmdbKeyCommand}" HorizontalAlignment="Left" />
-                                    </StackPanel>
-                                    <StackPanel Visibility="{Binding HasTmdb, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                                        <TextBlock Text="CHIAVE API O TOKEN" Style="{StaticResource FieldLabel}" />
-                                        <PasswordBox x:Name="TmdbKeyBox" Style="{StaticResource PasswordInput}" Margin="0,0,0,10" />
-                                        <TextBlock Text="{Binding TmdbKeyError}" Foreground="#FFB3BA" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
-                                                   Visibility="{Binding TmdbKeyError, Converter={StaticResource NullToVis}}" />
-                                        <Button Style="{StaticResource PrimaryButton}" Content="Salva chiave" Click="SaveTmdbKey_Click" HorizontalAlignment="Left"
-                                                IsEnabled="{Binding IsTmdbChecking, Converter={StaticResource InvertBool}}" />
-                                    </StackPanel>
-
-                                    <TextBlock Text="RIPRODUZIONE" Style="{StaticResource SectionTitle}" />
-                                    <TextBlock Text="Formato del flusso" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock x:Name="SetPlayback" Text="RIPRODUZIONE" Style="{StaticResource SectionTitle}" />
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding LiveSpeedTest}">
+                                        <StackPanel>
+                                            <TextBlock Text="Qualità automatica" />
+                                            <TextBlock Text="Misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge: canali, film ed episodi"
+                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <TextBlock Text="Formato del flusso" Style="{StaticResource FieldLabel}" Margin="2,16,0,7" />
                                     <Border Background="{StaticResource SegmentTrackBrush}" CornerRadius="9" Padding="2">
                                         <UniformGrid Columns="2">
                                             <RadioButton Style="{StaticResource SegmentButton}" GroupName="fmt" Content="MPEG-TS (consigliato)"
@@ -1218,42 +1226,53 @@
                                             <TextBlock Text="Elimina le righe sui canali del digitale terrestre" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" />
                                         </StackPanel>
                                     </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoPlayLastChannel}" Margin="0,6,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Riprendi l'ultimo canale all'avvio" />
-                                            <TextBlock Text="Apri il programma e sei già sul canale" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding SingleChannelList}" Margin="0,6,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Canali in un elenco unico" />
-                                            <TextBlock Text="Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore"
-                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GroupQualities}" Margin="0,6,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Raggruppa i canali per qualità" />
-                                            <TextBlock Text="Lo stesso canale in FHD, HD, 4K… compare una volta sola e nel player scegli la qualità dal pulsante Audio e sottotitoli. Spenta, ogni qualità è un canale a sé"
-                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding LiveSpeedTest}" Margin="0,6,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Speedtest all'avvio dei canali" />
-                                            <TextBlock Text="Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge"
-                                                       Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding HideAdult}" Margin="0,6,0,0">
+
+                                    <TextBlock x:Name="SetVod" Text="FILM E SERIE" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Copertine e tendenze (TMDB)" Style="{StaticResource FieldLabel}" Margin="2,0,0,7" />
+                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="2,0,0,10"
+                                               Text="Con una chiave di themoviedb.org (la &#x22;Chiave API&#x22; o il &#x22;Token di accesso in lettura&#x22; che trovi nel tuo profilo TMDB, alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati." />
+                                    <StackPanel Visibility="{Binding HasTmdb, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Chiave inserita." FontSize="13" Margin="2,0,0,10" />
+                                        <Button Style="{StaticResource SecondaryButton}" Content="Rimuovi chiave" Command="{Binding RemoveTmdbKeyCommand}" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                    <StackPanel Visibility="{Binding HasTmdb, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                        <TextBlock Text="CHIAVE API O TOKEN" Style="{StaticResource FieldLabel}" />
+                                        <PasswordBox x:Name="TmdbKeyBox" Style="{StaticResource PasswordInput}" Margin="0,0,0,10" />
+                                        <TextBlock Text="{Binding TmdbKeyError}" Foreground="#FFB3BA" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                                                   Visibility="{Binding TmdbKeyError, Converter={StaticResource NullToVis}}" />
+                                        <Button Style="{StaticResource PrimaryButton}" Content="Salva chiave" Click="SaveTmdbKey_Click" HorizontalAlignment="Left"
+                                                IsEnabled="{Binding IsTmdbChecking, Converter={StaticResource InvertBool}}" />
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="SetContent" Text="CONTENUTI" Style="{StaticResource SectionTitle}" />
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding HideAdult}">
                                         <StackPanel>
                                             <TextBlock Text="Nascondi XXX" />
-                                            <TextBlock Text="Toglie canali, film e serie delle categorie con XXX nel nome" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
+                                            <TextBlock Text="Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
 
-                                    <TextBlock Text="MODALITÀ TV" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock x:Name="SetLook" Text="ASPETTO" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Stile grafico" Style="{StaticResource FieldLabel}" />
+                                    <Border Background="{StaticResource SegmentTrackBrush}" CornerRadius="9" Padding="2">
+                                        <UniformGrid Columns="5">
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Moderno"
+                                                         IsChecked="{Binding IsClassicSkin}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Skeuomorfico"
+                                                         IsChecked="{Binding IsSkeuo}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Modern UI"
+                                                         IsChecked="{Binding IsMetro}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Dueffe"
+                                                         IsChecked="{Binding IsDueffe}" />
+                                            <RadioButton Style="{StaticResource SegmentButton}" GroupName="skin" Content="Nothing"
+                                                         IsChecked="{Binding IsNothing}" />
+                                        </UniformGrid>
+                                    </Border>
+                                    <TextBlock Text="Cambiando stile IPTVISION si riapre da solo e riprende il canale." Foreground="{StaticResource TextTertiaryBrush}"
+                                               FontSize="11.5" Margin="2,7,0,6" TextWrapping="Wrap" />
+
+                                    <TextBlock Text="Modalità TV" Style="{StaticResource FieldLabel}" Margin="2,16,0,7" />
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
                                             <TextBlock Text="Interfaccia a schermo intero con riquadri grandi, da usare col divano: controller, telecomando per PC o solo frecce, Invio ed Esc."
@@ -1270,17 +1289,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock Text="SCORCIATOIE" Style="{StaticResource SectionTitle}" />
-                                    <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,10">
-                                        <Grid x:Name="ShortcutGrid" TextElement.FontSize="12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="132" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                        </Grid>
-                                    </Border>
-
-                                    <TextBlock Text="AGGIORNAMENTI" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock x:Name="SetApp" Text="APP" Style="{StaticResource SectionTitle}" />
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
                                             <TextBlock Text="{Binding UpdateStatus}" FontSize="12.5" TextWrapping="Wrap" />
@@ -1323,12 +1332,16 @@
                                             </CheckBox>
                                         </StackPanel>
                                     </Border>
-
-                                    <TextBlock Text="DATI" Style="{StaticResource SectionTitle}" />
-                                    <WrapPanel>
-                                        <Button Style="{StaticResource SecondaryButton}" Content="Svuota cache" Command="{Binding ClearCacheCommand}" Margin="0,0,8,8" />
-                                        <Button Style="{StaticResource DangerButton}" Content="Esci dall'account" Command="{Binding LogoutCommand}" Margin="0,0,8,8" />
-                                    </WrapPanel>
+                                    <Button Style="{StaticResource SecondaryButton}" Content="Svuota cache" Command="{Binding ClearCacheCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                    <TextBlock Text="Scorciatoie da tastiera" Style="{StaticResource FieldLabel}" Margin="2,16,0,7" />
+                                    <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,10">
+                                        <Grid x:Name="ShortcutGrid" TextElement.FontSize="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="132" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                        </Grid>
+                                    </Border>
 
                                     <TextBlock Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" Margin="2,14,0,0">
                                         <Run Text="IPTVISION" /><Run Text=" " /><Run Text="{Binding Version, Mode=OneWay}" /><Run Text=" · motore libVLC · " /><Hyperlink

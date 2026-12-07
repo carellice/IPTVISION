@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -50,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -179,25 +182,80 @@ private fun Hit(title: String, meta: String, kind: String, url: String?, initial
 
 // ---------- Impostazioni ----------
 
+/** Le sezioni delle impostazioni, nell'ordine della pagina: i pulsanti in alto portano a ognuna. */
+private val settingsGroups = listOf("Account", "Server di casa", "TV in diretta", "Riproduzione", "Film e serie", "Contenuti", "Aspetto", "App")
+
 @Composable
 fun SettingsSection(vm: AppViewModel) {
     @Suppress("UNUSED_VARIABLE") val sv = vm.settingsVersion // le preferenze non sono osservabili: si ridisegna a ogni modifica
     val scroll = rememberScrollState()
     ScrollTopEffect(vm) { scroll.scrollTo(0) }
+    // Dove inizia ogni sezione nella pagina, per arrivarci con un tocco.
+    val marks = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val group: @Composable (String) -> Unit = { title ->
+        Group(title, Modifier.onGloballyPositioned { marks[title] = it.positionInParent().y.toInt() })
+    }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).widthIn(max = 760.dp)) {
         SectionTitle("Impostazioni")
-        VSpace(16.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            settingsGroups.forEach { g -> Pill(g, false) { marks[g]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } } }
+        }
 
-        Group("Account")
+        group("Account")
         Info("Server", vm.settings.server ?: "")
         Info("Utente", vm.settings.username ?: "")
         vm.settings.activeList?.let { Info("Scadenza", expiryText(it.expiresAt)) }
         ListsGroup(vm)
+        ActionButton("Esci dall'account", Icons.Default.Logout, modifier = Modifier.padding(vertical = 6.dp)) { vm.logout() }
 
+        group("Server di casa")
         ServerGroup(vm)
-        ProfilesGroup(vm) { Group(it) }
+        // Se il server esce su Internet con la VPN o no.
+        ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
+        ProfilesGroup(vm) { Sub(it) }
 
-        Group("Aspetto")
+        group("TV in diretta")
+        Toggle("Riparti dall'ultimo canale", "All'apertura riprende il canale che stavi guardando.", vm.settings.autoPlayLastChannel) {
+            vm.settings.autoPlayLastChannel = it
+            vm.refreshUi()
+        }
+        Toggle("Elenco unico dei canali", "Come il digitale terrestre: niente categorie, ogni canale una volta sola.", vm.settings.singleChannelList) {
+            vm.setSingleChannelList(it)
+        }
+        Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {
+            vm.setGroupQualities(it)
+        }
+
+        group("Riproduzione")
+        Toggle("Qualità automatica", "Misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge: canali, film ed episodi.", vm.settings.speedTest) {
+            vm.settings.speedTest = it
+            vm.refreshUi()
+        }
+        if (!vm.isTv) Toggle("Gesti per volume e luminosità", "Nel player trascina in verticale: a destra il volume, a sinistra la luminosità.", vm.settings.playerGestures) {
+            vm.settings.playerGestures = it
+            vm.refreshUi()
+        }
+        Toggle("Formato HLS per la TV in diretta", "Prova a cambiarlo solo se un canale non parte: di solito MPEG-TS è più stabile.", vm.settings.outputFormat == "m3u8") {
+            vm.settings.outputFormat = if (it) "m3u8" else "ts"
+            vm.refreshUi()
+        }
+
+        group("Film e serie")
+        TmdbGroup(vm)
+        if (!vm.isTv) {
+            Toggle("Scarica solo con il Wi-Fi", "Con la rete mobile i download aspettano il Wi-Fi.", vm.downloads.wifiOnly) {
+                vm.downloads.wifiOnly = it
+                vm.refreshUi()
+            }
+        }
+
+        group("Contenuti")
+        Toggle("Nascondi XXX", "Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca.", vm.settings.hideAdult) {
+            vm.setHideAdult(it)
+        }
+
+        group("Aspetto")
         val skin = vm.settings.skin
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("classic" to "Moderno", "skeuo" to "Skeuomorfico", "metro" to "Modern UI", "dueffe" to "Dueffe", "nothing" to "Nothing").forEach { (key, label) ->
@@ -218,52 +276,9 @@ fun SettingsSection(vm: AppViewModel) {
             color = C.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp),
         )
 
-        TmdbGroup(vm)
-
-        Group("Riproduzione")
-        Toggle("Formato HLS (m3u8) per la TV in diretta", "Di solito MPEG-TS è più stabile; prova HLS se un canale non parte.", vm.settings.outputFormat == "m3u8") {
-            vm.settings.outputFormat = if (it) "m3u8" else "ts"
-            vm.refreshUi()
-        }
-        Toggle("Riprendi l'ultimo canale all'avvio", "Apri l'app e il canale riparte da dov'eri rimasto.", vm.settings.autoPlayLastChannel) {
-            vm.settings.autoPlayLastChannel = it
-            vm.refreshUi()
-        }
-        Toggle("Canali in un elenco unico", "Come il digitale terrestre: niente categorie, ogni canale una volta sola, partendo dalla qualità migliore.", vm.settings.singleChannelList) {
-            vm.setSingleChannelList(it)
-        }
-        if (!vm.isTv) Toggle("Gesti per volume e luminosità", "Nel player trascina in verticale: a destra il volume, a sinistra la luminosità. Spenta, nei comandi del player ci sono i pulsanti che aprono gli slider.", vm.settings.playerGestures) {
-            vm.settings.playerGestures = it
-            vm.refreshUi()
-        }
-        Toggle("Raggruppa i canali per qualità", "Lo stesso canale in FHD, HD, 4K… compare una volta sola; nel player scegli la qualità da Audio e sottotitoli. Spenta, ogni qualità è un canale a sé.", vm.settings.groupQualities) {
-            vm.setGroupQualities(it)
-        }
-        Toggle("Speedtest all'avvio dei canali", "Prima di ogni canale in diretta, film o episodio in più versioni misura la velocità (con il server di casa, anche la sua) e sceglie la qualità che la connessione regge.", vm.settings.speedTest) {
-            vm.settings.speedTest = it
-            vm.refreshUi()
-        }
-        Toggle("Nascondi XXX", "Toglie canali, film e serie delle categorie con XXX nel nome.", vm.settings.hideAdult) {
-            vm.setHideAdult(it)
-        }
-
-        if (!vm.isTv) {
-            Group("Download")
-            Toggle("Scarica solo con il Wi-Fi", "Film ed episodi pesano parecchio: con la rete mobile i download aspettano il Wi-Fi.", vm.downloads.wifiOnly) {
-                vm.downloads.wifiOnly = it
-                vm.refreshUi()
-            }
-        }
-
-        Group("Dati")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            ActionButton("Aggiorna liste e guida", Icons.Default.Refresh) { vm.refreshAll() }
-            ActionButton("Svuota cache", Icons.Default.Delete) { vm.clearCache() }
-        }
-
-        Group("Aggiornamenti")
-        Info("Versione installata", UpdateService.currentVersion)
-        Toggle("Controlla aggiornamenti all'avvio", null, vm.settings.autoCheckUpdates) {
+        group("App")
+        Info("Versione", UpdateService.currentVersion)
+        Toggle("Cerca aggiornamenti all'avvio", null, vm.settings.autoCheckUpdates) {
             vm.settings.autoCheckUpdates = it
             vm.refreshUi()
         }
@@ -277,15 +292,12 @@ fun SettingsSection(vm: AppViewModel) {
             Text("Download ${(p * 100).toInt()}%", color = C.Text2, fontSize = 12.sp)
         }
         vm.updateMessage?.let { Text(it, color = C.Text2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (u != null) ActionButton("Aggiorna a ${u.version}", Icons.Default.SystemUpdate, primary = true) { vm.installUpdate() }
-            else ActionButton("Controlla ora", Icons.Default.SystemUpdate) { vm.checkUpdates(silent = false) }
+            else ActionButton("Cerca aggiornamenti", Icons.Default.SystemUpdate) { vm.checkUpdates(silent = false) }
+            ActionButton("Aggiorna liste e guida", Icons.Default.Refresh) { vm.refreshAll() }
+            ActionButton("Svuota cache", Icons.Default.Delete) { vm.clearCache() }
         }
-
-        Group("")
-        // Server di casa: in fondo, se il Raspberry esce su Internet con la VPN o no.
-        ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
-        ActionButton("Esci dall'account", Icons.Default.Logout, modifier = Modifier.padding(vertical = 6.dp)) { vm.logout() }
         VSpace(8.dp)
         Text(
             "IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.",
@@ -298,10 +310,10 @@ fun SettingsSection(vm: AppViewModel) {
 /** La chiave TMDB di questo dispositivo: con questa film e serie diventano una sola schermata con copertine, tendenze e generi. */
 @Composable
 private fun TmdbGroup(vm: AppViewModel) {
-    Group("TMDB")
+    Sub("Copertine e tendenze (TMDB)")
     Text(
-        "Con una chiave di themoviedb.org (la \"Chiave API\" o il \"Token di accesso in lettura\" che trovi nel tuo profilo TMDB, " +
-            "alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati.",
+        "Con una chiave di themoviedb.org (\"Chiave API\" o \"Token di accesso in lettura\", nel tuo profilo TMDB alla voce API) " +
+            "film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.",
         color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
     )
     if (!vm.ownTmdb && vm.builtinTmdb) Info("Chiave", "Integrata nell'app (puoi usare la tua)")
@@ -338,7 +350,6 @@ private fun TmdbGroup(vm: AppViewModel) {
 /** Server di casa: acceso, l'app passa da IPTVISION su CasaOS; spento, parla direttamente col provider. */
 @Composable
 private fun ServerGroup(vm: AppViewModel) {
-    Group("Server di casa")
     val url = vm.settings.homeServer
     if (url == null) {
         Text("Spento: l'app si collega direttamente al provider IPTV.", color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
@@ -367,7 +378,7 @@ private fun expiryText(expiresAt: Long?) = if (expiresAt == null) "Nessuna" else
 /** Le liste IPTV salvate: si passa dall'una all'altra senza riscrivere la password. */
 @Composable
 private fun ListsGroup(vm: AppViewModel) {
-    Group("Liste IPTV")
+    Sub("Liste IPTV")
     val home = vm.settings.homeServer != null
     LaunchedEffect(home) { vm.loadServerLists() }
     val active = vm.settings.activeList
@@ -389,13 +400,22 @@ private fun ListsGroup(vm: AppViewModel) {
     ActionButton("Aggiungi lista", Icons.Default.List, modifier = Modifier.padding(vertical = 6.dp)) { vm.addList() }
 }
 
+/** Inizio di una sezione: titolo grande con una linea sopra, così le sezioni si distinguono a colpo d'occhio. */
 @Composable
-private fun Group(title: String) {
-    VSpace(18.dp)
-    if (title.isNotEmpty()) {
-        if (Skin.nothing) Text(title.uppercase(), color = C.Text2, fontSize = 11.sp, fontFamily = Nothing.Mono, letterSpacing = 0.9.sp)
-        else Text(title.uppercase(), color = C.Text3, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+private fun Group(title: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = 26.dp, bottom = 8.dp)) {
+        androidx.compose.foundation.layout.Box(Modifier.padding(bottom = 14.dp).fillMaxWidth().height(1.dp).background(C.StrokeStrong))
+        if (Skin.nothing) Text(title.uppercase(), color = C.Text, fontSize = 14.sp, fontFamily = Nothing.Mono, letterSpacing = 0.9.sp)
+        else Text(title, color = C.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+/** Titoletto dentro una sezione (Liste IPTV, Profili, TMDB). */
+@Composable
+private fun Sub(title: String) {
+    VSpace(12.dp)
+    if (Skin.nothing) Text(title.uppercase(), color = C.Text2, fontSize = 11.sp, fontFamily = Nothing.Mono, letterSpacing = 0.9.sp)
+    else Text(title.uppercase(), color = C.Text3, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     VSpace(6.dp)
 }
 
