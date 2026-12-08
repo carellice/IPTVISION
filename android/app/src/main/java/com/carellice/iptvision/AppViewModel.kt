@@ -215,7 +215,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { closeCategory(section); return true }
         // TV, "Film e serie": Indietro riapre il menu a sinistra; un altro Indietro torna alla TV in diretta.
         if (isTv && screen == Screen.Home && (section == Section.Discover || section == Section.MyList) && !menuFocused) { focusMenu++; return true }
-        if (screen == Screen.Home && section != Section.Live) { section = Section.Live; return true }
+        if (screen == Screen.Home && section != Section.Live) {
+            section = Section.Live
+            // TV: il focus era nella sezione appena chiusa (es. Impostazioni); senza rimetterlo nel menu il telecomando non muove più niente.
+            if (isTv && !menuFocused) focusMenu++
+            return true
+        }
         return false
     }
 
