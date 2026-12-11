@@ -50,6 +50,25 @@ public sealed partial class MainViewModel
         ]),
     ];
 
+    /// <summary>"Mi sento fortunato": film o serie e da che anno in poi, poi un titolo a caso.</summary>
+    private static readonly QuizQuestion[] LuckyQuestions =
+    [
+        new("type", "Film o serie TV?",
+        [
+            new("Un film", "movie"),
+            new("Una serie TV", "series"),
+        ]),
+        new("from", "Da che anno in poi?",
+        [
+            new("Qualsiasi anno", "any"),
+            new("Dal 2020", "2020"),
+            new("Dal 2010", "2010"),
+            new("Dal 2000", "2000"),
+            new("Dal 1990", "1990"),
+            new("Dal 1980", "1980"),
+        ]),
+    ];
+
     /// <summary>Parole (già normalizzate) che riconoscono il genere nel nome della categoria o nel genere.</summary>
     private static readonly Dictionary<string, string[]> MoodWords = new()
     {
@@ -74,16 +93,30 @@ public sealed partial class MainViewModel
     private QuizQuestion? _quizQuestion;
 
     [ObservableProperty] private string _quizStep = "";
+    /// <summary>Il pannello è "Mi sento fortunato": due domande e un titolo a caso.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuizTitle), nameof(QuizMoreLabel))]
+    private bool _isQuizLucky;
     [ObservableProperty] private bool _isQuizLoading;
     [ObservableProperty] private IReadOnlyList<SearchHit> _quizResults = [];
     [ObservableProperty] private string? _quizNote;
 
     public bool IsQuizAsking => QuizQuestion != null;
     public bool IsQuizDone => IsQuizOpen && QuizQuestion == null;
+    public string QuizTitle => IsQuizLucky ? "Mi sento fortunato" : "Cosa guardo?";
+    public string QuizMoreLabel => IsQuizLucky ? "Un altro" : "Altri consigli";
+
+    private QuizQuestion[] ActiveQuestions => IsQuizLucky ? LuckyQuestions : QuizQuestions;
 
     [RelayCommand]
-    private void OpenQuiz()
+    private void OpenQuiz() => StartQuiz(lucky: false);
+
+    [RelayCommand]
+    private void OpenLucky() => StartQuiz(lucky: true);
+
+    private void StartQuiz(bool lucky)
     {
+        IsQuizLucky = lucky;
         IsSettingsOpen = false;
         IsDownloadsOpen = false;
         _quizAnswers.Clear();
@@ -106,13 +139,13 @@ public sealed partial class MainViewModel
         if (option == null || QuizQuestion == null) return;
         _quizAnswers[QuizQuestion.Key] = option.Value;
         _quizIndex++;
-        if (_quizIndex < QuizQuestions.Length)
+        if (_quizIndex < ActiveQuestions.Length)
         {
             ShowQuizQuestion();
             return;
         }
         QuizQuestion = null;
-        QuizStep = "I nostri consigli";
+        QuizStep = IsQuizLucky ? "La roulette ha scelto" : "I nostri consigli";
         await ComputeQuizAsync();
     }
 
@@ -120,7 +153,7 @@ public sealed partial class MainViewModel
     private async Task QuizMore() => await ComputeQuizAsync();
 
     [RelayCommand]
-    private void QuizRestart() => OpenQuiz();
+    private void QuizRestart() => StartQuiz(IsQuizLucky);
 
     [RelayCommand]
     private void QuizOpenResult(SearchHit? hit)
@@ -132,8 +165,8 @@ public sealed partial class MainViewModel
 
     private void ShowQuizQuestion()
     {
-        QuizQuestion = QuizQuestions[_quizIndex];
-        QuizStep = $"Domanda {_quizIndex + 1} di {QuizQuestions.Length}";
+        QuizQuestion = ActiveQuestions[_quizIndex];
+        QuizStep = $"Domanda {_quizIndex + 1} di {ActiveQuestions.Length}";
     }
 
     private async Task ComputeQuizAsync()
@@ -152,7 +185,7 @@ public sealed partial class MainViewModel
             IsQuizLoading = false;
         }
         if (!IsQuizOpen) return;
-        (QuizResults, QuizNote) = Recommend(_quizAnswers, Random.Shared);
+        (QuizResults, QuizNote) = IsQuizLucky ? Lucky(_quizAnswers, Random.Shared) : Recommend(_quizAnswers, Random.Shared);
     }
 
     private sealed record QuizCandidate(ArtworkItem Item, string Name, string Text, int Year, double Rating);
@@ -211,6 +244,22 @@ public sealed partial class MainViewModel
             .OfType<SearchHit>()
             .ToList();
         return (hits, note);
+    }
+
+    /// <summary>Un solo titolo a caso del tipo e dagli anni scelti; prima quelli mai visti, se ce ne sono.</summary>
+    private (IReadOnlyList<SearchHit>, string?) Lucky(IReadOnlyDictionary<string, string> answers, Random rnd)
+    {
+        var series = answers.GetValueOrDefault("type") == "series";
+        var from = int.TryParse(answers.GetValueOrDefault("from"), out var y) ? y : 0;
+        var pool = series
+            ? _series.Select(s => (hit: new SearchHit(s, "Serie TV", s.Name, TextHelpers.JoinMeta("Serie TV", s.Meta)), year: YearOf(s.Data.Year), fresh: _positions.GetLastEpisode(s.SeriesId) == null)).ToList()
+            : _movies.Select(m => (hit: new SearchHit(m, "Film", m.Name, TextHelpers.JoinMeta("Film", m.Meta)), year: YearOf(m.Data.Year), fresh: _positions.GetProgress(m.Key) == 0)).ToList();
+        if (pool.Count == 0) return ([], "Il catalogo non è ancora disponibile: riprova tra poco.");
+        var inYears = pool.Where(c => from == 0 || c.year >= from).ToList();
+        if (inYears.Count == 0) return ([], $"Nessun titolo dal {from} nel catalogo: prova con un anno più lontano.");
+        var fresh = inYears.Where(c => c.fresh).ToList();
+        var list = fresh.Count > 0 ? fresh : inYears;
+        return ([list[rnd.Next(list.Count)].hit], null);
     }
 
     private static int YearOf(string? year) =>

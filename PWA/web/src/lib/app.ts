@@ -133,6 +133,8 @@ export const app = {
   searchQuery: '',
   searchScope: 'All' as SearchScope,
   quizOpen: false,
+  /** The dialog is "Mi sento fortunato": two questions and one title at random. */
+  quizLucky: false,
 
   /** Profiles of the account: each has its own favorites, positions and lists. */
   profiles: [] as Profile[],
@@ -849,7 +851,8 @@ export function openCategoryHit(c: CategoryHit) {
 
 // --- Cosa guardo? -----------------------------------------------------------------------------------
 
-export function openQuiz() {
+export function openQuiz(lucky = false) {
+  app.quizLucky = lucky
   app.quizOpen = true
   // The catalog is needed at the end: it loads while answering.
   ensureMovies()
@@ -863,12 +866,16 @@ export function closeQuiz() {
 }
 
 /** Suggestions for the answers; only new titles (films not started, series never opened). */
-export const recommend = (answers: Record<string, string>) => quiz.recommend(
-  answers,
-  app.movies?.items ?? [], app.movies?.categories ?? [],
-  app.series?.items ?? [], app.series?.categories ?? [],
-  (p) => (p.kind === 'film' ? progress(p.movie.key) === 0 : lastEpisode(p.series.seriesId) == null),
-)
+export const recommend = (answers: Record<string, string>) => app.quizLucky
+  ? quiz.lucky(answers, app.movies?.items ?? [], app.series?.items ?? [], isNewPick)
+  : quiz.recommend(
+    answers,
+    app.movies?.items ?? [], app.movies?.categories ?? [],
+    app.series?.items ?? [], app.series?.categories ?? [],
+    isNewPick,
+  )
+
+const isNewPick = (p: quiz.Pick) => (p.kind === 'film' ? progress(p.movie.key) === 0 : lastEpisode(p.series.seriesId) == null)
 
 export function openPick(p: quiz.Pick) {
   app.quizOpen = false

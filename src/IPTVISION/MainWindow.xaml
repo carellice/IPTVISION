@@ -277,7 +277,7 @@
 
                     <!-- Ricerca unica: canali, film e serie -->
                     <Grid Margin="14,6,14,10">
-                        <TextBox Style="{StaticResource InputBox}" Height="40" FontSize="13.5" Padding="34,0,64,0" Tag="{Binding SearchPlaceholder}"
+                        <TextBox Style="{StaticResource InputBox}" Height="40" FontSize="13.5" Padding="34,0,92,0" Tag="{Binding SearchPlaceholder}"
                                  IsReadOnly="True" Focusable="False" Cursor="Hand" PreviewMouseLeftButtonUp="SearchEntry_Click" />
                         <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" HorizontalAlignment="Left" Margin="13,0,0,0"
                                    Foreground="{StaticResource TextTertiaryBrush}" IsHitTestVisible="False" />
@@ -286,6 +286,8 @@
                                     Click="Mic_Click" ToolTip="Cerca con la voce (Ctrl+M)" />
                             <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="13" Content="&#xE82F;"
                                     Command="{Binding OpenQuizCommand}" ToolTip="Non sai cosa guardare? Rispondi a poche domande (Ctrl+G)" />
+                            <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="13" Content="&#xE8B1;"
+                                    Command="{Binding OpenLuckyCommand}" ToolTip="Mi sento fortunato: un film o una serie a caso" />
                         </StackPanel>
                     </Grid>
 
@@ -897,7 +899,7 @@
                             <Button Style="{StaticResource IconButton}" Content="&#xE72B;" FontSize="13" HorizontalAlignment="Left" VerticalAlignment="Top"
                                     Command="{Binding CloseQuizCommand}" ToolTip="Chiudi (Esc)" />
                             <StackPanel Margin="44,4,0,0">
-                                <TextBlock Text="Cosa guardo?" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding QuizTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding QuizStep}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" />
                             </StackPanel>
                         </Grid>
@@ -966,7 +968,7 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <UniformGrid Grid.Row="2" Columns="2" Margin="16,8,16,14">
-                                <Button Style="{StaticResource PrimaryButton}" Height="38" Margin="0,0,6,0" Content="Altri consigli"
+                                <Button Style="{StaticResource PrimaryButton}" Height="38" Margin="0,0,6,0" Content="{Binding QuizMoreLabel}"
                                         Command="{Binding QuizMoreCommand}" />
                                 <Button Style="{StaticResource SecondaryButton}" Height="38" Margin="6,0,0,0" Content="Ricomincia"
                                         Command="{Binding QuizRestartCommand}" />

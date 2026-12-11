@@ -35,6 +35,22 @@ export const questions: Question[] = [
   ] },
 ]
 
+/** "Mi sento fortunato": film or series and from which year on, then one title at random. */
+export const luckyQuestions: Question[] = [
+  { key: 'type', text: 'Film o serie TV?', options: [
+    { label: 'Un film', value: 'movie' },
+    { label: 'Una serie TV', value: 'series' },
+  ] },
+  { key: 'from', text: 'Da che anno in poi?', options: [
+    { label: 'Qualsiasi anno', value: 'any' },
+    { label: 'Dal 2020', value: '2020' },
+    { label: 'Dal 2010', value: '2010' },
+    { label: 'Dal 2000', value: '2000' },
+    { label: 'Dal 1990', value: '1990' },
+    { label: 'Dal 1980', value: '1980' },
+  ] },
+]
+
 /** Words (already normalized) that recognize the genre in the category name or in the genre. */
 const moodWords: Record<string, string[]> = {
   comedy: ['commedi', 'comed', 'comic', 'umor', 'sitcom', 'parodi'],
@@ -115,4 +131,23 @@ export function recommend(
     if (chosen.length === 6) break
   }
   return { picks: chosen, note }
+}
+
+/** One title at random of the chosen type and years; first the ones never watched, if there are any. */
+export function lucky(
+  answers: Record<string, string>,
+  movies: Movie[], series: Series[],
+  isNew: (p: Pick) => boolean,
+  rnd: () => number = Math.random,
+): Result {
+  const pool: Pick[] = answers.type === 'series'
+    ? series.map((s) => ({ kind: 'show', series: s, name: s.name }))
+    : movies.map((m) => ({ kind: 'film', movie: m, name: m.name }))
+  if (pool.length === 0) return { picks: [], note: 'Il catalogo non è ancora disponibile: riprova tra poco.' }
+  const from = parseInt(answers.from ?? '', 10) || 0
+  const inYears = pool.filter((p) => from === 0 || yearOf(p.kind === 'film' ? p.movie.year : p.series.year) >= from)
+  if (inYears.length === 0) return { picks: [], note: `Nessun titolo dal ${from} nel catalogo: prova con un anno più lontano.` }
+  const fresh = inYears.filter(isNew)
+  const list = fresh.length ? fresh : inYears
+  return { picks: [list[Math.floor(rnd() * list.length)]], note: null }
 }

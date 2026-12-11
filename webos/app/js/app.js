@@ -792,10 +792,11 @@
     input.onSubmit = function () { run(); Nav.move('down'); };
     A.rerunSearch = run;
     var mic = V.focusable(h('div', { class: 'btn mic', data: { key: 'search-mic' }, text: '🎤  Voce' }), function () { startVoice(input, run); });
-    var quiz = V.focusable(h('div', { class: 'btn mic', data: { key: 'search-quiz' }, text: '💡  Cosa guardo?' }), openQuiz);
+    var quiz = V.focusable(h('div', { class: 'btn mic', data: { key: 'search-quiz' }, text: '💡  Cosa guardo?' }), function () { openQuiz(false); });
     content.appendChild(h('div', { class: 'page-title', text: 'Cerca' }));
     content.appendChild(info);
-    content.appendChild(h('div', { class: 'search-row' }, [input, mic, quiz]));
+    var lucky = V.focusable(h('div', { class: 'btn mic', data: { key: 'search-lucky' }, text: '🎲  Mi sento fortunato' }), function () { openQuiz(true); });
+    content.appendChild(h('div', { class: 'search-row' }, [input, mic, quiz, lucky]));
     content.appendChild(chips);
     content.appendChild(h('div', { class: 'scroll' }, results));
     run();
@@ -1518,6 +1519,13 @@
     { key: 'period', text: 'Di che periodo?', options: [['Uscito di recente', 'recent'], ['Anni 2000 e 2010', '2000s'], ['Un classico', 'classic'], ['Fa lo stesso', 'any']] },
     { key: 'rating', text: 'Vuoi andare sul sicuro?', options: [['Sì, solo titoli molto votati', 'top'], ['Fa lo stesso', 'any']] },
   ];
+  // "Mi sento fortunato": film o serie e da che anno in poi, poi un titolo a caso.
+  var LUCKY = [
+    { key: 'type', text: 'Film o serie TV?', options: [['Un film', 'movie'], ['Una serie TV', 'series']] },
+    { key: 'from', text: 'Da che anno in poi?', options: [
+      ['Qualsiasi anno', 'any'], ['Dal 2020', '2020'], ['Dal 2010', '2010'], ['Dal 2000', '2000'], ['Dal 1990', '1990'], ['Dal 1980', '1980']] },
+  ];
+  var quizLucky = false;
   // Parole (già normalizzate) che riconoscono il genere nel nome della categoria o nel genere della serie.
   var MOOD_WORDS = {
     comedy: ['commedi', 'comed', 'comic', 'umor', 'sitcom', 'parodi'],
@@ -1529,7 +1537,8 @@
     family: ['animaz', 'animat', 'cartoon', 'cartoni', 'bambin', 'kids', 'famigl', 'family', 'disney', 'ragazz'],
   };
 
-  function openQuiz() {
+  function openQuiz(lucky) {
+    quizLucky = !!lucky;
     A.modalReturn = Nav.current();
     ensure('movies');
     ensure('series');
@@ -1537,9 +1546,10 @@
   }
 
   function quizStep(i, answers) {
-    if (i >= QUIZ.length) { quizResults(answers); return; }
-    var q = QUIZ[i];
-    var box = h('div', { class: 'dialog' }, [h('h3', { text: 'Cosa guardo?' }), h('div', { class: 'sub', text: 'Domanda ' + (i + 1) + ' di ' + QUIZ.length })]);
+    var questions = quizLucky ? LUCKY : QUIZ;
+    if (i >= questions.length) { quizResults(answers); return; }
+    var q = questions[i];
+    var box = h('div', { class: 'dialog' }, [h('h3', { text: quizTitle() }), h('div', { class: 'sub', text: 'Domanda ' + (i + 1) + ' di ' + questions.length })]);
     box.appendChild(h('div', { style: 'font-size:1.25rem;font-weight:600;margin:0.4rem 0 0.8rem', text: q.text }));
     var first = null;
     q.options.forEach(function (o) {
@@ -1554,15 +1564,17 @@
     openModal(box, first);
   }
 
+  function quizTitle() { return quizLucky ? 'Mi sento fortunato' : 'Cosa guardo?'; }
+
   function quizResults(answers) {
-    var box = h('div', { class: 'dialog' }, [h('h3', { text: 'Cosa guardo?' }), h('div', { class: 'sub', text: 'I nostri consigli' })]);
+    var box = h('div', { class: 'dialog' }, [h('h3', { text: quizTitle() }), h('div', { class: 'sub', text: quizLucky ? 'La roulette ha scelto' : 'I nostri consigli' })]);
     if (A.loading.movies || A.loading.series) {
       box.appendChild(h('div', { class: 'muted', style: 'margin:1rem 0', text: 'Cerco qualcosa per te…' }));
       openModal(box);
       setTimeout(function () { if (modal.classList.contains('open') && modal.contains(box)) quizResults(answers); }, 700);
       return;
     }
-    var r = recommend(answers);
+    var r = quizLucky ? lucky(answers) : recommend(answers);
     if (r.note) box.appendChild(h('div', { class: 'muted', style: 'margin-bottom:0.6rem', text: r.note }));
     var list = h('div', { class: 'scroll', style: 'max-height:28rem' });
     var first = null;
@@ -1578,12 +1590,25 @@
       list.appendChild(el);
     });
     box.appendChild(list);
-    var more = V.focusable(h('div', { class: 'btn primary small', text: 'Altri consigli' }), function () { quizResults(answers); });
+    var more = V.focusable(h('div', { class: 'btn primary small', text: quizLucky ? 'Un altro' : 'Altri consigli' }), function () { quizResults(answers); });
     box.appendChild(h('div', { style: 'margin-top:0.8rem' }, [
       more,
       V.focusable(h('div', { class: 'btn small', text: 'Ricomincia' }), function () { quizStep(0, {}); }),
     ]));
     openModal(box, first || more);
+  }
+
+  /** Un solo titolo a caso del tipo e dagli anni scelti; prima quelli mai visti, se ce ne sono. */
+  function lucky(answers) {
+    var series = answers.type === 'series';
+    var pool = ((series ? A.series : A.movies) || { items: [] }).items;
+    if (!pool.length) return { picks: [], note: 'Il catalogo non è ancora disponibile: riprova tra poco.' };
+    var from = parseInt(answers.from, 10) || 0;
+    var inYears = pool.filter(function (it) { return !from || (parseInt(String(it.year || '').slice(0, 4), 10) || 0) >= from; });
+    if (!inYears.length) return { picks: [], note: 'Nessun titolo dal ' + from + ' nel catalogo: prova con un anno più lontano.' };
+    var fresh = inYears.filter(function (it) { return series ? !Pos.lastEpisode(it.seriesId) : Pos.progress(it.posKey) === 0; });
+    var list = fresh.length ? fresh : inYears;
+    return { picks: [list[Math.floor(Math.random() * list.length)]], note: null };
   }
 
   function recommend(answers) {

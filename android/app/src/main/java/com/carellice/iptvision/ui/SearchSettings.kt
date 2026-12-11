@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -112,8 +113,12 @@ fun SearchSection(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             ) { Icon(Icons.Default.Mic, "Ricerca vocale", tint = if (Skin.metro) Color.White else C.Accent) }
             HSpace(10.dp)
             Row(
-                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = vm::openQuiz).padding(16.dp),
+                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = { vm.openQuiz() }).padding(16.dp),
             ) { Icon(Icons.Default.Lightbulb, "Cosa guardo?", tint = if (Skin.metro) Color.White else C.Accent) }
+            HSpace(10.dp)
+            Row(
+                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = { vm.openQuiz(lucky = true) }).padding(16.dp),
+            ) { Icon(Icons.Default.Casino, "Mi sento fortunato", tint = if (Skin.metro) Color.White else C.Accent) }
         }
         VSpace(10.dp)
         // Dove cercare: tutto insieme oppure solo canali, film o serie.

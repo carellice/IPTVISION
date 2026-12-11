@@ -66,6 +66,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Alla fine di un episodio parte il successivo dopo 10 secondi, e puoi annullarlo.
 - Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Qualità automatica** accesa (Impostazioni → Riproduzione) quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
 - **Continua a guardare** si aggiorna ogni volta che apri film e serie: con il server di casa arrivano subito anche i titoli lasciati a metà sugli altri dispositivi.
+- **Mi sento fortunato** (il pulsante 🎲 accanto a "Cosa guardo?", nella ricerca): scegli film o serie e da che anno in poi, e IPTVISION ne estrae uno a caso, prima tra quelli che non hai mai visto. **Un altro** rifà l'estrazione.
 
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.

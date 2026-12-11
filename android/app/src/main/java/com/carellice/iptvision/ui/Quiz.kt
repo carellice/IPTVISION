@@ -33,24 +33,25 @@ import androidx.compose.ui.window.Dialog
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.data.Quiz
 
-/** "Cosa guardo?": domande a risposta multipla, poi qualche film o serie da scegliere. */
+/** "Cosa guardo?": domande a risposta multipla, poi qualche film o serie da scegliere. "Mi sento fortunato": due domande e un titolo a caso. */
 @Composable
 fun QuizDialog(vm: AppViewModel) {
     if (!vm.quizOpen) return
     var step by remember { mutableIntStateOf(0) }
     var round by remember { mutableIntStateOf(0) } // "Altri consigli": nuova estrazione
     val answers = remember { mutableStateMapOf<String, String>() }
-    val done = step >= Quiz.questions.size
+    val questions = if (vm.quizLucky) Quiz.luckyQuestions else Quiz.questions
+    val done = step >= questions.size
     val loading = done && (vm.moviesLoading || vm.seriesLoading)
     val result = remember(done, round, vm.movies, vm.series) { if (done && !loading) vm.recommend(answers.toMap()) else null }
 
     Dialog(onDismissRequest = { vm.quizOpen = false }) {
         Column(Modifier.fillMaxWidth().clip(skinCorners(18.dp)).material(C.Panel).padding(20.dp)) {
-            Text("Cosa guardo?", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(if (done) "I nostri consigli" else "Domanda ${step + 1} di ${Quiz.questions.size}", color = C.Text2, fontSize = 13.sp)
+            Text(if (vm.quizLucky) "Mi sento fortunato" else "Cosa guardo?", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (done) (if (vm.quizLucky) "La roulette ha scelto" else "I nostri consigli") else "Domanda ${step + 1} di ${questions.size}", color = C.Text2, fontSize = 13.sp)
             VSpace(14.dp)
             if (!done) {
-                val q = Quiz.questions[step]
+                val q = questions[step]
                 Text(q.text, color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 VSpace(10.dp)
                 key(step) {
@@ -96,7 +97,7 @@ fun QuizDialog(vm: AppViewModel) {
                 }
                 VSpace(12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Altri consigli", true) { round++ }
+                    Pill(if (vm.quizLucky) "Un altro" else "Altri consigli", true) { round++ }
                     Pill("Ricomincia", false) { answers.clear(); step = 0 }
                 }
             }

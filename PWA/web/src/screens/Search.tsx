@@ -50,8 +50,12 @@ export function SearchSection() {
           <Icon name="mic" color="var(--accent)" />
         </Clickable>
         <div style={{ width: 10 }} />
-        <Clickable onClick={openQuiz} radius={14} background="var(--accentSoft)" title="Cosa guardo?" style={{ padding: 16 }}>
+        <Clickable onClick={() => openQuiz()} radius={14} background="var(--accentSoft)" title="Cosa guardo?" style={{ padding: 16 }}>
           <Icon name="lightbulb" color="var(--accent)" />
+        </Clickable>
+        <div style={{ width: 10 }} />
+        <Clickable onClick={() => openQuiz(true)} radius={14} background="var(--accentSoft)" title="Mi sento fortunato" style={{ padding: 16 }}>
+          <Icon name="casino" color="var(--accent)" />
         </Clickable>
       </div>
       <div style={{ height: 10 }} />

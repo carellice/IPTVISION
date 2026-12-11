@@ -41,6 +41,22 @@ object Quiz {
         )),
     )
 
+    /** "Mi sento fortunato": film o serie e da che anno in poi, poi un titolo a caso. */
+    val luckyQuestions = listOf(
+        Question("type", "Film o serie TV?", listOf(
+            Option("Un film", "movie"),
+            Option("Una serie TV", "series"),
+        )),
+        Question("from", "Da che anno in poi?", listOf(
+            Option("Qualsiasi anno", "any"),
+            Option("Dal 2020", "2020"),
+            Option("Dal 2010", "2010"),
+            Option("Dal 2000", "2000"),
+            Option("Dal 1990", "1990"),
+            Option("Dal 1980", "1980"),
+        )),
+    )
+
     /** Parole (già normalizzate) che riconoscono il genere nel nome della categoria o nel genere. */
     private val moodWords = mapOf(
         "comedy" to listOf("commedi", "comed", "comic", "umor", "sitcom", "parodi"),
@@ -117,5 +133,21 @@ object Quiz {
             .distinctBy { TextHelpers.variantKey(it.name) }
             .take(6)
         return Result(chosen, note)
+    }
+
+    /** Un solo titolo a caso del tipo e dagli anni scelti; prima quelli mai visti, se ce ne sono. */
+    fun lucky(
+        answers: Map<String, String>,
+        movies: List<Movie>, series: List<Series>,
+        isNew: (Pick) -> Boolean,
+        rnd: Random = Random.Default,
+    ): Result {
+        val pool: List<Pick> = if (answers["type"] == "series") series.map { Pick.Show(it) } else movies.map { Pick.Film(it) }
+        if (pool.isEmpty()) return Result(emptyList(), "Il catalogo non è ancora disponibile: riprova tra poco.")
+        val from = answers["from"]?.toIntOrNull() ?: 0
+        val inYears = pool.filter { p -> from == 0 || yearOf(if (p is Pick.Film) p.movie.year else (p as Pick.Show).series.year) >= from }
+        if (inYears.isEmpty()) return Result(emptyList(), "Nessun titolo dal $from nel catalogo: prova con un anno più lontano.")
+        val fresh = inYears.filter(isNew)
+        return Result(listOf((fresh.ifEmpty { inYears }).random(rnd)), null)
     }
 }

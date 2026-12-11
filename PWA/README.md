@@ -110,7 +110,7 @@ Il server gira con Node 24 senza compilazione (type stripping) e non ha dipenden
 
 | Cartella | Contenuto |
 |---|---|
-| `shared/` | modello, testi, regole delle posizioni, guida, "Cosa guardo?": usati da server e browser |
+| `shared/` | modello, testi, regole delle posizioni, guida, "Cosa guardo?" e "Mi sento fortunato": usati da server e browser |
 | `server/` | account, preferiti e posizioni in SQLite (un file per account), liste e guida dal provider, flussi per il browser (`play.ts`), API Xtream per le app (`relay.ts`) |
 | `web/` | React + Vite, una schermata per ogni schermata dell'app Android (vedi `PORTING.md`) |
 | `casaos/` | `installa.sh` e `aggiorna.sh` |

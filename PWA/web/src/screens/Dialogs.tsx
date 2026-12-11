@@ -7,7 +7,7 @@ import { app, openPick, recommend, useApp } from '../lib/app.ts'
 
 const card = { borderRadius: 18, background: 'var(--panel)', padding: 20, display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: '100%' } as const
 
-/** "Cosa guardo?": multiple choice questions, then a few films or series to choose from. */
+/** "Cosa guardo?": multiple choice questions, then a few films or series to choose from. "Mi sento fortunato": two questions and one title at random. */
 export function QuizDialog() {
   useApp()
   const open = app.quizOpen
@@ -22,21 +22,23 @@ function QuizBody() {
   const [step, setStep] = useState(0)
   const [round, setRound] = useState(0) // "Altri consigli": a new draw
   const [answers, setAnswers] = useState<Record<string, string>>({})
-  const done = step >= quiz.questions.length
+  const lucky = app.quizLucky
+  const questions = lucky ? quiz.luckyQuestions : quiz.questions
+  const done = step >= questions.length
   const loading = done && (app.moviesLoading || app.seriesLoading)
   const result = useMemo(() => (done && !loading ? recommend(answers) : null), [done, round, loading, app.movies, app.series])
   return (
     <div style={card}>
-      <div style={{ color: 'var(--text)', fontSize: 20, fontWeight: 700 }}>Cosa guardo?</div>
-      <div style={{ color: 'var(--text2)', fontSize: 13 }}>{done ? 'I nostri consigli' : `Domanda ${step + 1} di ${quiz.questions.length}`}</div>
+      <div style={{ color: 'var(--text)', fontSize: 20, fontWeight: 700 }}>{lucky ? 'Mi sento fortunato' : 'Cosa guardo?'}</div>
+      <div style={{ color: 'var(--text2)', fontSize: 13 }}>{done ? (lucky ? 'La roulette ha scelto' : 'I nostri consigli') : `Domanda ${step + 1} di ${questions.length}`}</div>
       <div style={{ height: 14 }} />
       {!done ? (
         <>
-          <div style={{ color: 'var(--text)', fontSize: 17, fontWeight: 600 }}>{quiz.questions[step].text}</div>
+          <div style={{ color: 'var(--text)', fontSize: 17, fontWeight: 600 }}>{questions[step].text}</div>
           <div style={{ height: 10 }} />
           <div key={step} className="scroll" style={{ maxHeight: 420, display: 'flex', flexDirection: 'column', gap: 6, padding: 4 }}>
-            {quiz.questions[step].options.map((o) => (
-              <Clickable key={o.value} onClick={() => { setAnswers({ ...answers, [quiz.questions[step].key]: o.value }); setStep(step + 1) }}
+            {questions[step].options.map((o) => (
+              <Clickable key={o.value} onClick={() => { setAnswers({ ...answers, [questions[step].key]: o.value }); setStep(step + 1) }}
                 style={{ padding: '12px 14px', flexShrink: 0 }}>
                 <div style={{ color: 'var(--text)', fontSize: 15 }}>{o.label}</div>
               </Clickable>
@@ -69,7 +71,7 @@ function QuizBody() {
           </div>
           <div style={{ height: 12 }} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <Pill text="Altri consigli" selected onClick={() => setRound(round + 1)} />
+            <Pill text={lucky ? 'Un altro' : 'Altri consigli'} selected onClick={() => setRound(round + 1)} />
             <Pill text="Ricomincia" selected={false} onClick={() => { setAnswers({}); setStep(0) }} />
           </div>
         </>

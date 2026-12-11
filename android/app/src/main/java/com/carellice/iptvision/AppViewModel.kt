@@ -845,8 +845,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Cosa guardo? ----------
     var quizOpen by mutableStateOf(false)
+    /** Il dialogo è "Mi sento fortunato": due domande e un titolo a caso. */
+    var quizLucky by mutableStateOf(false)
 
-    fun openQuiz() {
+    fun openQuiz(lucky: Boolean = false) {
+        quizLucky = lucky
         quizOpen = true
         // Il catalogo serve alla fine: si carica mentre si risponde.
         ensureMovies()
@@ -854,17 +857,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Consigli per le risposte date; solo titoli nuovi (film non iniziati, serie mai aperte). */
-    fun recommend(answers: Map<String, String>): Quiz.Result = Quiz.recommend(
-        answers,
-        movies?.items.orEmpty(), movies?.categories.orEmpty(),
-        series?.items.orEmpty(), series?.categories.orEmpty(),
-        isNew = { p ->
-            when (p) {
-                is Quiz.Pick.Film -> positions.progress(p.movie.key) == 0f
-                is Quiz.Pick.Show -> positions.lastEpisode(p.series.seriesId) == null
-            }
-        },
-    )
+    fun recommend(answers: Map<String, String>): Quiz.Result =
+        if (quizLucky) Quiz.lucky(answers, movies?.items.orEmpty(), series?.items.orEmpty(), ::isNewPick)
+        else Quiz.recommend(
+            answers,
+            movies?.items.orEmpty(), movies?.categories.orEmpty(),
+            series?.items.orEmpty(), series?.categories.orEmpty(),
+            isNew = ::isNewPick,
+        )
+
+    private fun isNewPick(p: Quiz.Pick) = when (p) {
+        is Quiz.Pick.Film -> positions.progress(p.movie.key) == 0f
+        is Quiz.Pick.Show -> positions.lastEpisode(p.series.seriesId) == null
+    }
 
     fun openPick(p: Quiz.Pick) {
         quizOpen = false
