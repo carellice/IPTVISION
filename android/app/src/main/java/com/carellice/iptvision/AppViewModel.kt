@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -210,6 +211,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (stack.size > 1) {
             val top = stack.removeAt(stack.lastIndex)
             if (top == Screen.Player) leavePlayer()
+            // Dal titolo aperto dai consigli si torna all'elenco dei consigli, non da capo.
+            if (top === quizReturn) { quizReturn = null; quizOpen = true }
             return true
         }
         if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { closeCategory(section); return true }
@@ -848,13 +851,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Il dialogo è "Mi sento fortunato": due domande e un titolo a caso. */
     var quizLucky by mutableStateOf(false)
 
+    /** Risposte e consigli restano qui: chiudendo il dettaglio di un consiglio il dialogo riappare com'era. */
+    var quizStep by mutableIntStateOf(0)
+    var quizRound by mutableIntStateOf(0) // "Altri consigli": nuova estrazione
+    val quizAnswers = mutableStateMapOf<String, String>()
+    private var quizCache: Pair<Int, Quiz.Result>? = null
+    /** Il dettaglio aperto da un consiglio: con Indietro da lì si riapre il dialogo. */
+    private var quizReturn: Screen? = null
+
     fun openQuiz(lucky: Boolean = false) {
         quizLucky = lucky
+        restartQuiz()
         quizOpen = true
         // Il catalogo serve alla fine: si carica mentre si risponde.
         ensureMovies()
         ensureSeries()
     }
+
+    fun restartQuiz() { quizAnswers.clear(); quizStep = 0; quizCache = null }
+
+    /** I consigli dell'estrazione in corso: gli stessi finché non si chiede un'altra estrazione. */
+    fun quizResult(): Quiz.Result =
+        quizCache?.takeIf { it.first == quizRound }?.second ?: recommend(quizAnswers.toMap()).also { quizCache = quizRound to it }
 
     /** Consigli per le risposte date; solo titoli nuovi (film non iniziati, serie mai aperte). */
     fun recommend(answers: Map<String, String>): Quiz.Result =
@@ -877,6 +895,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Quiz.Pick.Film -> openMovie(p.movie)
             is Quiz.Pick.Show -> openSeries(p.series)
         }
+        quizReturn = screen
     }
 
     /** Avanzamento di un titolo raggruppato: il più avanti tra le sue versioni. */

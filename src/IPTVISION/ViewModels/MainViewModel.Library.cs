@@ -431,9 +431,14 @@ public sealed partial class MainViewModel
     {
         // Aperta da "Film e serie" e senza niente in riproduzione: si torna alle locandine, non al player vuoto.
         var back = _seriesFromDiscover && !Player.IsActive;
+        var quiz = _quizReturn;
         OpenSeries = null;
-        if (back) OpenDiscover();
+        if (quiz) IsQuizOpen = true;
+        else if (back) OpenDiscover();
     }
+
+    /// <summary>La serie aperta viene dai consigli di "Cosa guardo?": chiudendola il dialogo riappare com'era.</summary>
+    private bool _quizReturn;
 
     /// <summary>Il film in riproduzione è partito da una locandina di "Film e serie".</summary>
     private bool _vodFromDiscover;
@@ -441,7 +446,7 @@ public sealed partial class MainViewModel
     /// <summary>La serie aperta viene da una locandina di "Film e serie".</summary>
     private bool _seriesFromDiscover;
 
-    partial void OnOpenSeriesChanged(Series? value) { if (value == null) _seriesFromDiscover = false; }
+    partial void OnOpenSeriesChanged(Series? value) { if (value == null) _seriesFromDiscover = _quizReturn = false; }
 
     // ---------- Riproduzione on demand ----------
 

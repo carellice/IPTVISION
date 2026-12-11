@@ -161,6 +161,8 @@ public sealed partial class MainViewModel
         if (hit == null) return;
         IsQuizOpen = false;
         ActivateSearchHit(hit);
+        // Chiudendo la serie si torna ai consigli, non da capo (il film invece parte subito).
+        _quizReturn = hit.Item is Series && OpenSeries != null;
     }
 
     private void ShowQuizQuestion()

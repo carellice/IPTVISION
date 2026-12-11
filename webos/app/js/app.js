@@ -350,9 +350,12 @@
     if (modal.classList.contains('open')) { closeModal(); return true; }
     if (A.screen === 'player') { leavePlayer(); return true; }
     if (A.stack.length) {
+      var leaving = A.data;
       var s = A.stack.pop();
       A.screen = s.screen; A.data = s.data;
       render(false, s.focus);
+      // Dal titolo aperto dai consigli si torna all'elenco dei consigli, non da capo.
+      if (quizBack && quizBack.data === leaving) { var q = quizBack; quizBack = null; A.modalReturn = Nav.current(); quizResults(q.answers, q.r); }
       return true;
     }
     if (A.screen === 'home' && A.openCat[A.section]) { A.openCat[A.section] = null; render(); return true; }
@@ -1526,6 +1529,8 @@
       ['Qualsiasi anno', 'any'], ['Dal 2020', '2020'], ['Dal 2010', '2010'], ['Dal 2000', '2000'], ['Dal 1990', '1990'], ['Dal 1980', '1980']] },
   ];
   var quizLucky = false;
+  /** Il dettaglio aperto da un consiglio, con risposte e consigli: Indietro da lì riapre l'elenco com'era. */
+  var quizBack = null;
   // Parole (già normalizzate) che riconoscono il genere nel nome della categoria o nel genere della serie.
   var MOOD_WORDS = {
     comedy: ['commedi', 'comed', 'comic', 'umor', 'sitcom', 'parodi'],
@@ -1539,6 +1544,7 @@
 
   function openQuiz(lucky) {
     quizLucky = !!lucky;
+    quizBack = null;
     A.modalReturn = Nav.current();
     ensure('movies');
     ensure('series');
@@ -1566,7 +1572,8 @@
 
   function quizTitle() { return quizLucky ? 'Mi sento fortunato' : 'Cosa guardo?'; }
 
-  function quizResults(answers) {
+  /** r: i consigli già estratti da mostrare di nuovo; senza, nuova estrazione. */
+  function quizResults(answers, r) {
     var box = h('div', { class: 'dialog' }, [h('h3', { text: quizTitle() }), h('div', { class: 'sub', text: quizLucky ? 'La roulette ha scelto' : 'I nostri consigli' })]);
     if (A.loading.movies || A.loading.series) {
       box.appendChild(h('div', { class: 'muted', style: 'margin:1rem 0', text: 'Cerco qualcosa per te…' }));
@@ -1574,7 +1581,7 @@
       setTimeout(function () { if (modal.classList.contains('open') && modal.contains(box)) quizResults(answers); }, 700);
       return;
     }
-    var r = quizLucky ? lucky(answers) : recommend(answers);
+    r = r || (quizLucky ? lucky(answers) : recommend(answers));
     if (r.note) box.appendChild(h('div', { class: 'muted', style: 'margin-bottom:0.6rem', text: r.note }));
     var list = h('div', { class: 'scroll', style: 'max-height:28rem' });
     var first = null;
@@ -1585,7 +1592,7 @@
           h('div', { class: 't ellipsis', style: 'font-weight:600', text: it.name }),
           h('div', { class: 'dim', text: u.joinMeta(it.kind === 'movie' ? 'Film' : 'Serie TV', it.meta) }),
         ]),
-      ]), function () { A.modalReturn = null; closeModal(); openItem(it); });
+      ]), function () { A.modalReturn = null; closeModal(); openItem(it); quizBack = { data: A.data, answers: answers, r: r }; });
       if (!first) first = el;
       list.appendChild(el);
     });

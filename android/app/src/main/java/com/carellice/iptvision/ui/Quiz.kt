@@ -15,12 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,13 +32,12 @@ import com.carellice.iptvision.data.Quiz
 @Composable
 fun QuizDialog(vm: AppViewModel) {
     if (!vm.quizOpen) return
-    var step by remember { mutableIntStateOf(0) }
-    var round by remember { mutableIntStateOf(0) } // "Altri consigli": nuova estrazione
-    val answers = remember { mutableStateMapOf<String, String>() }
+    val step = vm.quizStep
+    val answers = vm.quizAnswers
     val questions = if (vm.quizLucky) Quiz.luckyQuestions else Quiz.questions
     val done = step >= questions.size
     val loading = done && (vm.moviesLoading || vm.seriesLoading)
-    val result = remember(done, round, vm.movies, vm.series) { if (done && !loading) vm.recommend(answers.toMap()) else null }
+    val result = if (done && !loading) vm.quizResult() else null
 
     Dialog(onDismissRequest = { vm.quizOpen = false }) {
         Column(Modifier.fillMaxWidth().clip(skinCorners(18.dp)).material(C.Panel).padding(20.dp)) {
@@ -60,7 +54,7 @@ fun QuizDialog(vm: AppViewModel) {
                             Text(
                                 o.label, color = C.Text, fontSize = 15.sp,
                                 modifier = Modifier.fillMaxWidth().initialFocus(i == 0, true)
-                                    .tvClickable(focusScale = 1.02f) { answers[q.key] = o.value; step++ }
+                                    .tvClickable(focusScale = 1.02f) { answers[q.key] = o.value; vm.quizStep++ }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                             )
                         }
@@ -74,7 +68,7 @@ fun QuizDialog(vm: AppViewModel) {
                 }
             } else {
                 result.note?.let { Text(it, color = C.Text2, fontSize = 13.sp); VSpace(8.dp) }
-                key(round) {
+                key(vm.quizRound) {
                     LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(4.dp)) {
                         itemsIndexed(result.picks) { i, p ->
                             val (poster, initials, meta, kind) = when (p) {
@@ -97,8 +91,8 @@ fun QuizDialog(vm: AppViewModel) {
                 }
                 VSpace(12.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(if (vm.quizLucky) "Un altro" else "Altri consigli", true) { round++ }
-                    Pill("Ricomincia", false) { answers.clear(); step = 0 }
+                    Pill(if (vm.quizLucky) "Un altro" else "Altri consigli", true) { vm.quizRound++ }
+                    Pill("Ricomincia", false) { vm.restartQuiz() }
                 }
             }
         }

@@ -135,6 +135,10 @@ export const app = {
   quizOpen: false,
   /** The dialog is "Mi sento fortunato": two questions and one title at random. */
   quizLucky: false,
+  /** Answers and draw live here: closing the detail of a suggestion brings the dialog back as it was. */
+  quizStep: 0,
+  quizRound: 0, // "Altri consigli": a new draw
+  quizAnswers: {} as Record<string, string>,
 
   /** Profiles of the account: each has its own favorites, positions and lists. */
   profiles: [] as Profile[],
@@ -227,6 +231,8 @@ export function back(): boolean {
     const top = app.stack[app.stack.length - 1]
     app.stack = app.stack.slice(0, -1)
     if (top.kind === 'Player') leavePlayer()
+    // From a title opened from the suggestions, Back returns to the suggestions, not to the start.
+    if (top === quizReturn) { quizReturn = null; app.quizOpen = true }
     emit()
     return true
   }
@@ -851,8 +857,13 @@ export function openCategoryHit(c: CategoryHit) {
 
 // --- Cosa guardo? -----------------------------------------------------------------------------------
 
+let quizCache: { round: number, result: quiz.Result } | null = null
+/** The detail opened from a suggestion: Back from there reopens the dialog. */
+let quizReturn: Screen | null = null
+
 export function openQuiz(lucky = false) {
   app.quizLucky = lucky
+  restartQuiz()
   app.quizOpen = true
   // The catalog is needed at the end: it loads while answering.
   ensureMovies()
@@ -863,6 +874,30 @@ export function openQuiz(lucky = false) {
 export function closeQuiz() {
   app.quizOpen = false
   emit()
+}
+
+export function restartQuiz() {
+  app.quizAnswers = {}
+  app.quizStep = 0
+  quizCache = null
+  emit()
+}
+
+export function answerQuiz(key: string, value: string) {
+  app.quizAnswers = { ...app.quizAnswers, [key]: value }
+  app.quizStep++
+  emit()
+}
+
+export function nextQuizRound() {
+  app.quizRound++
+  emit()
+}
+
+/** The suggestions of the current draw: the same until another draw is asked for. */
+export function quizResult(): quiz.Result {
+  if (quizCache?.round !== app.quizRound) quizCache = { round: app.quizRound, result: recommend(app.quizAnswers) }
+  return quizCache.result
 }
 
 /** Suggestions for the answers; only new titles (films not started, series never opened). */
@@ -881,6 +916,7 @@ export function openPick(p: quiz.Pick) {
   app.quizOpen = false
   if (p.kind === 'film') openMovie(p.movie)
   else openSeries(p.series)
+  quizReturn = screen()
 }
 
 // --- playback ---------------------------------------------------------------------------------------
