@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,20 @@ import com.carellice.iptvision.data.UpdateService
 // ---------- Ricerca unica: canali, film e serie insieme ----------
 
 @Composable
+private fun SearchAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (Skin.metro) Color.White else C.Accent
+    Row(
+        modifier.height(48.dp).tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        HSpace(8.dp)
+        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 fun SearchSection(vm: AppViewModel, onVoiceSearch: () -> Unit) {
     val q = vm.searchQuery
     val scope = vm.searchScope
@@ -92,9 +107,9 @@ fun SearchSection(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                             SearchScope.Channels -> "Nome del canale"
                             SearchScope.Movies -> "Titolo del film"
                             SearchScope.Series -> "Titolo della serie"
-                            SearchScope.All -> "Nome del canale, del film o della serie"
+                            SearchScope.All -> "Canale, film o serie"
                         },
-                        color = C.Text3,
+                        color = C.Text3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -108,17 +123,17 @@ fun SearchSection(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                 modifier = Modifier.weight(1f).tvTyping(typing).dpadLeavable(),
             )
             HSpace(10.dp)
-            Row(
-                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = onVoiceSearch).padding(16.dp),
+            // Stessa altezza del campo (56 dp): un quadrato accanto alla barra.
+            Box(
+                Modifier.size(56.dp).tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = onVoiceSearch),
+                contentAlignment = Alignment.Center,
             ) { Icon(Icons.Default.Mic, "Ricerca vocale", tint = if (Skin.metro) Color.White else C.Accent) }
-            HSpace(10.dp)
-            Row(
-                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = { vm.openQuiz() }).padding(16.dp),
-            ) { Icon(Icons.Default.Lightbulb, "Cosa guardo?", tint = if (Skin.metro) Color.White else C.Accent) }
-            HSpace(10.dp)
-            Row(
-                Modifier.tvClickable(shape = skinCorners(14.dp), background = C.AccentSoft, onClick = { vm.openQuiz(lucky = true) }).padding(16.dp),
-            ) { Icon(Icons.Default.Casino, "Mi sento fortunato", tint = if (Skin.metro) Color.White else C.Accent) }
+        }
+        VSpace(10.dp)
+        // "Cosa guardo?" e "Mi sento fortunato": due pulsanti uguali sotto la barra, con il nome scritto.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SearchAction(Icons.Default.Lightbulb, "Cosa guardo?", Modifier.weight(1f)) { vm.openQuiz() }
+            SearchAction(Icons.Default.Casino, "Mi sento fortunato", Modifier.weight(1f)) { vm.openQuiz(lucky = true) }
         }
         VSpace(10.dp)
         // Dove cercare: tutto insieme oppure solo canali, film o serie.

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { hasVariants, initials, joinMeta, variantsText } from '../../../shared/text.ts'
-import { Artwork, Badge, Clickable, Empty, Icon, IconButton, Pill, SectionTitle, TextField, toast } from '../components/ui.tsx'
+import { Artwork, Badge, Clickable, Empty, Icon, IconButton, type IconName, Pill, SectionTitle, TextField, toast } from '../components/ui.tsx'
 import { app, changeScope, openCategoryHit, openMovieEntry, openQuiz, openSeriesEntry, search, setQuery, useApp } from '../lib/app.ts'
 import { type SearchScope, scopeLabel } from '../lib/library.ts'
 import { ChannelRow } from './Browse.tsx'
@@ -8,7 +8,7 @@ import { ChannelRow } from './Browse.tsx'
 // SearchSection: one search for channels, films and series together.
 
 const placeholders: Record<SearchScope, string> = {
-  Channels: 'Nome del canale', Movies: 'Titolo del film', Series: 'Titolo della serie', All: 'Nome del canale, del film o della serie',
+  Channels: 'Nome del canale', Movies: 'Titolo del film', Series: 'Titolo della serie', All: 'Canale, film o serie',
 }
 
 type Recognition = { lang: string; interimResults: boolean; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onerror: () => void; start: () => void }
@@ -49,14 +49,12 @@ export function SearchSection() {
         <Clickable onClick={voiceSearch} radius={14} background="var(--accentSoft)" title="Ricerca vocale" style={{ padding: 16 }}>
           <Icon name="mic" color="var(--accent)" />
         </Clickable>
-        <div style={{ width: 10 }} />
-        <Clickable onClick={() => openQuiz()} radius={14} background="var(--accentSoft)" title="Cosa guardo?" style={{ padding: 16 }}>
-          <Icon name="lightbulb" color="var(--accent)" />
-        </Clickable>
-        <div style={{ width: 10 }} />
-        <Clickable onClick={() => openQuiz(true)} radius={14} background="var(--accentSoft)" title="Mi sento fortunato" style={{ padding: 16 }}>
-          <Icon name="casino" color="var(--accent)" />
-        </Clickable>
+      </div>
+      <div style={{ height: 10 }} />
+      {/* "Cosa guardo?" and "Mi sento fortunato": two equal buttons under the bar, with their name. */}
+      <div style={{ display: 'flex', gap: 10 }}>
+        <SearchAction icon="lightbulb" label="Cosa guardo?" onClick={() => openQuiz()} />
+        <SearchAction icon="casino" label="Mi sento fortunato" onClick={() => openQuiz(true)} />
       </div>
       <div style={{ height: 10 }} />
       {/* Where to search: everything together or only channels, films or series. */}
@@ -113,6 +111,16 @@ function Hit({ title, meta, kind, url, initials, onClick }: { title: string; met
           {meta && <div className="ellipsis" style={{ marginLeft: 8, color: 'var(--text2)', fontSize: 12 }}>{meta}</div>}
         </div>
       </div>
+    </Clickable>
+  )
+}
+
+function SearchAction({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <Clickable onClick={onClick} radius={14} background="var(--accentSoft)"
+      style={{ flex: 1, minWidth: 0, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 12px' }}>
+      <Icon name={icon} size={20} color="var(--accent)" />
+      <span className="ellipsis" style={{ marginLeft: 8, color: 'var(--accent)', fontSize: 14, fontWeight: 600 }}>{label}</span>
     </Clickable>
   )
 }
