@@ -258,6 +258,7 @@ struct ChannelRow: View {
         .buttonStyle(.plain)
         .task { await model.loadEpg(channel) }
         .contextMenu {
+            Text(model.categoryText(channel))
             Button { model.toggleFavorite(channel) } label: {
                 model.favorites.contains(channel.streamId) ? Label("Togli dai preferiti", systemImage: "star.slash") : Label("Aggiungi ai preferiti", systemImage: "star")
             }

@@ -274,6 +274,26 @@
     else if (p.kind === 'episode' && p.episode === p.episodes[p.episodes.length - 1]) myListKeys(p.series).forEach(function (k) { Pos.setMyList(k, false); });
   }
 
+  /** In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni. */
+  function categoryOf(it) {
+    var l = it.kind === 'series' ? A.series : it.kind === 'movie' ? A.movies : A.live;
+    var ids = [it.categoryId];
+    if (l && it.kind) {
+      var key = u.variantKey(it.name);
+      l.items.forEach(function (o) { if (u.variantKey(o.name) === key) ids.push(o.categoryId); });
+    }
+    var names = [];
+    ids.forEach(function (id) {
+      var c = l && l.cats.filter(function (c) { return c.id === id; })[0];
+      if (c && names.indexOf(c.name) < 0) names.push(c.name);
+    });
+    return 'Categoria: ' + (names.length ? names.join(', ') : 'Nessuna categoria');
+  }
+
+  function categoryButton(it) {
+    return V.focusable(h('div', { class: 'btn', text: '▤  Categoria' }), function () { u.toast(categoryOf(it)); });
+  }
+
   function myListButton(it) {
     return V.focusable(h('div', { class: 'btn', text: inMyList(it) ? '✓  Nella mia lista' : '+  La mia lista' }), function () {
       toggleMyList(it);
@@ -1326,6 +1346,7 @@
     var buttons = [play];
     if (resume > 0) buttons.push(V.focusable(h('div', { class: 'btn', text: '↺  Dall\'inizio' }), function () { playMovie(m, true); }));
     buttons.push(myListButton(m));
+    buttons.push(categoryButton(m));
     root.appendChild(h('div', { class: 'detail' }, [
       backdrop(tm),
       h('div', { class: 'poster' }, u.art(m.poster || IPTV.Tmdb.img(tm && tm.poster, 'w500'), m.initials)),
@@ -1408,6 +1429,7 @@
       head.lastChild.appendChild(play);
     }
     head.lastChild.appendChild(myListButton(s));
+    head.lastChild.appendChild(categoryButton(s));
     var chips = h('div', { class: 'seasons', 'data-enter': 'on' });
     seasons.forEach(function (n) {
       chips.appendChild(V.focusable(h('div', { class: 'chip' + (n === d.season ? ' on' : ''), data: { key: 'season-' + n }, text: 'Stagione ' + n }), function () {
@@ -2081,6 +2103,10 @@
       // Tasto verde su un film o una serie: "Mia lista".
       toggleMyList(Nav.current().listItem);
       render(true);
+      handled = true;
+    } else if (code === KEY.YELLOW && Nav.current() && Nav.current().channel) {
+      // Tasto giallo su un canale: in quale categoria della lista si trova.
+      u.toast(categoryOf(Nav.current().channel));
       handled = true;
     } else if (code === KEY.RED) {
       // Tasto rosso su un canale: preferito.

@@ -51,6 +51,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### 📺 TV in diretta
 - Prima scegli la categoria, poi il canale. Ci sono anche i Preferiti e l'elenco Tutti.
+- In quale categoria della lista si trova un canale: tienilo premuto (Android, PWA, iPhone), clic destro (Windows) o tasto giallo (TV LG e Samsung). Dallo stesso menu lo aggiungi o lo togli dai preferiti.
 - La guida TV indica il programma in onda e il successivo, con una barra di avanzamento. La guida viene da `xmltv.php`, oppure da `get_short_epg` se la prima non c'è.
 - Cambi canale con le frecce, con PagSu/PagGiù o digitando il numero. Backspace torna al canale visto prima.
 - Le righe tipiche dei canali 576i/1080i del digitale vengono tolte in automatico (deinterlacciamento).
@@ -60,6 +61,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### 🎬 Film e serie TV
 - Locandine, categorie, anno e voto.
+- Il pulsante **Categoria** nella scheda di un film o di una serie dice in quale categoria della lista si trova (tutte, se le sue versioni stanno in categorie diverse). Su Windows è nel clic destro.
 - Se interrompi un film o un episodio, la volta dopo riparte da lì. La sezione **Continua a guardare** raccoglie tutto quello che hai lasciato a metà.
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Alla fine di un episodio parte il successivo dopo 10 secondi, e puoi annullarlo.
 - Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Qualità automatica** accesa (Impostazioni → Riproduzione) quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
@@ -261,6 +263,7 @@ schtasks /Create /SC DAILY /ST 09:00 /TN "IPTVISION rinnovo TV LG" /TR "\"C:\Use
 | CH+ / CH− | | Canale successivo / precedente | Episodio successivo / precedente |
 | 0–9 | | Vai al canale per numero | |
 | Rosso | Preferito sul canale selezionato | Preferito | |
+| Giallo | Categoria del canale selezionato | | |
 | ▶ ❚❚ ⏩ ⏪ | | Pausa | Pausa, avanti e indietro di 30 s |
 
 Il puntatore del Magic Remote funziona come un mouse: basta puntare e premere la rotella. Per scrivere nella ricerca premi OK sulla casella: si apre la tastiera del TV, con il microfono per dettare.

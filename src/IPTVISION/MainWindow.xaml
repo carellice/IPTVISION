@@ -415,7 +415,7 @@
 
 
                     <!-- Lista canali -->
-                    <ListBox x:Name="ChannelList" Grid.Row="3" ItemsSource="{Binding VisibleChannels}"
+                    <ListBox x:Name="ChannelList" ContextMenuOpening="Library_ContextMenuOpening" ContextMenu="{StaticResource EmptyMenu}" Grid.Row="3" ItemsSource="{Binding VisibleChannels}"
                              Visibility="{Binding ShowChannelList, Converter={StaticResource BoolToVis}}"
                              ItemContainerStyle="{StaticResource ChannelItem}" Background="Transparent" BorderThickness="0"
                              Padding="0,2,0,8" HorizontalContentAlignment="Stretch"

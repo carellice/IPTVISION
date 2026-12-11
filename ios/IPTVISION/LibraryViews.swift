@@ -228,6 +228,8 @@ struct MovieDetail: View {
                     }
                     Button { model.toggleMyList(movie) } label: { Image(systemName: model.inMyList(movie) ? "bookmark.fill" : "bookmark") }
                         .buttonStyle(.bordered).accessibilityLabel("La mia lista")
+                    Button { model.notice = model.categoryText(movie) } label: { Image(systemName: "folder") }
+                        .buttonStyle(.bordered).accessibilityLabel("Categoria")
                 }
                 .controlSize(.large)
                 if let p = info?.plot ?? tm.flatMap({ $0.overview.isEmpty ? nil : $0.overview }) { Text(p) }
@@ -283,6 +285,8 @@ struct SeriesDetail: View {
                     }
                     Button { model.toggleMyList(show) } label: { Image(systemName: model.inMyList(show) ? "bookmark.fill" : "bookmark") }
                         .buttonStyle(.bordered).accessibilityLabel("La mia lista")
+                    Button { model.notice = model.categoryText(show) } label: { Image(systemName: "folder") }
+                        .buttonStyle(.bordered).accessibilityLabel("Categoria")
                 }
                 .controlSize(.large)
                 if let p = info?.plot ?? show.plot ?? tm.flatMap({ $0.overview.isEmpty ? nil : $0.overview }) { Text(p) }

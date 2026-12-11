@@ -280,6 +280,20 @@ public sealed partial class MainViewModel
         ChooseVariant(item.Variants.MaxBy(v => TextHelpers.QualityRank(v.ItemName)));
     }
 
+    /// <summary>In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni.</summary>
+    public string CategoryText(object item)
+    {
+        var (cats, ids) = item switch
+        {
+            Channel c => (_liveCats, new[] { c.Data.CategoryId }),
+            Movie m => (_vodCats, _movies.Where(o => TextHelpers.VariantKey(o.Name) == TextHelpers.VariantKey(m.Name)).Select(o => o.CategoryId).Prepend(m.CategoryId).ToArray()),
+            Series s => (_seriesCats, _series.Where(o => TextHelpers.VariantKey(o.Name) == TextHelpers.VariantKey(s.Name)).Select(o => o.CategoryId).Prepend(s.CategoryId).ToArray()),
+            _ => (_liveCats, Array.Empty<string?>()),
+        };
+        var names = ids.Distinct().Select(id => cats.FirstOrDefault(c => c.Id == id)?.Name).OfType<string>().Distinct().ToList();
+        return "Categoria: " + (names.Count > 0 ? string.Join(", ", names) : "Nessuna categoria");
+    }
+
     /// <summary>Per ogni versione: risoluzione e dati del file (dal server, solo per i film) e categoria.</summary>
     private async Task LoadVariantInfoAsync(ArtworkItem v)
     {

@@ -877,6 +877,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Avanzamento di un titolo raggruppato: il più avanti tra le sue versioni. */
     fun progressOf(e: Entry<Movie>): Float = e.variants.maxOf { positions.progress(it.key) }
 
+    /** In quale categoria della lista sta il canale. */
+    fun categoryOf(ch: Channel): String = categoryNames(live, listOf(ch.categoryId))
+
+    /** In quali categorie della lista sta il film: tutte quelle delle sue versioni. */
+    fun categoryOf(m: Movie): String =
+        categoryNames(movies, listOf(m.categoryId) + movies?.items.orEmpty().filter { it.variantKey == m.variantKey }.map { it.categoryId })
+
+    fun categoryOf(s: Series): String =
+        categoryNames(series, listOf(s.categoryId) + series?.items.orEmpty().filter { it.variantKey == s.variantKey }.map { it.categoryId })
+
+    private fun categoryNames(l: Library<*>?, ids: List<String?>): String {
+        val names = ids.distinct().mapNotNull { id -> l?.categories?.firstOrNull { it.id == id }?.name }
+        return if (names.isEmpty()) "Nessuna categoria" else names.joinToString(", ")
+    }
+
     fun toggleFavorite(ch: Channel) {
         val on = ch.streamId !in favorites
         favorites = if (on) favorites + ch.streamId else favorites - ch.streamId

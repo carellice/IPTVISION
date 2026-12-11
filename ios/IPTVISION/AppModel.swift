@@ -662,6 +662,20 @@ final class AppModel: ObservableObject {
     func inMyList(_ m: Movie) -> Bool { movieKeys(m).contains(where: positions.inMyList) }
     func inMyList(_ s: Series) -> Bool { seriesKeys(s).contains(where: positions.inMyList) }
 
+    /// In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni.
+    func categoryText(_ c: Channel) -> String { categoryText(live?.categories, [c.categoryId]) }
+    func categoryText(_ m: Movie) -> String {
+        categoryText(movies?.categories, [m.categoryId] + (movies?.items ?? []).filter { $0.variantKey == m.variantKey }.map(\.categoryId))
+    }
+    func categoryText(_ s: Series) -> String {
+        categoryText(series?.categories, [s.categoryId] + (series?.items ?? []).filter { $0.variantKey == s.variantKey }.map(\.categoryId))
+    }
+    private func categoryText(_ cats: [Category]?, _ ids: [String?]) -> String {
+        var names: [String] = []
+        for id in ids { if let n = cats?.first(where: { $0.id == id })?.name, !names.contains(n) { names.append(n) } }
+        return "Categoria: " + (names.isEmpty ? "Nessuna categoria" : names.joined(separator: ", "))
+    }
+
     func toggleMyList(_ m: Movie) { setMyList(movieKeys(m), m.key, !inMyList(m)) }
     func toggleMyList(_ s: Series) { setMyList(seriesKeys(s), s.key, !inMyList(s)) }
 

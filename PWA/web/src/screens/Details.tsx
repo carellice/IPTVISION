@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Episode, Movie, Series } from '../../../shared/model.ts'
 import { episodeDuration, episodeLabel, episodeTitle, formatTime, joinMeta } from '../../../shared/text.ts'
 import { ActionButton, Artwork, Empty, Icon, IconButton, Loading, Pill, ProgressLine, Clickable, useWide } from '../components/ui.tsx'
-import { app, back, inMyList, playEpisode, playMovie, progress, resumeEpisode, resumeMs, toggleMyList, useApp } from '../lib/app.ts'
+import { toast } from '../components/ui.tsx'
+import { app, back, categoryOf, inMyList, playEpisode, playMovie, progress, resumeEpisode, resumeMs, toggleMyList, useApp } from '../lib/app.ts'
 import { hasTmdb, img, useLookup } from '../lib/tmdb.ts'
 
 // ui/DetailScreens.kt: the card of a film and of a series with its seasons and episodes.
@@ -46,6 +47,7 @@ export function MovieDetail({ movie: m }: { movie: Movie }) {
         <ActionButton text={resume > 0 ? `Riprendi da ${formatTime(resume)}` : 'Guarda'} icon="play_arrow" primary onClick={() => playMovie(m)} />
         {resume > 0 && <ActionButton text="Dall'inizio" icon="replay" onClick={() => playMovie(m, true)} />}
         <MyListButton item={m} />
+        <CategoryButton item={m} />
       </div>
       <div style={{ height: 18 }} />
       {plot && <div style={{ color: 'var(--text)', fontSize: 15, lineHeight: '22px', userSelect: 'text' }}>{plot}</div>}
@@ -109,6 +111,7 @@ export function SeriesDetail({ series: s }: { series: Series }) {
                   return <ActionButton text={label} icon="play_arrow" primary onClick={() => playEpisode(s, resumeEp, episodes)} />
                 })()}
                 <MyListButton item={s} />
+                <CategoryButton item={s} />
               </div>
             </div>
           </div>
@@ -137,6 +140,11 @@ export function SeriesDetail({ series: s }: { series: Series }) {
 }
 
 /** Adds or removes the title from "La mia lista"; once watched it leaves by itself. */
+/** Tells in which category of the list the title is. */
+function CategoryButton({ item }: { item: Movie | Series }) {
+  return <ActionButton text="Categoria" icon="folder" onClick={() => toast('Categoria: ' + categoryOf(item))} />
+}
+
 function MyListButton({ item }: { item: Movie | Series }) {
   const on = inMyList(item)
   return <ActionButton text={on ? 'Nella mia lista' : 'La mia lista'} icon={on ? 'check' : 'add'} onClick={() => toggleMyList(item)} />

@@ -667,6 +667,15 @@ function setLastEpisode(seriesId: number, id: string) {
   queue({ op: 'lastEpisode', seriesId, id })
 }
 
+/** In which categories of the list the channel, film or series is: for a title, those of all its versions. */
+export function categoryOf(item: Channel | Movie | Series): string {
+  const lib: Library<Channel | Movie | Series> | null = 'seriesId' in item ? app.series : 'ext' in item ? app.movies : app.live
+  const key = 'epgId' in item ? null : variantKey(item.name)
+  const ids = [item.categoryId, ...(key == null ? [] : (lib?.items ?? []).filter((o) => variantKey(o.name) === key).map((o) => o.categoryId))]
+  const names = [...new Set(ids)].map((id) => lib?.categories.find((c) => c.id === id)?.name).filter((n): n is string => !!n)
+  return names.length ? names.join(', ') : 'Nessuna categoria'
+}
+
 export function toggleFavorite(ch: Channel) {
   const on = !app.favorites.has(ch.streamId)
   const next = new Set(app.favorites)

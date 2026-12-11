@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Icon
@@ -106,6 +107,7 @@ fun MovieDetailScreen(vm: AppViewModel, m: Movie) {
                     if (resume > 0) ActionButton("Dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) }
                     MyListButton(vm.inMyList(m)) { vm.toggleMyList(m) }
                     if (!vm.isTv) DownloadButton(vm, m.key) { vm.downloadMovie(m) }
+                    CategoryButton { vm.notice = "Categoria: " + vm.categoryOf(m) }
                 }
                 VSpace(18.dp)
                 (info?.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { Text(it, color = C.Text, fontSize = 15.sp, lineHeight = 22.sp) }
@@ -166,6 +168,7 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Series) {
                                 }
                             }
                             MyListButton(vm.inMyList(s)) { vm.toggleMyList(s) }
+                            CategoryButton { vm.notice = "Categoria: " + vm.categoryOf(s) }
                         }
                     }
                 }
@@ -207,6 +210,10 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Series) {
 private fun MyListButton(inList: Boolean, onClick: () -> Unit) {
     ActionButton(if (inList) "Nella mia lista" else "La mia lista", if (inList) Icons.Default.Check else Icons.Default.Add, onClick = onClick)
 }
+
+/** Dice in quale categoria della lista si trova il titolo. */
+@Composable
+private fun CategoryButton(onClick: () -> Unit) = ActionButton("Categoria", Icons.Default.Folder, onClick = onClick)
 
 @Composable
 private fun EpisodeRow(vm: AppViewModel, s: Series, ep: Episode, all: List<Episode>, current: Boolean) {

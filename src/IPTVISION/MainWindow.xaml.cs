@@ -1010,13 +1010,28 @@ public partial class MainWindow : Window
         var dep = e.OriginalSource as DependencyObject;
         while (dep != null && dep != sender && item == null)
         {
-            if (dep is FrameworkElement { DataContext: Movie or Series or Episode or SearchHit or DiscoverTile } fe) item = fe.DataContext;
+            if (dep is FrameworkElement { DataContext: Channel or Movie or Series or Episode or SearchHit or DiscoverTile } fe) item = fe.DataContext;
             dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
         }
         if (item is SearchHit h) item = h.Item;
         if (item is DiscoverTile t) item = t.Item;
-        if (item is not (Movie or Series or Episode)) return;
+        if (item is not (Channel or Movie or Series or Episode)) return;
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender };
+        // In quale categoria della lista si trova: utile per i canali e i titoli trovati con la ricerca.
+        if (item is Channel or Movie or Series)
+        {
+            var category = new MenuItem { Header = _vm.CategoryText(item) };
+            category.Click += (_, _) => _vm.ShowToast(_vm.CategoryText(item));
+            menu.Items.Add(category);
+        }
+        if (item is Channel ch)
+        {
+            var fav = new MenuItem { Header = ch.IsFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti", InputGestureText = "P" };
+            fav.Click += (_, _) => _vm.ToggleFavoriteCommand.Execute(ch);
+            menu.Items.Add(fav);
+            menu.IsOpen = true;
+            return;
+        }
         // Pagina in stile Netflix: dopo la modifica le righe si rifanno (lista, Continua a guardare), allo stesso punto.
         if (sender == DiscoverList)
             menu.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) =>

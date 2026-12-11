@@ -8,7 +8,7 @@ import {
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
   app, channelsFor, closeCategory, entryProgress, guideOf, isGrid, liveLocked, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playChannel,
-  removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setGrid, setSort, sortOf, toggleFavorite, toggleMyList, useApp,
+  categoryOf, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setGrid, setSort, sortOf, toggleFavorite, toggleMyList, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type Section, sectionTitle, sortLabel, sortOptions } from '../lib/library.ts'
 
@@ -181,9 +181,11 @@ export function LiveSection() {
 export function ChannelRow({ ch, playlist, current }: { ch: Channel; playlist: Channel[]; current: boolean }) {
   const [now, next] = guideOf(ch)
   const fav = app.favorites.has(ch.streamId)
+  const [menu, setMenu] = useState(false)
   return (
-    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => toggleFavorite(ch)}
+    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => setMenu(true)}
       style={{ display: 'flex', alignItems: 'center', padding: 10, height: '100%' }}>
+      {menu && <ChannelMenu ch={ch} onDismiss={() => setMenu(false)} />}
       <Artwork url={ch.logo} initials={ch.initials} fit="contain" fontSize={15} style={{ width: 72, height: 48, borderRadius: 8 }} />
       <div style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -206,11 +208,22 @@ export function ChannelRow({ ch, playlist, current }: { ch: Channel; playlist: C
   )
 }
 
+/** Holding a channel: its category in the list, and the favorite. */
+function ChannelMenu({ ch, onDismiss }: { ch: Channel; onDismiss: () => void }) {
+  const fav = app.favorites.has(ch.streamId)
+  return (
+    <AlertDialog open title={ch.name} text={'Categoria: ' + categoryOf(ch)} dismiss="Chiudi"
+      confirm={fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} onDismiss={onDismiss} onConfirm={() => { toggleFavorite(ch); onDismiss() }} />
+  )
+}
+
 function ChannelTile({ ch, playlist, current }: { ch: Channel; playlist: Channel[]; current: boolean }) {
   const [now] = guideOf(ch)
+  const [menu, setMenu] = useState(false)
   return (
-    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => toggleFavorite(ch)}
+    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => setMenu(true)}
       background={current ? 'var(--accentSoft)' : 'var(--surface)'} style={{ padding: 8, height: '100%' }}>
+      {menu && <ChannelMenu ch={ch} onDismiss={() => setMenu(false)} />}
       <div style={{ position: 'relative' }}>
         <Artwork url={ch.logo} initials={ch.initials} fit="contain" style={{ width: '100%', aspectRatio: '16 / 10', borderRadius: 8 }} />
         {app.favorites.has(ch.streamId) && <Icon name="star" size={16} color="var(--star)" style={{ position: 'absolute', top: 4, right: 4 }} />}

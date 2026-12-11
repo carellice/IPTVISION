@@ -10,7 +10,7 @@
 
   // Su Tizen i tasti multimediali, i colori, i canali e i numeri arrivano all'app solo se li si registra.
   var KEYS = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-    'ChannelUp', 'ChannelDown', 'ColorF0Red', 'Info', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    'ChannelUp', 'ChannelDown', 'ColorF0Red', 'ColorF2Yellow', 'Info', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   if (tizen) {
     KEYS.forEach(function (k) {
       try { tz.tvinputdevice.registerKey(k); } catch (e) { /* tasto che questo telecomando non ha */ }

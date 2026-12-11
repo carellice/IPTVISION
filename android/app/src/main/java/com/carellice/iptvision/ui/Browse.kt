@@ -306,9 +306,11 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, playlist: List<Channel>, current: 
     @Suppress("UNUSED_VARIABLE") val tick = vm.epgVersion
     val (now, next) = vm.epg.nowNext(ch)
     val fav = ch.streamId in vm.favorites
+    var menu by remember { mutableStateOf(false) }
+    if (menu) ChannelMenuDialog(vm, ch) { menu = false }
     Row(
         modifier.fillMaxWidth()
-            .tvClickable(focusScale = 1.02f, onLongClick = { vm.toggleFavorite(ch) }) { vm.playChannel(ch, playlist) }
+            .tvClickable(focusScale = 1.02f, onLongClick = { menu = true }) { vm.playChannel(ch, playlist) }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -341,11 +343,13 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, playlist: List<Channel>, current: 
 private fun ChannelTile(vm: AppViewModel, ch: Channel, playlist: List<Channel>, current: Boolean, modifier: Modifier) {
     @Suppress("UNUSED_VARIABLE") val tick = vm.epgVersion
     val now = vm.epg.nowNext(ch).first
+    var menu by remember { mutableStateOf(false) }
+    if (menu) ChannelMenuDialog(vm, ch) { menu = false }
     Column(
         modifier.tvClickable(
             focusScale = 1.06f,
             background = if (current) C.AccentSoft else C.Surface,
-            onLongClick = { vm.toggleFavorite(ch) },
+            onLongClick = { menu = true },
         ) { vm.playChannel(ch, playlist) }.padding(8.dp),
     ) {
         Box {
@@ -425,6 +429,25 @@ fun SeriesSection(vm: AppViewModel) {
             }
         }
     }
+}
+
+/** Tenendo premuto un canale: la sua categoria nella lista e il preferito. */
+@Composable
+private fun ChannelMenuDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
+    val fav = ch.streamId in vm.favorites
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.ignoreStrayOk(),
+        containerColor = C.Panel,
+        title = { Text(ch.name, color = C.Text) },
+        text = { Text("Categoria: " + vm.categoryOf(ch), color = C.Text2) },
+        confirmButton = {
+            TextButton(onClick = { vm.toggleFavorite(ch); onDismiss() }) {
+                Text(if (fav) "Togli dai preferiti" else "Aggiungi ai preferiti", color = C.Accent2)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Chiudi", color = C.Text2) } },
+    )
 }
 
 @Composable
