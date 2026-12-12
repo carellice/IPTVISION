@@ -2,7 +2,7 @@ import { USER_AGENT } from './xtream.ts'
 
 // The network the server goes out to the Internet with, so the apps can show whether the home
 // server is behind the VPN. The check runs from inside the container: it is the same route the
-// IPTV lists and streams take. NordVPN's own endpoint also says whether the address is one of
+// IPTV lists and streams take. Surfshark's own endpoint also says whether the address is one of
 // its servers; if it doesn't answer, a generic service gives at least address and country.
 
 export type NetworkInfo = {
@@ -11,7 +11,7 @@ export type NetworkInfo = {
   countryCode: string | null
   city: string | null
   isp: string | null
-  /** true behind NordVPN, false on the home connection, null when it can't be told. */
+  /** true behind Surfshark, false on the home connection, null when it can't be told. */
   vpn: boolean | null
   /** Ready to show: "VPN attiva · Svizzera · 185.1.2.3". */
   label: string
@@ -37,11 +37,11 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null
 
 async function lookup(): Promise<Omit<NetworkInfo, 'label' | 'checkedAt'>> {
   try {
-    const o = await getJson('https://api.nordvpn.com/v1/helpers/ips/insights')
-    const code = str(o.country_code)
+    const o = await getJson('https://surfshark.com/api/v1/server/user')
+    const code = str(o.countryCode)
     return {
       ip: str(o.ip), countryCode: code, country: countryName(code, str(o.country)), city: str(o.city), isp: str(o.isp),
-      vpn: typeof o.protected === 'boolean' ? o.protected : null,
+      vpn: typeof o.secured === 'boolean' ? o.secured : null,
     }
   } catch {
     const o = await getJson('https://ipwho.is/?fields=ip,success,country,country_code,city,connection')
