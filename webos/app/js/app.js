@@ -358,6 +358,16 @@
       if (quizBack && quizBack.data === leaving) { var q = quizBack; quizBack = null; A.modalReturn = Nav.current(); quizResults(q.answers, q.r); }
       return true;
     }
+    // Un elenco scorso per più di una schermata: Indietro prima torna in cima, sul primo elemento.
+    if (A.screen === 'home') {
+      var box = Nav.current();
+      while (box && box !== root && !(box.classList && box.classList.contains('scroll'))) box = box.parentNode;
+      if (box && box !== root && box.scrollTop > box.clientHeight) {
+        box.scrollTop = 0;
+        var top = box.querySelector('.f');
+        if (top) { Nav.focus(top); return true; }
+      }
+    }
     if (A.screen === 'home' && A.openCat[A.section]) { A.openCat[A.section] = null; render(); return true; }
     // "Film e serie" e "La mia lista": Indietro riapre il menu a sinistra; un altro Indietro torna alla TV in diretta.
     if (A.screen === 'home' && (A.section === 'Discover' || A.section === 'MyList')) {

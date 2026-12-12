@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -401,6 +403,33 @@ fun Modifier.gridItem(g: GridFocus, i: Int, initial: Boolean): Modifier {
             g.focused = i
             if (g.pending == i) g.pending = -1
         }
+    }
+}
+
+/**
+ * Torna in cima a un elenco scorso a lungo ([index] è il primo elemento in vista): sul telefono un tasto
+ * fluttuante in basso a destra; sulla TV il tasto Indietro, che poi dà il focus al primo elemento ([top]).
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.BackToTop(
+    vm: com.carellice.iptvision.AppViewModel, index: () -> Int, top: FocusRequester, scroll: suspend () -> Unit,
+) {
+    val far by remember { androidx.compose.runtime.derivedStateOf { index() >= 15 } }
+    val scope = rememberCoroutineScope()
+    val doScroll by androidx.compose.runtime.rememberUpdatedState(scroll)
+    val go = remember { { scope.launch { doScroll(); if (vm.isTv) { delay(80); runCatching { top.requestFocus() } } }; Unit } }
+    if (vm.isTv) androidx.compose.runtime.DisposableEffect(far) {
+        if (far) vm.backToTop = go
+        onDispose { if (vm.backToTop === go) vm.backToTop = null }
+    } else androidx.compose.animation.AnimatedVisibility(
+        far, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
+    ) {
+        Box(
+            Modifier.size(52.dp).shadow(6.dp, CircleShape).tvClickable(shape = CircleShape, background = C.Accent, focusedBackground = C.Accent, onClick = go),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.KeyboardArrowUp, "Torna in cima", tint = Color.White, modifier = Modifier.size(30.dp)) }
     }
 }
 

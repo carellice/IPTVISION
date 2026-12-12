@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                     vm.error?.let { if (vm.live != null) { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.error = null } }
                 }
 
-                BackHandler(enabled = vm.canGoBack) { vm.back() }
+                BackHandler(enabled = vm.canGoBack || vm.backToTop != null) { vm.backToTop?.invoke() ?: vm.back() }
 
                 Box(
                     Modifier.fillMaxSize().material(C.Bg).onPreviewKeyEvent { e ->
@@ -122,7 +122,9 @@ class MainActivity : ComponentActivity() {
                             if (e.key == Key.DirectionLeft) vm.lastLeftAt = vm.lastKeyAt
                         }
                         // Indietro del telecomando: si naviga subito, senza che Compose lo usi prima per togliere il focus.
-                        // Il player gestisce da sé il proprio.
+                        // Il player gestisce da sé il proprio. Con un elenco scorso a lungo, prima si torna in cima.
+                        val top = vm.backToTop.takeIf { e.key == Key.Back && vm.screen == Screen.Home }
+                        if (top != null) { if (e.type == KeyEventType.KeyUp) top(); return@onPreviewKeyEvent true }
                         val handled = e.key == Key.Back && vm.screen != Screen.Player && vm.canGoBack
                         if (handled && e.type == KeyEventType.KeyUp) vm.back()
                         handled

@@ -335,6 +335,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var settingsVersion by mutableIntStateOf(0); private set
     /** Cresce a ogni tocco nel menu sulla sezione già aperta: le liste tornano in cima. */
     var scrollTop by mutableIntStateOf(0); private set
+    /** Sulla TV, con un elenco scorso a lungo: Indietro lo riporta in cima invece di chiuderlo (vedi BackToTop). */
+    var backToTop by mutableStateOf<(() -> Unit)?>(null)
 
     /** Dal menu: apre la sezione, oppure torna in cima se è già quella aperta. */
     fun selectSection(s: Section) {

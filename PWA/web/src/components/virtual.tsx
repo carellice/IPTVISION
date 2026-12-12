@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { Clickable, Icon } from './ui.tsx'
 
 // LazyColumn / LazyVerticalGrid(GridCells.Adaptive): only the rows on screen exist, so "Tutti"
 // with 50.000 films scrolls like on the phone. Items have a fixed height per layout.
@@ -67,10 +68,21 @@ export function VirtualGrid({
       }
     }
   }
+  // Scorso a lungo (primo elemento in vista oltre il 15°, come BackToTop su Android): il tasto per tornare in cima.
+  const far = Math.floor((scroll - pv) / (rh + rowGap)) * columns >= 15
   return (
-    <div ref={ref} className="scroll" style={{ flex: 1, height: '100%', position: 'relative', overflowX: 'hidden' }}
-      onScroll={(e) => setScroll((e.target as HTMLDivElement).scrollTop)}>
-      <div style={{ height: total, position: 'relative' }}>{items}</div>
+    <div style={{ flex: 1, height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div ref={ref} className="scroll" style={{ flex: 1, height: '100%', position: 'relative', overflowX: 'hidden' }}
+        onScroll={(e) => setScroll((e.target as HTMLDivElement).scrollTop)}>
+        <div style={{ height: total, position: 'relative' }}>{items}</div>
+      </div>
+      {far && <Clickable title="Torna in cima" radius="50%" background="var(--accent)" onClick={() => ref.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+        style={{
+          position: 'absolute', right: 16, bottom: 16, width: 52, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          boxShadow: '0 4px 12px rgba(0,0,0,.4)',
+        }}>
+        <Icon name="keyboard_arrow_up" size={30} color="#fff" />
+      </Clickable>}
     </div>
   )
 }

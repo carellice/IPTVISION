@@ -127,6 +127,7 @@ private fun CategoryBrowser(vm: AppViewModel, section: Section, entries: List<Ca
             val state = rememberLazyGridState(initialFirstVisibleItemIndex = lastIndex)
             ScrollTopEffect(vm) { state.scrollToItem(0) }
             val gf = rememberGridFocus(entries)
+            Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 state = state,
                 columns = GridCells.Adaptive(200.dp),
@@ -153,17 +154,21 @@ private fun CategoryBrowser(vm: AppViewModel, section: Section, entries: List<Ca
                     }
                 }
             }
+            BackToTop(vm, { state.firstVisibleItemIndex }, gf.requester(0)) { state.scrollToItem(0) }
+            }
         } else {
             val state = rememberLazyListState(initialFirstVisibleItemIndex = lastIndex)
             ScrollTopEffect(vm) { state.scrollToItem(0) }
+            val top = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = state,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp),
             ) {
-                itemsIndexed(entries, key = { _, c -> c.id }) { _, c ->
+                itemsIndexed(entries, key = { _, c -> c.id }) { i, c ->
                     Row(
-                        Modifier.fillMaxWidth().tvClickable(focusScale = 1.02f) { vm.openCategory(section, c.id) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(top) else Modifier).tvClickable(focusScale = 1.02f) { vm.openCategory(section, c.id) }.padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(c.icon, null, tint = catTint(c.id), modifier = Modifier.size(20.dp))
@@ -174,6 +179,8 @@ private fun CategoryBrowser(vm: AppViewModel, section: Section, entries: List<Ca
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Text3, modifier = Modifier.size(20.dp))
                     }
                 }
+            }
+            BackToTop(vm, { state.firstVisibleItemIndex }, top) { state.scrollToItem(0) }
             }
         }
     }
@@ -273,6 +280,7 @@ fun LiveSection(vm: AppViewModel) {
             val state = rememberLazyGridState(initialFirstVisibleItemIndex = start)
             ScrollTopEffect(vm) { state.scrollToItem(0) }
             val gf = rememberGridFocus(list)
+            Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 state = state,
                 columns = GridCells.Adaptive(if (LocalWide.current) 170.dp else 108.dp),
@@ -285,17 +293,23 @@ fun LiveSection(vm: AppViewModel) {
                     ChannelTile(vm, ch, list, ch.streamId == playingId, Modifier.gridItem(gf, i, i == start && vm.isTv))
                 }
             }
+            BackToTop(vm, { state.firstVisibleItemIndex }, gf.requester(0)) { state.scrollToItem(0) }
+            }
         } else {
             val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
             ScrollTopEffect(vm) { state.scrollToItem(0) }
+            val top = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = state,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
             ) {
                 itemsIndexed(list, key = { _, c -> c.streamId }) { i, ch ->
-                    ChannelRow(vm, ch, list, ch.streamId == playingId, Modifier.initialFocus(i == start, vm.isTv))
+                    ChannelRow(vm, ch, list, ch.streamId == playingId, Modifier.initialFocus(i == start, vm.isTv).then(if (i == 0) Modifier.focusRequester(top) else Modifier))
                 }
+            }
+            BackToTop(vm, { state.firstVisibleItemIndex }, top) { state.scrollToItem(0) }
             }
         }
     }
@@ -480,6 +494,7 @@ internal fun <T> EntryList(
         val state = rememberLazyGridState(initialFirstVisibleItemIndex = start)
         ScrollTopEffect(vm) { state.scrollToItem(0) }
         val gf = rememberGridFocus(list)
+        Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = state,
             columns = GridCells.Adaptive(if (wide) 150.dp else 110.dp),
@@ -491,11 +506,17 @@ internal fun <T> EntryList(
         ) {
             itemsIndexed(list, key = { _, e -> key(e.item) }) { i, e -> item(e, Modifier.gridItem(gf, i, i == start && vm.isTv), true) }
         }
+        BackToTop(vm, { state.firstVisibleItemIndex }, gf.requester(0)) { state.scrollToItem(0) }
+        }
     } else {
         val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
         ScrollTopEffect(vm) { state.scrollToItem(0) }
+        val top = remember { FocusRequester() }
+        Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
-            itemsIndexed(list, key = { _, e -> key(e.item) }) { i, e -> item(e, Modifier.initialFocus(i == start, vm.isTv), false) }
+            itemsIndexed(list, key = { _, e -> key(e.item) }) { i, e -> item(e, Modifier.initialFocus(i == start, vm.isTv).then(if (i == 0) Modifier.focusRequester(top) else Modifier), false) }
+        }
+        BackToTop(vm, { state.firstVisibleItemIndex }, top) { state.scrollToItem(0) }
         }
     }
 }
