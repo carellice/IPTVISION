@@ -38,6 +38,7 @@ import com.carellice.iptvision.ui.PlayerScreen
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.SeriesDetailScreen
 import com.carellice.iptvision.ui.ServerDialog
+import com.carellice.iptvision.ui.VpnBlockScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -130,7 +131,9 @@ class MainActivity : ComponentActivity() {
                         handled
                     },
                 ) {
-                    when (val s = vm.screen) {
+                    val s = vm.screen
+                    if (vm.vpnBlocked && s != Screen.Login && !(s == Screen.Home && vm.section == Section.Settings)) VpnBlockScreen(vm)
+                    else when (s) {
                         Screen.Login -> LoginScreen(vm)
                         Screen.Home -> HomeScreen(vm, startVoice)
                         is Screen.MovieDetail -> MovieDetailScreen(vm, s.movie)

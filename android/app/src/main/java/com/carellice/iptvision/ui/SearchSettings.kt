@@ -235,6 +235,12 @@ fun SettingsSection(vm: AppViewModel) {
         ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
 
+        Toggle(
+            "Solo con la VPN",
+            "Senza VPN si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o di questo dispositivo con il flusso diretto.",
+            vm.settings.requireVpn,
+        ) { vm.setRequireVpn(it) }
+
         group("TV in diretta")
         Toggle("Riparti dall'ultimo canale", "All'apertura riprende il canale che stavi guardando.", vm.settings.autoPlayLastChannel) {
             vm.settings.autoPlayLastChannel = it
