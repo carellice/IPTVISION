@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         _gamepad = new GamepadService(k => HandleKeyCore(k, ModifierKeys.None), () => IsActive);
         _gamepad.Start();
 
-        await _vm.InitializeAsync();
+        await _vm.StartupAsync();
         UpdateEmptyState();
         if (!_vm.IsLoggedIn) FocusLogin();
         else if (_vm.StartInTvMode) _vm.EnterTvMode();

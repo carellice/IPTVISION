@@ -39,15 +39,18 @@ public sealed partial class MainViewModel
         ServerAddress = _settings.HomeServer ?? "";
         // Le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
         _serverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _serverTimer.Tick += (_, _) => { _ = FlushServerOpsAsync(); _ = PullServerAsync(); _ = LoadServerNetworkAsync(); };
+        _serverTimer.Tick += (_, _) => { if (IsVpnBlocked || !_started) return; _ = FlushServerOpsAsync(); _ = PullServerAsync(); _ = LoadServerNetworkAsync(); };
         _serverTimer.Start();
-        if (IsHomeServer)
-        {
-            _profilesPending = true;
-            _ = LoadProfilesAsync(atStart: true);
-            _ = PullServerAsync(force: true);
-            _ = LoadServerNetworkAsync();
-        }
+    }
+
+    /// <summary>Server di casa all'avvio (con "Solo con la VPN", dopo la verifica): profili, novità e rete.</summary>
+    private void StartServer()
+    {
+        if (!IsHomeServer) return;
+        _profilesPending = true;
+        _ = LoadProfilesAsync(atStart: true);
+        _ = PullServerAsync(force: true);
+        _ = LoadServerNetworkAsync();
     }
 
     /// <summary>

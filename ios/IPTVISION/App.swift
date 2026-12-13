@@ -15,7 +15,9 @@ struct IPTVISIONApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if model.account == nil { LoginView() } else { HomeView() }
+                if model.account == nil { LoginView() }
+                else if model.vpnBlocked && model.tab != .settings { VpnBlockView() }
+                else { HomeView() }
             }
             // Cambiando stile si ricostruisce tutto con i colori nuovi.
             .id(skin)
@@ -145,6 +147,26 @@ struct ProgressLine: View {
             }
         }
         .frame(height: 3)
+    }
+}
+
+/// "Solo con la VPN" acceso e VPN non attiva: al posto dell'app, l'avviso e la strada per le Impostazioni.
+struct VpnBlockView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "lock.shield").font(.system(size: 44)).foregroundStyle(.red)
+            Text(model.vpnChecking ? "Controllo la VPN…" : "VPN non attiva").font(.title2.bold())
+            Text("Con \"Solo con la VPN\" acceso IPTVISION si usa solo con la VPN attiva e intanto non si collega né alla lista né al server. Accendi la VPN e tocca Riprova, oppure spegni l'opzione nelle Impostazioni.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Riprova") { Task { await model.checkVpn() } }.prominentStyle()
+            Button("Impostazioni") { model.tab = .settings }
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.carellice.iptvision
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.app.Application
 import android.app.UiModeManager
 import android.content.Context
@@ -113,7 +114,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Con "Solo con la VPN" acceso e la VPN non attiva: si aprono solo le Impostazioni. Prima della verifica si aspetta. */
     var vpnBlocked by mutableStateOf(settings.requireVpn); private set
     var vpnChecking by mutableStateOf(false); private set
-    private var autoPlaySkipped = false
     val positions = PositionStore(File(app.filesDir, "positions.json"))
     val epg = EpgService(cacheDir)
     val player = PlayerController(app)
@@ -364,29 +364,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var updateMessage by mutableStateOf<String?>(null); private set
 
     private var refreshJob: Job? = null
+    /** Lista, server di casa e download avviati (con "Solo con la VPN", solo dopo la verifica). */
+    private var started = false
     private var countdownJob: Job? = null
 
     init {
         positions.onChange = { op -> queueServerOp(op) }
         player.onEnded = { onPlaybackEnded() }
         player.onFailed = { playError = "Impossibile riprodurre il contenuto."; back() }
-        settings.account?.let { openAccount(it, autoPlay = settings.autoPlayLastChannel) }
-        if (settings.homeServer != null) loadProfiles(atStart = true)
-        if (settings.autoCheckUpdates) checkUpdates(silent = true)
+        // "Solo con la VPN": niente rete (lista, server, guida, download) finché la verifica non dice che la VPN c'è.
+        if (settings.requireVpn) XtreamClient.vpnGate = ::vpnCheckOnly
         checkVpn()
         viewModelScope.launch {
             // Avanzamento dei programmi in onda e salvataggio periodico delle posizioni.
             while (isActive) {
                 delay(30_000)
-                epgVersion++
-                savePosition()
-                // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-                if (settings.homeServer != null) { flushServerOps(); pullServer(); loadServerNetwork() }
+                if (!vpnBlocked) {
+                    epgVersion++
+                    savePosition()
+                    // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
+                    if (settings.homeServer != null) { flushServerOps(); pullServer(); loadServerNetwork() }
+                }
                 checkVpn()
             }
         }
+    }
+
+    /** Apre la lista, il server di casa e i download: all'avvio, o quando la VPN torna. */
+    private fun start() {
+        if (started) return
+        started = true
+        settings.account?.let { openAccount(it, autoPlay = settings.autoPlayLastChannel) }
+        if (settings.homeServer != null) loadProfiles(atStart = true)
+        if (settings.autoCheckUpdates) checkUpdates(silent = true)
         // Download rimasti in coda o interrotti alla chiusura: ripartono.
         downloads.pump()
+    }
+
+    /** VPN caduta con "Solo con la VPN": si ferma tutto ciò che usa la rete. */
+    private fun stopAll() {
+        started = false
+        refreshJob?.cancel()
+        speedJob?.cancel()
+        if (screen == Screen.Player) back()
+        downloads.pause()
     }
 
     // ---------- Account ----------
@@ -975,12 +996,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkVpn()
     }
 
+    /** Con la VPN non attiva: solo le verifiche della VPN (Surfshark, ipwho.is, la rete del server di casa). */
+    private fun vpnCheckOnly(url: okhttp3.HttpUrl): Boolean {
+        val home = settings.homeServer?.toHttpUrlOrNull()
+        return url.host == "surfshark.com" || url.host == "ipwho.is" ||
+            (home != null && url.host == home.host && url.port == home.port && url.encodedPath == "/api/network")
+    }
+
     /**
      * La VPN che conta è quella da cui escono i flussi: del server di casa, o di questo dispositivo con il flusso
      * diretto o senza server. Surfshark dice se è una sua VPN; se non lo sa, vale la VPN di Android.
      */
     fun checkVpn() {
-        if (!settings.requireVpn) { vpnBlocked = false; return }
+        if (!settings.requireVpn) { vpnBlocked = false; XtreamClient.vpnGate = null; start(); return }
         if (vpnChecking) return
         vpnChecking = true
         viewModelScope.launch {
@@ -992,8 +1020,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             vpnChecking = false
             vpnBlocked = settings.requireVpn && !(vpn ?: deviceVpn())
-            if (vpnBlocked && screen == Screen.Player) back()
-            if (!vpnBlocked && autoPlaySkipped) { autoPlaySkipped = false; autoPlayLast() }
+            if (vpnBlocked) { XtreamClient.vpnGate = ::vpnCheckOnly; stopAll() }
+            else { XtreamClient.vpnGate = null; start() }
         }
     }
 
@@ -1320,7 +1348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = settings.lastStreamId ?: return
         // Con il server di casa si aspetta "Chi guarda?": niente canale che parte dietro.
         if (playing != null || profilesPending || profilePicker != null) return
-        if (vpnBlocked) { autoPlaySkipped = true; return }
+        if (vpnBlocked) return
         val ch = live?.items?.firstOrNull { it.streamId == id || id in it.alternates } ?: return
         val cat = settings.lastCategoryId ?: ALL_ID
         playChannel(ch, channelsFor(cat).takeIf { l -> l.any { it.streamId == ch.streamId } } ?: live!!.items)

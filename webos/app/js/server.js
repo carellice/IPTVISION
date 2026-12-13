@@ -195,6 +195,17 @@
     }).catch(function () { return { vpn: null, label: 'Il TV non raggiunge Internet' }; });
   }
 
+  /**
+   * La VPN da cui escono i flussi (true, false o null se non si sa): del server di casa, o del TV con il
+   * flusso diretto o senza server.
+   */
+  Server.streamVpn = function () {
+    var own = function () { return ownNetwork().then(function (o) { return o.vpn; }); };
+    if (!Server.active()) return own();
+    return call(Server.url(), 'GET', '/api/network', S.get('password'), null)
+      .then(function (n) { return n.direct ? own() : n.vpn; }, own);
+  };
+
   Pos.onChange = function (op) { Server.queue(op); };
   S.onFavorite = function (id, on) { Server.queue({ op: 'favorite', streamId: id, on: on }, true); };
 

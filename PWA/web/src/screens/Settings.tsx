@@ -3,7 +3,7 @@ import { ActionButton, Clickable, Dialog, Pill, SectionTitle, Switch, TextButton
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
 import { type Skin, setSkin, useSkin } from '../lib/skin.ts'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
@@ -126,6 +126,9 @@ export function SettingsSection() {
           <ActionButton text="Esci dal server" icon="logout" onClick={logout} />
           <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
+
+        <Toggle title="Solo con la VPN" subtitle="Senza la VPN del server di casa l'app non carica niente dalla lista e si aprono solo le Impostazioni."
+          checked={app.settings.requireVpn} onChange={setRequireVpn} />
 
         <Group title="TV in diretta" />
         <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."

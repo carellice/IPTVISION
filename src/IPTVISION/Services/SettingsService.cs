@@ -29,6 +29,8 @@ public sealed class AppSettings
     public bool GroupQualities { get; set; } = true;
     /// <summary>Speedtest prima di ogni canale in diretta, per scegliere la qualità che la connessione regge.</summary>
     public bool LiveSpeedTest { get; set; }
+    /// <summary>Solo con la VPN: senza, il programma non usa la rete e lascia aprire solo le Impostazioni.</summary>
+    public bool RequireVpn { get; set; }
     public bool StartInTvMode { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     /// <summary>Nasconde le categorie con "XXX" nel nome (canali, film e serie).</summary>

@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
 
         // Qualche secondo dopo l'avvio: prima parte il canale, poi si controlla.
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
-        timer.Tick += (_, _) => { timer.Stop(); _ = CheckForUpdatesAsync(userInitiated: false); };
+        timer.Tick += (_, _) => { timer.Stop(); if (!IsVpnBlocked) _ = CheckForUpdatesAsync(userInitiated: false); };
         timer.Start();
     }
 

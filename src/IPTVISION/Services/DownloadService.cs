@@ -77,6 +77,7 @@ public sealed class DownloadService
     private CancellationTokenSource? _current;
     private DownloadItem? _running;
     private bool _pumping;
+    private bool _suspended;
 
     public ObservableCollection<DownloadItem> Items { get; } = [];
     // Con un profilo di prova (IPTVISION_PROFILE) anche i video restano lì dentro.
@@ -150,14 +151,28 @@ public sealed class DownloadService
         _ = PumpAsync();
     }
 
+    /// <summary>VPN caduta con "Solo con la VPN": il download in corso si ferma e niente riparte.</summary>
+    public void Suspend()
+    {
+        _suspended = true;
+        _current?.Cancel();
+    }
+
+    /// <summary>La VPN è tornata: i download in coda ripartono.</summary>
+    public void Resume()
+    {
+        _suspended = false;
+        _ = PumpAsync();
+    }
+
     /// <summary>Avvia i download in coda, uno dopo l'altro.</summary>
     public async Task PumpAsync()
     {
-        if (_pumping) return;
+        if (_pumping || _suspended) return;
         _pumping = true;
         try
         {
-            while (Items.FirstOrDefault(i => i.State == DownloadState.Queued) is { } next)
+            while (!_suspended && Items.FirstOrDefault(i => i.State == DownloadState.Queued) is { } next)
                 await RunAsync(next);
         }
         finally
@@ -196,6 +211,11 @@ public sealed class DownloadService
             item.Total = Math.Max(item.Total, new FileInfo(target).Length);
             item.Bytes = item.Total;
             item.State = DownloadState.Done;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested && _suspended)
+        {
+            // Fermato da "Solo con la VPN": torna in coda col file parziale e riparte con la VPN.
+            item.State = DownloadState.Queued;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -289,7 +309,7 @@ public sealed class DownloadService
 
     private static HttpClient CreateHttp()
     {
-        var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, ConnectTimeout = TimeSpan.FromSeconds(15) })
+        var http = new HttpClient(new VpnGate.Handler(new SocketsHttpHandler { AllowAutoRedirect = true, ConnectTimeout = TimeSpan.FromSeconds(15) }))
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };

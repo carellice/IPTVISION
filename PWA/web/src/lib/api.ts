@@ -9,7 +9,12 @@ export class ApiError extends Error {
 /** Fired when the server asks for the password again. */
 export const authEvents = new EventTarget()
 
+/** "Solo con la VPN" without the VPN: only the account and the VPN check reach the server, nothing that uses the playlist. */
+let vpnGate: ((path: string) => boolean) | null = null
+export const setVpnGate = (gate: typeof vpnGate) => { vpnGate = gate }
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  if (vpnGate && !vpnGate(path)) throw new ApiError(0, 'VPN non attiva')
   const { json, ...rest } = init
   const headers = new Headers(rest.headers)
   if (json !== undefined) headers.set('Content-Type', 'application/json')

@@ -116,6 +116,13 @@ struct SettingsView: View {
             } footer: {
                 Text("Qualità automatica misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge. Cambia formato solo se un canale non parte.")
             }
+            Section {
+                Toggle("Solo con la VPN", isOn: $model.requireVpn)
+            } header: {
+                Text("VPN")
+            } footer: {
+                Text("Senza VPN l'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o di questo iPhone con il flusso diretto.")
+            }
             TmdbSection()
             Section {
                 Toggle("Nascondi XXX", isOn: $model.hideAdult)

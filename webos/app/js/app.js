@@ -387,7 +387,8 @@
     var prevKey = keep && Nav.current() ? Nav.current().dataset.key : null;
     root.innerHTML = '';
     focusAfterRender = preferred || null;
-    if (A.screen === 'login') renderLogin();
+    if (A.vpnBlocked && A.screen !== 'login' && A.screen !== 'player' && !(A.screen === 'home' && A.section === 'Settings')) renderVpnBlock();
+    else if (A.screen === 'login') renderLogin();
     else if (A.screen === 'server') renderServer(A.data || {});
     else if (A.screen === 'home') renderHome();
     else if (A.screen === 'movie') renderMovie(A.data);
@@ -397,6 +398,67 @@
     if (target && !document.body.contains(target)) target = target.dataset && target.dataset.key ? root.querySelector('[data-key="' + target.dataset.key + '"]') : null;
     if (A.screen !== 'player') Nav.setScope(root, target);
     badge();
+  }
+
+  /** "Solo con la VPN" acceso e VPN non attiva: al posto dell'app, l'avviso e la strada per le Impostazioni. */
+  function renderVpnBlock() {
+    var retry = V.focusable(h('div', { class: 'btn primary', data: { key: 'vpn-retry' }, text: A.vpnChecking ? 'Controllo la VPN…' : 'Riprova' }), checkVpn);
+    var settings = V.focusable(h('div', { class: 'btn', data: { key: 'vpn-settings' }, text: 'Impostazioni' }), function () {
+      A.screen = 'home'; A.stack = []; A.section = 'Settings';
+      render();
+    });
+    root.appendChild(h('div', { class: 'login' }, h('div', { class: 'login-box' }, [
+      h('div', { class: 'page-title', text: 'VPN non attiva' }),
+      h('div', { class: 'dim', style: 'margin:1rem 0', text: 'Con "Solo con la VPN" acceso IPTVISION si usa solo con la VPN attiva e intanto non si collega né alla lista né al server. Accendi la VPN e premi Riprova, oppure spegni l\'opzione nelle Impostazioni.' }),
+      retry, settings,
+    ])));
+    if (!focusAfterRender) focusAfterRender = retry;
+  }
+
+  // ---------- Solo con la VPN ----------
+
+  var started = false;
+
+  /** Lista, server di casa e aggiornamenti: all'avvio o quando la VPN torna. */
+  function boot() {
+    if (started) return;
+    started = true;
+    var account = S.account();
+    if (account) openAccount(account, S.get('autoPlayLast'));
+    else render();
+    if (Server.active()) Server.pull(true).then(Server.loadNetwork);
+    if (S.get('autoCheckUpdates')) setTimeout(checkUpdates, 8000);
+  }
+
+  /** VPN caduta: si ferma il video e la rete resta chiusa. */
+  function stopAll() {
+    started = false;
+    if (A.screen === 'player') leavePlayer();
+    Player.stop();
+    A.playing = null;
+  }
+
+  function checkVpn() {
+    if (!S.get('requireVpn')) {
+      IPTV.Vpn.open();
+      var was = A.vpnBlocked;
+      A.vpnBlocked = false;
+      if (was) render(true);
+      boot();
+      return;
+    }
+    if (A.vpnChecking) return;
+    A.vpnChecking = true;
+    if (A.vpnBlocked) render(true);
+    Server.streamVpn().then(null, function () { return null; }).then(function (vpn) {
+      A.vpnChecking = false;
+      if (!S.get('requireVpn')) { checkVpn(); return; }
+      var was = A.vpnBlocked;
+      A.vpnBlocked = vpn !== true;
+      if (A.vpnBlocked) { IPTV.Vpn.block(Server.active() ? Server.url() : null); stopAll(); }
+      else { IPTV.Vpn.open(); boot(); }
+      if (A.screen !== 'player' && (was !== A.vpnBlocked || A.vpnBlocked)) render(true);
+    });
   }
 
   function expiryOf(ui) {
@@ -956,6 +1018,8 @@
       box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: 'Spento: il TV si collega direttamente al provider IPTV.' }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Collega il server' }), function () { push('server', {}); }));
     }
+    box.appendChild(settingRow('Solo con la VPN', 'Senza VPN l\'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o del TV con il flusso diretto.',
+      S.get('requireVpn'), function () { S.set('requireVpn', !S.get('requireVpn')); checkVpn(); }));
 
     group('TV in diretta');
     box.appendChild(settingRow('Riparti dall\'ultimo canale', 'All\'apertura riprende il canale che stavi guardando.',
@@ -1721,6 +1785,7 @@
   }
 
   function playChannel(ch, playlist) {
+    if (A.vpnBlocked) return;
     savePosition();
     cancelCountdown();
     A.playing = { kind: 'live', channel: ch, playlist: playlist || [ch] };
@@ -1753,6 +1818,7 @@
   }
 
   function playMovie(m, fromStart) {
+    if (A.vpnBlocked) return;
     savePosition();
     cancelCountdown();
     var p = A.playing = { kind: 'movie', movie: m };
@@ -1793,6 +1859,7 @@
   }
 
   function playEpisode(s, e, eps, fromStart) {
+    if (A.vpnBlocked) return;
     savePosition();
     cancelCountdown();
     var p = A.playing = { kind: 'episode', series: s, episode: e, episodes: eps };
@@ -2116,7 +2183,8 @@
     if (A.screen === 'player' && overlay !== 'none' && playerTick) playerTick();
     if (++ticks % 15 === 0) savePosition();
     // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-    if (ticks % 30 === 0 && Server.active()) Server.flush().then(function () { return Server.pull(); }).then(Server.loadNetwork);
+    if (ticks % 30 === 0 && started && !A.vpnBlocked && Server.active()) Server.flush().then(function () { return Server.pull(); }).then(Server.loadNetwork);
+    if (ticks % 30 === 0) checkVpn();
   }, 1000);
 
   // Preferiti e posizioni arrivati dal server: si ridisegna, tranne durante la visione e la scrittura.
@@ -2205,9 +2273,12 @@
 
   // ---------- Avvio ----------
 
-  var account = S.account();
-  if (account) openAccount(account, S.get('autoPlayLast'));
-  else render();
-  if (Server.active()) Server.pull(true).then(Server.loadNetwork);
-  if (S.get('autoCheckUpdates')) setTimeout(checkUpdates, 8000);
+  // "Solo con la VPN": niente rete finché la verifica non dice che la VPN c'è.
+  if (S.get('requireVpn')) {
+    IPTV.Vpn.block(Server.active() ? Server.url() : null);
+    A.vpnBlocked = true;
+    A.screen = S.account() ? 'home' : 'login';
+    render();
+  }
+  checkVpn();
 })();

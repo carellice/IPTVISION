@@ -34,8 +34,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(HasActiveDownloads));
             OnPropertyChanged(nameof(DownloadsSummary));
         };
-        // Download rimasti a metà alla chiusura: ripartono da dove erano arrivati.
-        _ = DownloadService.PumpAsync();
+        // Download rimasti a metà alla chiusura: ripartono da dove erano arrivati (con "Solo con la VPN", dopo la verifica).
     }
 
     partial void OnIsDownloadsOpenChanged(bool value)
@@ -46,6 +45,7 @@ public sealed partial class MainViewModel
     partial void OnIsSettingsOpenChanged(bool value)
     {
         if (value) { IsDownloadsOpen = false; RefreshSavedLists(); }
+        OnPropertyChanged(nameof(ShowVpnBlock));
     }
 
     [RelayCommand]
@@ -113,7 +113,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     public void PlayDownload(DownloadItem? d)
     {
-        if (d == null) return;
+        if (d == null || IsVpnBlocked) return;
         if (d.IsFailed) { DownloadService.Retry(d); return; }
         if (!d.IsDone) return;
         if (!d.IsEpisode)

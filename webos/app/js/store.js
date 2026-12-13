@@ -21,6 +21,8 @@
     favorites: [], lastStreamId: null, lastCategoryId: null,
     outputFormat: 'ts', autoPlayLast: true, autoCheckUpdates: true,
     sorts: {}, grids: { Movies: true, Series: true }, hideAdult: true,
+    // Solo con la VPN: senza, l'app non usa la rete e apre solo le Impostazioni.
+    requireVpn: false,
     // TV in diretta come il digitale terrestre: un elenco unico, senza categorie.
     singleChannelList: false,
     // Lo stesso canale in più qualità compare una volta sola; nel player si sceglie la qualità.

@@ -39,7 +39,7 @@ public sealed class XtreamClient
             AllowAutoRedirect = true,
             MaxAutomaticRedirections = 5,
         };
-        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var http = new HttpClient(new VpnGate.Handler(handler)) { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("IPTVISION/1.0");
         return http;
     }

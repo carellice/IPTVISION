@@ -4,7 +4,7 @@ import { type Positions, positionOp, progress as progressOf, resumeMs as resumeO
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
-import { ApiError, api } from './api.ts'
+import { ApiError, api, setVpnGate } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
   groupChannels, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
@@ -36,6 +36,8 @@ export const sectionList = (): Section[] => (hasTmdb() ? ['Live', 'Discover', 'M
 
 type DeviceSettings = {
   autoPlayLast: boolean
+  /** Only with the server's VPN on: without it the app stays still and opens only Impostazioni. */
+  requireVpn: boolean
   /** Live TV like digital terrestrial: one list, no categories. */
   singleChannelList: boolean
   /** The same channel in several qualities shows once; the quality is chosen in the player. */
@@ -51,7 +53,7 @@ type DeviceSettings = {
 const settingsKey = (user: string) => `iptvision.settings.${user.toLowerCase()}`
 
 function loadSettings(user: string): DeviceSettings {
-  const defaults: DeviceSettings = { autoPlayLast: false, singleChannelList: false, groupQualities: true, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
+  const defaults: DeviceSettings = { autoPlayLast: false, requireVpn: false, singleChannelList: false, groupQualities: true, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey(user)) ?? '{}') } } catch { return defaults }
 }
 
@@ -146,6 +148,10 @@ export const app = {
   /** "Chi guarda?" over the app: at start when there are several profiles, or from Impostazioni. */
   /** "start" cannot be dismissed: whoever opens the app picks a profile (and its PIN). */
   choosingProfile: false as false | 'start' | 'switch',
+
+  /** "Solo con la VPN" on and the server's VPN off: only Impostazioni, no request that uses the playlist. */
+  vpnBlocked: false,
+  vpnChecking: false,
 }
 
 export const player = new PlayerController()
@@ -318,7 +324,52 @@ export async function start(username: string) {
   app.username = username
   app.settings = loadSettings(username)
   app.stack = [{ kind: 'Home' }]
+  started = false
+  if (app.settings.requireVpn) { setVpnGate(vpnCheckOnly); app.vpnBlocked = true }
   emit()
+  await checkVpn()
+}
+
+let started = false
+const vpnCheckOnly = (path: string) => /^\/api\/(network|session|login|logout)(\?|$)/.test(path)
+
+/** The streams come from the home server: its VPN is the one that counts. */
+export async function checkVpn() {
+  if (!app.settings.requireVpn) {
+    setVpnGate(null)
+    if (app.vpnBlocked) { app.vpnBlocked = false; emit() }
+    await boot()
+    return
+  }
+  if (app.vpnChecking) return
+  app.vpnChecking = true
+  emit()
+  let vpn: boolean | null = null
+  try { vpn = (await api<{ vpn: boolean | null }>('/api/network')).vpn } catch { /* unknown: stays closed */ }
+  app.vpnChecking = false
+  if (!app.settings.requireVpn) { await checkVpn(); return }
+  app.vpnBlocked = vpn !== true
+  if (app.vpnBlocked) {
+    setVpnGate(vpnCheckOnly)
+    started = false
+    if (screen().kind === 'Player') back()
+    player.stop()
+  } else {
+    setVpnGate(null)
+    void boot()
+  }
+  emit()
+}
+
+export function setRequireVpn(on: boolean) {
+  updateSettings({ requireVpn: on })
+  void checkVpn()
+}
+
+/** The account's state, the profiles and the list: at start, or when the VPN is back. */
+async function boot() {
+  if (started) return
+  started = true
   try {
     applyState(await api<UserState>('/api/state'))
   } catch (e) {
@@ -633,6 +684,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { savePosition(true); flush() } else pull()
 })
 window.setInterval(() => {
+  if (app.username) void checkVpn()
+  if (app.vpnBlocked) return
   // Programmes in progress move on, positions are saved, other devices' changes arrive.
   app.epgVersion++
   savePosition()
@@ -1003,6 +1056,7 @@ function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: n
 }
 
 export function playChannel(ch: Channel, playlist: Channel[]) {
+  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   app.playing = { kind: 'Live', channel: ch, playlist }
@@ -1052,6 +1106,7 @@ export function openMovie(m: Movie) {
 }
 
 export function playMovie(m: Movie, fromStart = false) {
+  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   const p = (app.playing = { kind: 'Film', movie: m })
@@ -1093,6 +1148,7 @@ export function resumeEpisode(eps: Episode[], seriesId: number): Episode | null 
 }
 
 export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
+  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   const p = (app.playing = { kind: 'Ep', series: s, episode: ep, episodes })

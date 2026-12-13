@@ -20,6 +20,11 @@ struct Account: Codable, Hashable {
     }
 }
 
+/// "Solo con la VPN" senza VPN: lista e server di casa non si chiamano (passa solo la verifica della VPN).
+enum VpnGate {
+    static var closed = false
+}
+
 /// Client per le API "player_api.php" dei pannelli Xtream Codes.
 struct XtreamClient {
     static let userAgent = "IPTVISION/1.0"
@@ -158,6 +163,7 @@ struct XtreamClient {
     }
 
     private func get(_ url: URL, timeout: TimeInterval) async throws -> Data {
+        if VpnGate.closed { throw XtreamError(message: "VPN non attiva.") }
         var last: Error?
         for attempt in 0..<3 {
             do {

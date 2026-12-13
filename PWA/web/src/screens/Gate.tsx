@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ActionButton, Loading, TextField } from '../components/ui.tsx'
 import { spring } from '../components/motion.ts'
 import { api } from '../lib/api.ts'
-import { app } from '../lib/app.ts'
+import { app, checkVpn, setSection } from '../lib/app.ts'
 
 /** The account on the home server, in the style of LoginScreen.kt (gradient, logo, fields). */
 export function Gate({ onIn }: { onIn: (username: string) => void }) {
@@ -67,6 +67,23 @@ export function Gate({ onIn }: { onIn: (username: string) => void }) {
           Ogni persona di casa ha il suo account: preferiti, Continua a guardare e account IPTV restano separati.
           IPTVISION è solo un lettore e non contiene canali.
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** "Solo con la VPN" on and the home server's VPN off: in place of the app, the notice and the way to Impostazioni. */
+export function VpnBlock() {
+  return (
+    <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div style={{ maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'center' }}>
+        <div style={{ color: 'var(--text)', fontSize: 22, fontWeight: 600 }}>{app.vpnChecking ? 'Controllo la VPN…' : 'VPN non attiva'}</div>
+        <div style={{ color: 'var(--text2)', fontSize: 14 }}>
+          Con "Solo con la VPN" acceso IPTVISION si usa solo quando il server di casa esce con la VPN, e intanto non carica niente dalla lista.
+          Accendi la VPN del server e premi Riprova, oppure spegni l'opzione nelle Impostazioni.
+        </div>
+        <ActionButton text="Riprova" primary onClick={() => void checkVpn()} style={{ width: '100%' }} />
+        <ActionButton text="Impostazioni" onClick={() => setSection('Settings')} style={{ width: '100%' }} />
       </div>
     </div>
   )

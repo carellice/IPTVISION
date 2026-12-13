@@ -23,7 +23,7 @@ public static class ServerApi
     /// <summary>Porta di IPTVISION su CasaOS quando nell'indirizzo non c'è.</summary>
     public const int DefaultPort = 8765;
 
-    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(new VpnGate.Handler(new HttpClientHandler { AllowAutoRedirect = false }))
     {
         Timeout = TimeSpan.FromSeconds(30),
     };

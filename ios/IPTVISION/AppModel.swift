@@ -169,15 +169,73 @@ final class AppModel: ObservableObject {
         positions = PositionStore(url: docs.appendingPathComponent("positions.json"))
         cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         positions.onChange = { [weak self] op in self?.queueServerOp(op) }
-        if account != nil { Task { await loadLive(refresh: false) }; prewarmCatalog() }
+        // "Solo con la VPN": niente rete finché la verifica non dice che la VPN c'è.
+        VpnGate.closed = AppSettings.requireVpn
         Task { [weak self] in
-            // Server di casa: ogni 30 secondi le modifiche fatte qui partono e quelle degli altri dispositivi arrivano.
+            // Ogni 30 secondi: la VPN; poi col server di casa le modifiche fatte qui partono e quelle degli altri dispositivi arrivano.
             while !Task.isCancelled {
                 guard let self else { return }
-                if self.homeServer != nil { await self.syncServer() }
+                await self.checkVpn()
+                if self.homeServer != nil && !self.vpnBlocked { await self.syncServer() }
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
+    }
+
+    // MARK: - Solo con la VPN
+
+    /// "Solo con la VPN" acceso e VPN non attiva: si aprono solo le Impostazioni e niente usa la rete.
+    @Published var vpnBlocked = AppSettings.requireVpn
+    @Published var vpnChecking = false
+    @Published var requireVpn = AppSettings.requireVpn {
+        didSet {
+            guard requireVpn != oldValue else { return }
+            AppSettings.requireVpn = requireVpn
+            Task { await checkVpn() }
+        }
+    }
+    private var started = false
+
+    /// La lista: all'avvio o quando la VPN torna.
+    private func start() {
+        guard !started else { return }
+        started = true
+        if account != nil { Task { await loadLive(refresh: false) }; prewarmCatalog() }
+    }
+
+    /// La VPN che conta è quella da cui escono i flussi: del server di casa, o di questo iPhone con il flusso
+    /// diretto o senza server. Surfshark dice se è una sua VPN; se non lo sa, vale una VPN accesa sull'iPhone.
+    func checkVpn() async {
+        guard requireVpn else {
+            VpnGate.closed = false
+            vpnBlocked = false
+            start()
+            return
+        }
+        guard !vpnChecking else { return }
+        vpnChecking = true
+        var vpn: Bool?
+        var server: [String: Any]?
+        if let home = homeServer, let token = account?.password { server = try? await ServerApi.network(home, token: token) }
+        if let server, !(server["direct"] as? Bool ?? false) { vpn = server["vpn"] as? Bool }
+        else { vpn = await ServerApi.ownNetwork().vpn }
+        vpnChecking = false
+        guard requireVpn else { await checkVpn(); return }
+        vpnBlocked = !(vpn ?? Self.deviceVpn())
+        VpnGate.closed = vpnBlocked
+        if vpnBlocked {
+            started = false
+            savePlayingPosition?()
+            playing = nil
+        } else {
+            start()
+        }
+    }
+
+    private static func deviceVpn() -> Bool {
+        guard let all = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
+              let scoped = all["__SCOPED__"] as? [String: Any] else { return false }
+        return scoped.keys.contains { k in ["utun", "ipsec", "ppp", "tap", "tun"].contains { k.hasPrefix($0) } }
     }
 
     // MARK: - TMDB
@@ -739,7 +797,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Riproduzione
 
-    func play(_ p: Playing) { playing = p }
+    func play(_ p: Playing) { if !vpnBlocked { playing = p } }
 
     func url(for p: Playing) -> URL? {
         guard let c = client else { return nil }
@@ -870,6 +928,7 @@ final class AppModel: ObservableObject {
     }
 
     func playEpisode(_ s: Series, _ e: Episode, _ eps: [Episode]) {
+        guard !vpnBlocked else { return }
         positions.setLastEpisode(series: s.seriesId, episode: e.id)
         positions.save()
         playing = .episode(s, e, episodes: eps)

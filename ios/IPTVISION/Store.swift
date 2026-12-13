@@ -49,6 +49,12 @@ enum AppSettings {
         set { d.set(newValue, forKey: "speedTest") }
     }
 
+    /// Solo con la VPN: senza, l'app non usa la rete e apre solo le Impostazioni.
+    static var requireVpn: Bool {
+        get { d.bool(forKey: "requireVpn") }
+        set { d.set(newValue, forKey: "requireVpn") }
+    }
+
     /// Nasconde le categorie con "XXX" nel nome (canali, film e serie).
     static var hideAdult: Bool {
         get { d.object(forKey: "hideAdult") as? Bool ?? true }

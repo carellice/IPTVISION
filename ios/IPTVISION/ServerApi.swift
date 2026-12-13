@@ -142,6 +142,7 @@ enum ServerApi {
     }
 
     private static func call(_ url: String, _ method: String, _ path: String, _ token: String?, _ body: [String: Any]?) async throws -> [String: Any] {
+        if VpnGate.closed && path != "/api/network" { throw ServerError(message: "VPN non attiva.") }
         guard let u = URL(string: url + path) else { throw ServerError(message: "Indirizzo non valido.") }
         var req = URLRequest(url: u)
         req.httpMethod = method

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ToastHost, Loading } from './components/ui.tsx'
 import { api, authEvents } from './lib/api.ts'
 import { app, screen, start, useApp } from './lib/app.ts'
+import { VpnBlock } from './screens/Gate.tsx'
 import { Gate } from './screens/Gate.tsx'
 import { Login } from './screens/Login.tsx'
 import { Home } from './screens/Home.tsx'
@@ -41,6 +42,9 @@ export function App() {
     )
   }
   const s = screen()
+  if (app.vpnBlocked && !(s.kind === 'Home' && app.section === 'Settings')) {
+    return <div className="app" style={{ background: 'var(--bg)' }}><VpnBlock /><ToastHost /></div>
+  }
   return (
     <div className="app" style={{ background: 'var(--bg)' }}>
       {s.kind === 'Login' && <Login />}

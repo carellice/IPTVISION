@@ -683,7 +683,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void PlayChannel(Channel? ch)
     {
-        if (ch == null || _client == null) return;
+        if (ch == null || _client == null || IsVpnBlocked) return;
         if (ch == CurrentChannel && Player.IsActive && !IsVod)
         {
             MediaStarted?.Invoke(ch);
