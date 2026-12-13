@@ -129,11 +129,18 @@
       });
     },
 
-    /** Come esce su Internet il server di casa: { label, vpn } (es. "VPN attiva · Svizzera · 185.1.2.3"). */
+    /**
+     * Da dove arrivano i flussi e come escono su Internet: { label, vpn, direct }
+     * (es. "Flusso dal server · VPN attiva · Svizzera · 185.1.2.3"). Con il flusso diretto la rete è
+     * quella del TV, che allora la chiede da sé.
+     */
     net: null,
     loadNetwork: function () {
       if (!Server.active()) { Server.net = null; return Promise.resolve(); }
       return call(Server.url(), 'GET', '/api/network', S.get('password'), null).then(function (n) {
+        if (!n.direct) return { direct: false, vpn: n.vpn, label: 'Flusso dal server · ' + (n.label || '') };
+        return ownNetwork().then(function (o) { return { direct: true, vpn: o.vpn, label: 'Flusso diretto · ' + o.label }; });
+      }).then(function (n) {
         Server.net = n;
         // Si cambia solo la riga sotto l'orologio: niente ridisegno mentre si guarda o si scrive.
         var el = document.getElementById('srv-net');
@@ -150,6 +157,37 @@
       el.appendChild(document.createTextNode(n.label || ''));
     },
   };
+
+  /** Flusso diretto: canali, film e serie arrivano dal provider sul TV, senza passare da casa. */
+  Server.setDirect = function (on) {
+    if (Server.net) Server.net.direct = on;
+    return call(Server.url(), 'POST', '/api/device/direct', S.get('password'), { direct: on })
+      .then(Server.loadNetwork, function (e) { Server.error = e.message; });
+  };
+
+  function getJson(url) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open('GET', url);
+      x.timeout = 8000;
+      x.onload = function () { try { if (x.status === 200) resolve(JSON.parse(x.responseText)); else reject(); } catch (e) { reject(e); } };
+      x.onerror = x.ontimeout = function () { reject(); };
+      x.send();
+    });
+  }
+
+  /** Come esce su Internet il TV, come lo fa il server: prima Surfshark (dice se è una sua VPN), poi un servizio generico. */
+  function ownNetwork() {
+    function done(ip, country, vpn) {
+      var at = [country, ip].filter(Boolean).join(' · ');
+      return { vpn: vpn, label: vpn === true ? 'VPN attiva · ' + at : vpn === false ? 'VPN non attiva · ' + at : at };
+    }
+    return getJson('https://surfshark.com/api/v1/server/user').then(function (o) {
+      return done(o.ip, o.country, typeof o.secured === 'boolean' ? o.secured : null);
+    }).catch(function () {
+      return getJson('https://ipwho.is/?fields=ip,success,country').then(function (o) { return done(o.ip, o.country, null); });
+    }).catch(function () { return { vpn: null, label: 'Il TV non raggiunge Internet' }; });
+  }
 
   Pos.onChange = function (op) { Server.queue(op); };
   S.onFavorite = function (id, on) { Server.queue({ op: 'favorite', streamId: id, on: on }, true); };

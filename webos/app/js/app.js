@@ -950,6 +950,8 @@
         Server.pull(true).then(function () { render(true); });
       }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Scollega il server' }), disconnectServer));
+      if (Server.net) box.appendChild(settingRow('Flusso diretto', 'Canali, film e serie arrivano dal provider direttamente sul TV, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare.',
+        Server.net.direct, function () { Server.setDirect(!Server.net.direct); }));
     } else {
       box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: 'Spento: il TV si collega direttamente al provider IPTV.' }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Collega il server' }), function () { push('server', {}); }));

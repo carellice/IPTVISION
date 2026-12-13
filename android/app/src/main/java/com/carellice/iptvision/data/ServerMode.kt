@@ -121,6 +121,32 @@ object ServerApi {
     /** Come esce su Internet il server di casa: VPN sì o no, paese, indirizzo ("label" è già pronto da mostrare). */
     suspend fun network(url: String, token: String): JSONObject = call(url, "GET", "/api/network", token, null)
 
+    /** Flusso diretto per questo dispositivo: acceso, film e canali arrivano dal provider senza passare da casa. */
+    suspend fun setDirect(url: String, token: String, on: Boolean): Boolean =
+        call(url, "POST", "/api/device/direct", token, JSONObject().put("direct", on)).optBoolean("direct")
+
+    /**
+     * Come esce su Internet questo dispositivo (con il flusso diretto è questa la rete che conta):
+     * come fa il server, prima Surfshark (dice anche se è una sua VPN), poi un servizio generico.
+     */
+    suspend fun ownNetwork(): JSONObject = withContext(Dispatchers.IO) {
+        fun get(u: String) = XtreamClient.http.newCall(Request.Builder().url(u).header("Accept", "application/json").build()).execute()
+            .use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); JSONObject(it.body?.string() ?: "{}") }
+        fun str(o: JSONObject, k: String) = o.optString(k).trim().takeIf { it.isNotEmpty() && !o.isNull(k) }
+        val country = { code: String?, name: String? -> code?.takeIf { it.length == 2 }?.let { java.util.Locale("", it).getDisplayCountry(java.util.Locale.ITALIAN) } ?: name }
+        val (ip, place, vpn) = try {
+            val o = get("https://surfshark.com/api/v1/server/user")
+            Triple(str(o, "ip"), country(str(o, "countryCode"), str(o, "country")), if (o.has("secured")) o.optBoolean("secured") else null)
+        } catch (e: Exception) {
+            try {
+                val o = get("https://ipwho.is/?fields=ip,success,country,country_code")
+                Triple(str(o, "ip"), country(str(o, "country_code"), str(o, "country")), null)
+            } catch (e: Exception) { return@withContext JSONObject().put("label", "Questo dispositivo non raggiunge Internet").put("vpn", JSONObject.NULL) }
+        }
+        val where = listOfNotNull(place, ip).joinToString(" · ")
+        JSONObject().put("label", when (vpn) { true -> "VPN attiva · $where"; false -> "VPN non attiva · $where"; null -> where }).put("vpn", vpn ?: JSONObject.NULL)
+    }
+
     /** Velocità di Internet del server di casa in Mb/s, null se non si sa. */
     suspend fun speed(url: String, token: String): Double? =
         call(url, "GET", "/api/speedtest", token, null).optDouble("mbps").takeUnless { it.isNaN() }

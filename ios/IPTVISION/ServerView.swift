@@ -77,7 +77,8 @@ struct ServerSettingsSection: View {
             if let url = model.homeServer {
                 LabeledContent("Indirizzo", value: url)
                 LabeledContent("Account", value: model.account?.username ?? "")
-                if let n = model.serverNetwork { LabeledContent("Rete del server", value: n) }
+                if let n = model.serverNetwork { LabeledContent("Rete", value: n) }
+                Toggle("Flusso diretto", isOn: Binding(get: { model.serverDirect }, set: { on in Task { await model.setServerDirect(on) } }))
                 if let at = model.serverSyncedAt {
                     LabeledContent("Sincronizzato", value: at.formatted(date: .omitted, time: .shortened))
                 }
@@ -93,7 +94,7 @@ struct ServerSettingsSection: View {
         } footer: {
             Text(model.homeServer == nil
                  ? "Con IPTVISION installato su CasaOS, l'account IPTV resta sul server e preferiti e Continua a guardare sono uguali su ogni dispositivo."
-                 : "Scollegando, l'app torna a usare l'account IPTV di prima direttamente dal provider. Preferiti e posizioni restano.")
+                 : "Con il flusso diretto canali, film e serie arrivano dal provider su questo dispositivo, più veloci e con la sua VPN: il server resta per liste, preferiti e Continua a guardare. Scollegando, l'app torna a usare l'account IPTV di prima direttamente dal provider. Preferiti e posizioni restano.")
         }
         .sheet(isPresented: $connecting) { ServerView().environmentObject(model) }
     }

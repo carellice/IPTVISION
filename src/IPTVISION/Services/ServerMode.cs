@@ -86,6 +86,47 @@ public static class ServerApi
     public static Task<JsonObject> NetworkAsync(string url, string token) =>
         CallAsync(url, HttpMethod.Get, "/api/network", token, null);
 
+    /// <summary>Flusso diretto per questo PC: acceso, canali, film e serie arrivano dal provider senza passare da casa.</summary>
+    public static Task<JsonObject> SetDirectAsync(string url, string token, bool on) =>
+        CallAsync(url, HttpMethod.Post, "/api/device/direct", token, new JsonObject { ["direct"] = on });
+
+    private static readonly HttpClient Public = new() { Timeout = TimeSpan.FromSeconds(8) };
+
+    /// <summary>
+    /// Come esce su Internet questo PC (con il flusso diretto è la rete che conta), come lo fa il server:
+    /// prima Surfshark, che dice anche se è una sua VPN, poi un servizio generico. ("label", vpn: true/false/null).
+    /// </summary>
+    public static async Task<(string Label, bool? Vpn)> OwnNetworkAsync()
+    {
+        static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0 ? t.Trim() : null;
+        async Task<JsonObject> Get(string u)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, u);
+            req.Headers.UserAgent.ParseAdd("IPTVISION/1.0");
+            using var resp = await Public.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+            return JsonNode.Parse(await resp.Content.ReadAsStringAsync()) as JsonObject ?? throw new FormatException();
+        }
+        string? ip, place; bool? vpn;
+        try
+        {
+            var o = await Get("https://surfshark.com/api/v1/server/user");
+            ip = Str(o["ip"]); place = Str(o["country"]);
+            vpn = o["secured"] is JsonValue sv && sv.TryGetValue<bool>(out var sec) ? sec : null;
+        }
+        catch (Exception)
+        {
+            try
+            {
+                var o = await Get("https://ipwho.is/?fields=ip,success,country,country_code");
+                ip = Str(o["ip"]); place = Str(o["country"]); vpn = null;
+            }
+            catch (Exception) { return ("Questo PC non raggiunge Internet", null); }
+        }
+        var where = string.Join(" · ", new[] { place, ip }.Where(x => x != null));
+        return (vpn switch { true => $"VPN attiva · {where}", false => $"VPN non attiva · {where}", _ => where }, vpn);
+    }
+
     /// <summary>Velocità di Internet del server di casa in Mb/s, null se non si sa.</summary>
     public static async Task<double?> SpeedAsync(string url, string token) =>
         (await CallAsync(url, HttpMethod.Get, "/api/speedtest", token, null))["mbps"] is JsonValue v && v.TryGetValue<double>(out var mbps) ? mbps : null;

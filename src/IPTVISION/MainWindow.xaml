@@ -1124,6 +1124,13 @@
                                                         <Run Text="Profilo:" Foreground="{StaticResource TextSecondaryBrush}" /> <Run Text="{Binding CurrentProfileName, Mode=OneWay}" FontWeight="SemiBold" />
                                                     </TextBlock>
                                                 </DockPanel>
+                                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ServerDirect}" Margin="0,0,0,10">
+                                                    <StackPanel>
+                                                        <TextBlock Text="Flusso diretto" />
+                                                        <TextBlock Text="Canali, film e serie arrivano dal provider direttamente su questo PC, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
+                                                                   TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </CheckBox>
                                                 <WrapPanel>
                                                     <Button Style="{StaticResource SecondaryButton}" Content="Aggiorna ora" Command="{Binding PullServerCommand}" Margin="0,0,8,0" />
                                                     <Button Style="{StaticResource SecondaryButton}" Content="Scollega il server" Command="{Binding DisconnectServerCommand}" />

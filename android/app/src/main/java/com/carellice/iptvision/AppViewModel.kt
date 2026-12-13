@@ -930,14 +930,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var serverError by mutableStateOf<String?>(null)
     var serverDialog by mutableStateOf(false)
     var serverSyncedAt by mutableStateOf<Long?>(null); private set
-    /** Rete del server di casa: "label" (es. "VPN attiva · Svizzera · 185.1.2.3") e "vpn" (true, false o null). */
+    /**
+     * Rete da cui arrivano i flussi: "label" (es. "Flusso dal server · VPN attiva · Svizzera · 185.1.2.3"),
+     * "vpn" (true, false o null) e "direct" (flusso diretto: la rete è quella di questo dispositivo).
+     */
     var serverNetwork by mutableStateOf<JSONObject?>(null); private set
 
     fun loadServerNetwork() {
         val url = settings.homeServer ?: run { serverNetwork = null; return }
         val token = settings.password ?: return
         viewModelScope.launch {
-            serverNetwork = try { ServerApi.network(url, token) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            serverNetwork = try {
+                // Con il flusso diretto la VPN che conta è quella di questo dispositivo, non quella del server.
+                val n = ServerApi.network(url, token)
+                val direct = n.optBoolean("direct")
+                val shown = if (direct) ServerApi.ownNetwork() else n
+                JSONObject().put("direct", direct).put("vpn", shown.opt("vpn") ?: JSONObject.NULL)
+                    .put("label", (if (direct) "Flusso diretto · " else "Flusso dal server · ") + shown.optString("label"))
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        }
+    }
+
+    /** Flusso diretto acceso o spento per questo dispositivo; poi aggiorna la riga della rete. */
+    fun setServerDirect(on: Boolean) {
+        val url = settings.homeServer ?: return
+        val token = settings.password ?: return
+        viewModelScope.launch {
+            try { ServerApi.setDirect(url, token, on); serverError = null } catch (e: CancellationException) { throw e } catch (e: Exception) { serverError = e.message }
+            loadServerNetwork()
         }
     }
 

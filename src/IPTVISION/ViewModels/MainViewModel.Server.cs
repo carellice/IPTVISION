@@ -50,20 +50,52 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Se il server di casa esce su Internet con la VPN o no, con paese e indirizzo.</summary>
+    /// <summary>
+    /// Da dove arrivano i flussi (server di casa o, con il flusso diretto, questo PC) e se quella rete
+    /// esce su Internet con la VPN o no, con paese e indirizzo.
+    /// </summary>
     private async Task LoadServerNetworkAsync()
     {
         if (_settings.HomeServer is not { } url) { ServerNetwork = null; return; }
         try
         {
             var n = await ServerApi.NetworkAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
-            ServerNetwork = (string?)n["label"];
-            ServerNetworkColor = n["vpn"] is JsonValue v && v.TryGetValue<bool>(out var vpn) ? (vpn ? "#3DDC97" : "#FF5D6C") : "#5C6473";
+            var direct = n["direct"] is JsonValue d && d.TryGetValue<bool>(out var dd) && dd;
+            if (direct != _serverDirect) { _serverDirect = direct; OnPropertyChanged(nameof(ServerDirect)); }
+            var (label, vpn) = direct ? await ServerApi.OwnNetworkAsync()
+                : ((string?)n["label"] ?? "", n["vpn"] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : (bool?)null);
+            ServerNetwork = (direct ? "Flusso diretto · " : "Flusso dal server · ") + label;
+            ServerNetworkColor = vpn is { } on ? (on ? "#3DDC97" : "#FF5D6C") : "#5C6473";
         }
         catch (ServerException)
         {
             ServerNetwork = null;
         }
+    }
+
+    private bool _serverDirect;
+
+    /// <summary>
+    /// Flusso diretto: canali, film e serie arrivano dal provider direttamente su questo PC (più veloci,
+    /// con la sua VPN); il server resta per liste, preferiti e "Continua a guardare".
+    /// </summary>
+    public bool ServerDirect
+    {
+        get => _serverDirect;
+        set
+        {
+            if (_serverDirect == value || _settings.HomeServer is not { } url) return;
+            _serverDirect = value;
+            OnPropertyChanged();
+            _ = SetServerDirectAsync(url, value);
+        }
+    }
+
+    private async Task SetServerDirectAsync(string url, bool on)
+    {
+        try { await ServerApi.SetDirectAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "", on); }
+        catch (ServerException ex) { ServerStatus = ex.Message; }
+        await LoadServerNetworkAsync();
     }
 
     private void NotifyServer()

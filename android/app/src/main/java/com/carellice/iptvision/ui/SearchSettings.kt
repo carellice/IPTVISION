@@ -231,7 +231,7 @@ fun SettingsSection(vm: AppViewModel) {
 
         group("Server di casa")
         ServerGroup(vm)
-        // Se il server esce su Internet con la VPN o no.
+        // Da dove arrivano i flussi (server o questo dispositivo) e se escono con la VPN o no.
         ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
 
@@ -388,6 +388,11 @@ private fun ServerGroup(vm: AppViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
         ActionButton("Aggiorna ora", Icons.Default.Refresh) { vm.pullServer(force = true) }
         ActionButton("Scollega il server", Icons.Default.LinkOff) { vm.disconnectServer() }
+    }
+    vm.serverNetwork?.let { n ->
+        Toggle("Flusso diretto", "Canali, film e serie arrivano dal provider direttamente su questo dispositivo, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare.", n.optBoolean("direct")) {
+            vm.setServerDirect(it)
+        }
     }
 }
 

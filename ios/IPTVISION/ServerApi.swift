@@ -100,6 +100,41 @@ enum ServerApi {
         try await call(url, "GET", "/api/network", token, nil)
     }
 
+    /// Flusso diretto per questo dispositivo: acceso, canali, film e serie arrivano dal provider senza passare da casa.
+    static func setDirect(_ url: String, token: String, on: Bool) async throws {
+        _ = try await call(url, "POST", "/api/device/direct", token, ["direct": on])
+    }
+
+    /// Come esce su Internet questo dispositivo (con il flusso diretto è la rete che conta), come lo fa il
+    /// server: prima Surfshark, che dice anche se è una sua VPN, poi un servizio generico.
+    static func ownNetwork() async -> (label: String, vpn: Bool?) {
+        func get(_ u: String) async throws -> [String: Any] {
+            var req = URLRequest(url: URL(string: u)!, timeoutInterval: 8)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200, let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.badServerResponse) }
+            return o
+        }
+        func country(_ code: Any?, _ name: Any?) -> String? {
+            if let c = code as? String, c.count == 2, let n = Locale(identifier: "it_IT").localizedString(forRegionCode: c) { return n }
+            return name as? String
+        }
+        var ip: String?, place: String?, vpn: Bool?
+        if let o = try? await get("https://surfshark.com/api/v1/server/user") {
+            ip = o["ip"] as? String; place = country(o["countryCode"], o["country"]); vpn = o["secured"] as? Bool
+        } else if let o = try? await get("https://ipwho.is/?fields=ip,success,country,country_code") {
+            ip = o["ip"] as? String; place = country(o["country_code"], o["country"])
+        } else {
+            return ("Questo dispositivo non raggiunge Internet", nil)
+        }
+        let at = [place, ip].compactMap { $0 }.joined(separator: " · ")
+        switch vpn {
+        case true?: return ("VPN attiva · \(at)", true)
+        case false?: return ("VPN non attiva · \(at)", false)
+        case nil: return (at, nil)
+        }
+    }
+
     static func logout(_ url: String, token: String) async {
         _ = try? await call(url, "POST", "/api/logout", token, [:])
     }
