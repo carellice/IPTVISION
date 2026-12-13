@@ -162,7 +162,13 @@
   Server.setDirect = function (on) {
     if (Server.net) Server.net.direct = on;
     return call(Server.url(), 'POST', '/api/device/direct', S.get('password'), { direct: on })
-      .then(Server.loadNetwork, function (e) { Server.error = e.message; });
+      .catch(function (e) {
+        // I server prima della 2.32.0 non hanno l'indirizzo e rispondono "Non trovato".
+        var msg = e.message === 'Non trovato' ? 'Il server di casa non ha ancora il flusso diretto: aggiornalo alla versione 2.32.0 o successiva (sudo iptvision-aggiorna) e riprova.' : e.message;
+        Server.error = msg;
+        if (Server.net) Server.net.direct = false;
+        IPTV.u.toast(msg);
+      }).then(Server.loadNetwork);
   };
 
   function getJson(url) {

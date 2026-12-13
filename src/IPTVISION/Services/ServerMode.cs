@@ -87,8 +87,12 @@ public static class ServerApi
         CallAsync(url, HttpMethod.Get, "/api/network", token, null);
 
     /// <summary>Flusso diretto per questo PC: acceso, canali, film e serie arrivano dal provider senza passare da casa.</summary>
-    public static Task<JsonObject> SetDirectAsync(string url, string token, bool on) =>
-        CallAsync(url, HttpMethod.Post, "/api/device/direct", token, new JsonObject { ["direct"] = on });
+    public static async Task<JsonObject> SetDirectAsync(string url, string token, bool on)
+    {
+        try { return await CallAsync(url, HttpMethod.Post, "/api/device/direct", token, new JsonObject { ["direct"] = on }); }
+        // I server prima della 2.32.0 non hanno l'indirizzo e rispondono "Non trovato".
+        catch (ServerException ex) when (ex.Message == "Non trovato") { throw new ServerException("Il server di casa non ha ancora il flusso diretto: aggiornalo alla versione 2.32.0 o successiva (sudo iptvision-aggiorna) e riprova."); }
+    }
 
     private static readonly HttpClient Public = new() { Timeout = TimeSpan.FromSeconds(8) };
 

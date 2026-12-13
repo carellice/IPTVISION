@@ -102,7 +102,9 @@ enum ServerApi {
 
     /// Flusso diretto per questo dispositivo: acceso, canali, film e serie arrivano dal provider senza passare da casa.
     static func setDirect(_ url: String, token: String, on: Bool) async throws {
-        _ = try await call(url, "POST", "/api/device/direct", token, ["direct": on])
+        do { _ = try await call(url, "POST", "/api/device/direct", token, ["direct": on]) }
+        // I server prima della 2.32.0 non hanno l'indirizzo e rispondono "Non trovato".
+        catch let e as ServerError where e.message == "Non trovato" { throw ServerError(message: "Il server di casa non ha ancora il flusso diretto: aggiornalo alla versione 2.32.0 o successiva (sudo iptvision-aggiorna) e riprova.") }
     }
 
     /// Come esce su Internet questo dispositivo (con il flusso diretto è la rete che conta), come lo fa il
