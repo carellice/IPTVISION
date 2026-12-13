@@ -27,7 +27,8 @@ const icons: Record<Section, IconName> = { Live: 'tv', Movies: 'movie', Series: 
 export function Home() {
   useApp()
   const wide = useWide()
-  const metro = useSkin() === 'metro'
+  const skin = useSkin()
+  const metro = skin === 'metro'
   // Modern UI: pivot on wide screens, bottom bar on the phone like the other skins.
   if (metro && wide) return <Pivot wide={wide} />
   if (wide) {
@@ -45,7 +46,7 @@ export function Home() {
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 14px 0' }}>
         <Content />
       </div>
-      <NavBar metro={metro} />
+      {skin === 'dueffe' ? <DueffeNavBar /> : <NavBar metro={metro} />}
     </div>
   )
 }
@@ -141,8 +142,7 @@ function NavBar({ metro }: { metro: boolean }) {
       <div style={{ display: 'flex', height: 80 }}>
         {sectionList().map((s) => {
           const selected = app.section === s
-          // Short labels: "Film e serie" would wrap on two lines.
-          const label = s === 'Live' ? 'TV' : s === 'Settings' ? 'Altro' : s === 'Discover' ? 'Film/serie' : s === 'MyList' ? 'Lista' : sectionTitle[s]
+          const label = navLabel(s)
           return (
             <div key={s} role="tab" aria-selected={selected} tabIndex={0} onClick={() => pick(s)}
               onKeyDown={(e) => { if (e.key === 'Enter') pick(s) }}
@@ -156,6 +156,33 @@ function NavBar({ metro }: { metro: boolean }) {
             </div>
           )
         })}
+      </div>
+    </div>
+  )
+}
+
+/** Short labels: "Film e serie" would wrap on two lines. */
+const navLabel = (s: Section) => s === 'Live' ? 'TV' : s === 'Settings' ? 'Altro' : s === 'Discover' ? 'Film/serie' : s === 'MyList' ? 'Lista' : sectionTitle[s]
+
+/** Dueffe: the bar of Dueffe Home. Floating, the gold indicator stretches like a drop toward the new item (styles.css .df-nav). */
+function DueffeNavBar() {
+  const list = sectionList()
+  const i = Math.max(0, list.indexOf(app.section))
+  const prev = useRef(i)
+  const dir = i > prev.current ? 'right' : i < prev.current ? 'left' : ''
+  useEffect(() => { prev.current = i }, [i])
+  const n = list.length
+  return (
+    <div className="nav-pad" style={{ flexShrink: 0 }}>
+      <div className="df-nav" role="tablist">
+        <div className={`df-nav-ind ${dir}`} style={{ left: `calc(6px + (100% - 12px) * ${i / n})`, right: `calc(6px + (100% - 12px) * ${(n - i - 1) / n})` }} />
+        {list.map((s) => (
+          <div key={s} role="tab" aria-selected={app.section === s} tabIndex={0} className={app.section === s ? 'on' : ''}
+            onClick={() => pick(s)} onKeyDown={(e) => { if (e.key === 'Enter') pick(s) }}>
+            <Icon name={icons[s]} color="currentColor" />
+            <span>{navLabel(s)}</span>
+          </div>
+        ))}
       </div>
     </div>
   )

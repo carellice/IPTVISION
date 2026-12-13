@@ -419,13 +419,20 @@ html[data-skin='dueffe'] [style*='linear-gradient(to bottom'] { background: tran
 
 /* Side menu and bars: elevated, a gold line on the edge */
 html[data-skin='dueffe'] [style*='width: 220px'][style*='var(--panel)'] { background: #0b0a08cc !important; box-shadow: inset -1px 0 0 var(--df-line); backdrop-filter: blur(18px); }
-html[data-skin='dueffe'] .nav-pad[style*='var(--panel)'] {
-  background: #080705e6 !important;
-  margin: 0 14px 10px;
-  border-radius: 28px;
-  box-shadow: inset 0 0 0 1px var(--df-line);
-  backdrop-filter: blur(18px);
-}
+/* Bottom bar: the one of Dueffe Home (Home.tsx DueffeNavBar) */
+.df-nav { position: relative; height: 68px; margin: 12px 22px; padding: 6px; display: flex; border-radius: 28px;
+  background: linear-gradient(#1a1711, #0b0a08); border: 1px solid var(--df-line); box-shadow: 0 12px 24px -8px #ffb80040; }
+.df-nav > [role='tab'] { position: relative; z-index: 1; flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; color: var(--text2); cursor: pointer; transition: color .25s; }
+.df-nav > [role='tab'] span { font: 500 11px/14px Inter, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
+.df-nav > .on { color: var(--onAccent); }
+.df-nav > .on svg { animation: df-nav-bounce .7s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.df-nav > [role='tab']:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 22px; }
+@keyframes df-nav-bounce { 0% { transform: scale(.6) rotate(-14deg); } 60% { transform: scale(1.12) rotate(4deg); } 100% { transform: none; } }
+.df-nav-ind { position: absolute; top: 6px; bottom: 6px; border-radius: 22px; background: linear-gradient(135deg, #ffd84d, #ffb800);
+  transition: left .55s cubic-bezier(.3, 1.3, .5, 1), right .55s cubic-bezier(.3, 1.3, .5, 1); }
+.df-nav-ind.right { transition-duration: .62s, .26s; }
+.df-nav-ind.left { transition-duration: .26s, .62s; }
 
 /* Text fields: radius 16, strong line, gold when focused */
 html[data-skin='dueffe'] div:has(> div > input):not(:has(div div input)) { border-radius: 16px !important; }

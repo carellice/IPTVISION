@@ -73,6 +73,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,15 +171,12 @@ fun HomeScreen(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                             androidx.compose.runtime.CompositionLocalProvider(LocalEdge provides 14.dp) { Content(vm, onVoiceSearch) }
                         }
                     } else Column(Modifier.weight(1f).padding(horizontal = 14.dp).padding(top = 12.dp)) { Content(vm, onVoiceSearch) }
-                    // Dueffe: barra flottante alta 68, raggio 28, colore Nav con un filo di bordo oro.
-                    val df = Skin.dueffe
-                    NavigationBar(
+                    // Dueffe: la stessa barra di Dueffe Home.
+                    if (Skin.dueffe) DueffeNav(vm)
+                    else NavigationBar(
                         if (Skin.nothing) Modifier.background(C.Bg).drawBehind { drawLine(Color(0xFF222222), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
-                        else if (!df) Modifier.metalBar() else Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
-                            .height(68.dp).clip(RoundedCornerShape(28.dp)).background(Dueffe.Nav)
-                            .border(1.dp, Dueffe.Line, RoundedCornerShape(28.dp)).padding(horizontal = 6.dp),
+                        else Modifier.metalBar(),
                         containerColor = Color.Transparent,
-                        windowInsets = if (df) androidx.compose.foundation.layout.WindowInsets(0) else androidx.compose.material3.NavigationBarDefaults.windowInsets,
                     ) {
                         vm.sections.forEach { s ->
                             NavigationBarItem(
@@ -203,6 +203,74 @@ fun HomeScreen(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Barra in basso di Dueffe, uguale a quella di Dueffe Home: flottante alta 68, raggio 28, gradiente caldo
+ * con un filo d'oro; l'indicatore oro si allunga come una goccia verso la nuova voce e l'icona scelta rimbalza.
+ */
+@Composable
+private fun DueffeNav(vm: AppViewModel) {
+    val shape = RoundedCornerShape(28.dp)
+    val tabs = vm.sections
+    val selected = tabs.indexOf(vm.section).coerceAtLeast(0)
+    Box(
+        Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .height(68.dp)
+            .shadow(24.dp, shape, ambientColor = Color(0xFFFFB800), spotColor = Color(0xFF050505))
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1A1711), Color(0xFF0B0A08))))
+            .border(1.dp, Dueffe.Line, shape),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
+            val slot = maxWidth / tabs.size.coerceAtLeast(1)
+            val memory = remember { IntArray(1) { selected } }
+            val dir = remember(selected) { val d = Integer.signum(selected - memory[0]); memory[0] = selected; d }
+            val fast = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.75f, stiffness = 900f)
+            val slow = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.7f, stiffness = 260f)
+            val left by androidx.compose.animation.core.animateDpAsState(slot * selected, if (dir > 0) slow else fast, label = "l")
+            val right by androidx.compose.animation.core.animateDpAsState(slot * (selected + 1), if (dir > 0) fast else slow, label = "r")
+            Box(
+                Modifier.offset(x = left).width(right - left).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFD84D), Color(0xFFFFB800)))),
+            )
+            Row(Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { i, s ->
+                    DueffeNavItem(s, i == selected, Modifier.weight(1f)) {
+                        if (s == Section.Discover) resetDiscoverScroll()
+                        vm.selectSection(s)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DueffeNavItem(s: Section, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val bounce = remember { androidx.compose.animation.core.Animatable(1f) }
+    val tilt = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(selected) {
+        if (selected) {
+            launch { bounce.snapTo(0.6f); bounce.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f)) }
+            launch { tilt.snapTo(-14f); tilt.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.3f, stiffness = 300f)) }
+        }
+    }
+    val color = if (selected) C.OnAccent else C.Text2
+    Column(
+        modifier.fillMaxHeight().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            s.icon(), null, tint = color,
+            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value; rotationZ = tilt.value },
+        )
+        Text(navLabel(s), color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.44.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
 }
 
