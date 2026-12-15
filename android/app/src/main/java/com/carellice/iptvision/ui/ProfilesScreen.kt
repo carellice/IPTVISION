@@ -107,16 +107,17 @@ private fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composabl
     }
 }
 
-private fun digits(s: String) = s.filter { it.isDigit() }.take(8)
+private fun digits(s: String, max: Int = 4) = s.filter { it.isDigit() }.take(max)
 
-/** Chiede il PIN e lo conferma da solo all'ultima cifra (con Invio se il server non ne conosce ancora la lunghezza);
+/** Chiede il PIN (4 cifre; i PIN più lunghi di prima tengono la loro lunghezza) e lo conferma da solo all'ultima cifra;
  *  un PIN sbagliato resta come errore in vm.profileError. */
 @Composable
 private fun PinDialog(vm: AppViewModel, title: String, pinLength: Int, onDismiss: () -> Unit, onPin: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     val done = { if (pin.isNotEmpty() && !vm.profileBusy) { onPin(pin); pin = "" } }
     FormDialog(title, onDismiss) {
-        Field(pin, { pin = digits(it); if (pin.length == pinLength) done() }, "PIN", null, KeyboardType.NumberPassword, password = true, done = done, autoFocus = true)
+        val len = pinLength.takeIf { it > 0 } ?: 4
+        Field(pin, { pin = digits(it, len); if (pin.length == len) done() }, "PIN", null, KeyboardType.NumberPassword, password = true, done = done, autoFocus = true)
         vm.profileError?.let { Text(it, color = C.Danger, fontSize = 14.sp) }
         if (vm.profileBusy) Loading(null, Modifier.fillMaxWidth().padding(8.dp))
     }
@@ -175,7 +176,7 @@ private fun EditDialog(vm: AppViewModel, p: Profile?, onDismiss: () -> Unit) {
     FormDialog(if (p == null) "Nuovo profilo" else "Modifica profilo", onDismiss) {
         Field(name, { name = it }, "Nome", null, KeyboardType.Text)
         Field(pin, { pin = digits(it) }, if (p?.hasPin == true) "Nuovo PIN" else "PIN (facoltativo)",
-            if (p?.hasPin == true) "vuoto: resta quello di prima" else "da 4 a 8 cifre", KeyboardType.NumberPassword, password = true, done = save)
+            if (p?.hasPin == true) "vuoto: resta quello di prima" else "4 cifre", KeyboardType.NumberPassword, password = true, done = save)
         vm.profileError?.let { Text(it, color = C.Danger, fontSize = 14.sp) }
         if (vm.profileBusy) Loading(null, Modifier.fillMaxWidth().padding(8.dp))
         else {

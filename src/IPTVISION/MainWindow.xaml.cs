@@ -1254,10 +1254,10 @@ public partial class MainWindow : Window
         if (_vm.LockedProfile is { } p && !_vm.ProfileBusy && ProfilePinBox.Password.Length > 0) await _vm.SwitchProfileAsync(p, ProfilePinBox.Password);
     }
 
-    /// <summary>All'ultima cifra il PIN parte da solo; se il server non ne sa ancora la lunghezza resta Invio.</summary>
+    /// <summary>All'ultima cifra il PIN parte da solo: 4 cifre, o la lunghezza nota dei PIN più lunghi di prima.</summary>
     private void ProfilePinBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (_vm.LockedProfile is { PinLength: > 0 } p && ProfilePinBox.Password.Length == p.PinLength) ProfilePin_Click(sender, e);
+        if (_vm.LockedProfile is { } p && ProfilePinBox.Password.Length == (p.PinLength > 0 ? p.PinLength : 4)) ProfilePin_Click(sender, e);
     }
 
     private async void ConnectServer_Click(object sender, RoutedEventArgs e)

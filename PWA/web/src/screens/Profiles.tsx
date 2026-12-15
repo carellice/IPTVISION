@@ -56,9 +56,11 @@ function PinDialog({ profile, onClose, onPin, title }: { profile: Profile | null
     try { await onPin(value); setPin(''); setError(null) } catch (e) { setPin(''); setError((e as Error).message) } finally { setBusy(false) }
   }
   const change = (v: string) => {
-    const digits = v.replace(/\D/g, '').slice(0, 8)
+    // PINs are 4 digits; older longer ones keep their known length.
+    const len = profile?.pinLength || 4
+    const digits = v.replace(/\D/g, '').slice(0, len)
     setPin(digits)
-    if (digits.length === profile?.pinLength) done(digits)
+    if (digits.length === len) done(digits)
   }
   return (
     <FormDialog open={profile != null} onClose={close} title={title ?? `PIN di ${profile?.name ?? ''}`}>
@@ -150,7 +152,7 @@ function EditDialog({ open, profile, onClose }: { open: boolean; profile: Profil
   return (
     <FormDialog open={open} onClose={onClose} title={profile ? 'Modifica profilo' : 'Nuovo profilo'}>
       <TextField value={name} onChange={setName} label="Nome" autoComplete="off" autoFocus />
-      <TextField value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} label={profile?.hasPin ? 'Nuovo PIN (vuoto: resta quello di prima)' : 'PIN (facoltativo, 4-8 cifre)'}
+      <TextField value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 4))} label={profile?.hasPin ? 'Nuovo PIN (vuoto: resta quello di prima)' : 'PIN (facoltativo, 4 cifre)'}
         type="password" autoComplete="new-password" onDone={() => send(pin || undefined)} />
       {error && <div style={{ color: 'var(--danger)', fontSize: 14 }}>{error}</div>}
       <ActionButton text="Salva" primary onClick={() => send(pin || undefined)} style={{ width: '100%' }} />

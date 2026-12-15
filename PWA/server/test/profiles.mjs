@@ -26,6 +26,7 @@ try {
   await call('/api/ops','POST',{ops:[{op:'favorite',streamId:5,on:true},{op:'myList',key:'m:1',on:true}]},t)
   ;[s,p]=await call('/api/profiles','POST',{name:'Bimbi',pin:'1234'},t); assert(s===200&&p.profiles.length===2&&p.profiles[1].hasPin&&p.profiles[1].pinLength===4,'add with pin')
   ;[s]=await call('/api/profiles','POST',{name:'x',pin:'12'},t); assert(s===400,'bad pin rejected')
+  ;[s]=await call('/api/profiles','POST',{name:'x',pin:'12345'},t); assert(s===400,'pin over 4 digits rejected')
   ;[s]=await call('/api/profiles/1/use','POST',{pin:'0000'},t); assert(s===403,'wrong pin')
   ;[s,p]=await call('/api/profiles/1/use','POST',{pin:'1234'},t); assert(s===200&&p.current===1&&p.state.favorites.length===0,'switch: empty state')
   await call('/api/ops','POST',{ops:[{op:'favorite',streamId:9,on:true},{op:'hideAdult',on:true}]},t)

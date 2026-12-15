@@ -35,7 +35,7 @@ function cleanName(raw: unknown): string {
 function hashPin(raw: unknown): string | undefined {
   const pin = String(raw ?? '')
   if (pin === '') return undefined
-  if (!/^\d{4,8}$/.test(pin)) throw new ProfileError('Il PIN deve avere da 4 a 8 cifre.')
+  if (!/^\d{4}$/.test(pin)) throw new ProfileError('Il PIN deve avere 4 cifre.')
   const salt = randomBytes(16)
   return `scrypt$${salt.toString('hex')}$${scryptSync(pin, salt, 32).toString('hex')}`
 }
