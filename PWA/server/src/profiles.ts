@@ -8,8 +8,9 @@ import { getMeta, setMeta, removeProfileData } from './db.ts'
 
 export class ProfileError extends Error {}
 
-type Stored = { id: number; name: string; pin?: string }
-export type Profile = { id: number; name: string; hasPin: boolean }
+// pinLength lets the apps confirm the PIN on the last digit; PINs from before it learn it on the first right entry.
+type Stored = { id: number; name: string; pin?: string; pinLength?: number }
+export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number }
 
 const MAX = 8
 
@@ -21,7 +22,7 @@ function stored(username: string): Stored[] {
 }
 
 const save = (list: Stored[]) => setMeta('profiles', JSON.stringify(list))
-const view = (p: Stored): Profile => ({ id: p.id, name: p.name, hasPin: !!p.pin })
+const view = (p: Stored): Profile => ({ id: p.id, name: p.name, hasPin: !!p.pin, ...(p.pin && p.pinLength ? { pinLength: p.pinLength } : {}) })
 
 export const profiles = (username: string): Profile[] => stored(username).map(view)
 
@@ -38,6 +39,8 @@ function hashPin(raw: unknown): string | undefined {
   const salt = randomBytes(16)
   return `scrypt$${salt.toString('hex')}$${scryptSync(pin, salt, 32).toString('hex')}`
 }
+
+const pinLength = (raw: unknown) => String(raw ?? '').length || undefined
 
 export function pinMatches(p: { pin?: string }, raw: unknown): boolean {
   if (!p.pin) return true
@@ -58,14 +61,19 @@ export function addProfile(username: string, name: unknown, pin: unknown): Profi
   if (list.length >= MAX) throw new ProfileError(`Al massimo ${MAX} profili per account.`)
   const n = cleanName(name)
   if (list.some((p) => p.name.toLowerCase() === n.toLowerCase())) throw new ProfileError('Esiste già un profilo con questo nome.')
-  const p: Stored = { id: Math.max(...list.map((x) => x.id)) + 1, name: n, pin: hashPin(pin) }
+  const p: Stored = { id: Math.max(...list.map((x) => x.id)) + 1, name: n, pin: hashPin(pin), pinLength: pinLength(pin) }
   save([...list, p])
   return view(p)
 }
 
 /** True when [pin] opens profile [id] (always, without a PIN). */
 export function canUse(username: string, id: number, pin: unknown): boolean {
-  return pinMatches(find(username, id), pin)
+  const list = stored(username)
+  const p = list.find((x) => x.id === id)
+  if (!p) throw new ProfileError('Profilo non trovato.')
+  if (!pinMatches(p, pin)) return false
+  if (p.pin && !p.pinLength) { p.pinLength = pinLength(pin); save(list) }
+  return true
 }
 
 /** Name and PIN of a profile; [pin] undefined keeps the PIN, "" removes it. */
@@ -76,7 +84,7 @@ export function editProfile(username: string, id: number, name: unknown, pin: un
   const n = cleanName(name)
   if (list.some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) throw new ProfileError('Esiste già un profilo con questo nome.')
   p.name = n
-  if (pin !== undefined) p.pin = hashPin(pin)
+  if (pin !== undefined) { p.pin = hashPin(pin); p.pinLength = pinLength(pin) }
   save(list)
 }
 

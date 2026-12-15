@@ -43,19 +43,27 @@ function Avatar({ profile, selected, size = 88 }: { profile: Profile; selected?:
   )
 }
 
-/** Asks the PIN; [onPin] throws on a wrong one and the message is shown. */
+/** Asks the PIN and confirms it by itself at the last digit (Invio for PINs whose length the server doesn't know yet);
+ *  [onPin] throws on a wrong one and the message is shown. */
 function PinDialog({ profile, onClose, onPin, title }: { profile: Profile | null; onClose: () => void; onPin: (pin: string) => Promise<void>; title?: string }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const close = () => { setPin(''); setError(null); onClose() }
-  const done = async () => {
-    try { await onPin(pin); setPin(''); setError(null) } catch (e) { setPin(''); setError((e as Error).message) }
+  const done = async (value = pin) => {
+    if (busy || value === '') return
+    setBusy(true)
+    try { await onPin(value); setPin(''); setError(null) } catch (e) { setPin(''); setError((e as Error).message) } finally { setBusy(false) }
+  }
+  const change = (v: string) => {
+    const digits = v.replace(/\D/g, '').slice(0, 8)
+    setPin(digits)
+    if (digits.length === profile?.pinLength) done(digits)
   }
   return (
     <FormDialog open={profile != null} onClose={close} title={title ?? `PIN di ${profile?.name ?? ''}`}>
-      <TextField value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} label="PIN" type="password" inputMode="numeric" autoComplete="off" onDone={done} autoFocus />
+      <TextField value={pin} onChange={change} label="PIN" type="password" inputMode="numeric" autoComplete="off" onDone={() => done()} autoFocus />
       {error && <div style={{ color: 'var(--danger)', fontSize: 14 }}>{error}</div>}
-      <ActionButton text="Conferma" primary onClick={done} style={{ width: '100%' }} />
     </FormDialog>
   )
 }

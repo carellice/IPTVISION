@@ -1251,7 +1251,13 @@ public partial class MainWindow : Window
 
     private async void ProfilePin_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.LockedProfile is { } p && !_vm.ProfileBusy) await _vm.SwitchProfileAsync(p, ProfilePinBox.Password);
+        if (_vm.LockedProfile is { } p && !_vm.ProfileBusy && ProfilePinBox.Password.Length > 0) await _vm.SwitchProfileAsync(p, ProfilePinBox.Password);
+    }
+
+    /// <summary>All'ultima cifra il PIN parte da solo; se il server non ne sa ancora la lunghezza resta Invio.</summary>
+    private void ProfilePinBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_vm.LockedProfile is { PinLength: > 0 } p && ProfilePinBox.Password.Length == p.PinLength) ProfilePin_Click(sender, e);
     }
 
     private async void ConnectServer_Click(object sender, RoutedEventArgs e)

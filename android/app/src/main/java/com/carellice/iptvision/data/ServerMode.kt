@@ -26,8 +26,8 @@ class ServerException(message: String) : Exception(message)
 
 data class ServerLogin(val username: String, val token: String, val hasXtream: Boolean)
 
-/** Un profilo dell'account del server: preferiti, Continua a guardare e La mia lista suoi. */
-data class Profile(val id: Int, val name: String, val hasPin: Boolean)
+/** Un profilo dell'account del server: preferiti, Continua a guardare e La mia lista suoi; [pinLength] 0 se il server non la conosce. */
+data class Profile(val id: Int, val name: String, val hasPin: Boolean, val pinLength: Int = 0)
 
 /** Profili dell'account e quello in uso su questo dispositivo, da {"current", "profiles"} del server. */
 data class Profiles(val current: Int, val list: List<Profile>) {
@@ -35,7 +35,7 @@ data class Profiles(val current: Int, val list: List<Profile>) {
         fun from(o: JSONObject): Profiles {
             val a = o.optJSONArray("profiles") ?: JSONArray()
             return Profiles(o.optInt("current"), (0 until a.length()).map { i ->
-                a.getJSONObject(i).let { Profile(it.getInt("id"), it.getString("name"), it.optBoolean("hasPin")) }
+                a.getJSONObject(i).let { Profile(it.getInt("id"), it.getString("name"), it.optBoolean("hasPin"), it.optInt("pinLength")) }
             })
         }
     }

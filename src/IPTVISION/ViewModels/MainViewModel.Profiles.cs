@@ -6,7 +6,7 @@ using IPTVISION.Services;
 namespace IPTVISION.ViewModels;
 
 /// <summary>Un profilo dell'account del server di casa: preferiti, Continua a guardare, La mia lista e "Nascondi XXX" suoi.</summary>
-public sealed record ServerProfile(int Id, string Name, bool HasPin)
+public sealed record ServerProfile(int Id, string Name, bool HasPin, int PinLength = 0)
 {
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
 }
@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     private void ShowProfiles(JsonObject o)
     {
         Profiles = (o["profiles"] as JsonArray)?.OfType<JsonObject>()
-            .Select(p => new ServerProfile((int?)p["id"] ?? 0, (string?)p["name"] ?? "", (bool?)p["hasPin"] ?? false)).ToList() ?? [];
+            .Select(p => new ServerProfile((int?)p["id"] ?? 0, (string?)p["name"] ?? "", (bool?)p["hasPin"] ?? false, (int?)p["pinLength"] ?? 0)).ToList() ?? [];
         CurrentProfileId = (int?)o["current"] ?? 0;
     }
 

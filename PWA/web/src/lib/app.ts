@@ -286,7 +286,7 @@ export const setGrid = (s: Section, v: boolean) => updateSettings({ grids: { ...
 
 // --- session and account ---------------------------------------------------------------------------
 
-export type Profile = { id: number; name: string; hasPin: boolean }
+export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number }
 type ProfilesView = { current: number; profiles: Profile[] }
 
 export async function loadProfiles(): Promise<ProfilesView> {

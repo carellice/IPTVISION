@@ -81,7 +81,7 @@ fun ProfilePicker(vm: AppViewModel) {
             if (mode == "switch") ActionButton("Annulla", null) { vm.openProfilePicker(false) }
         }
     }
-    locked?.let { p -> PinDialog(vm, "PIN di ${p.name}", onDismiss = { locked = null; vm.profileError = null }) { pin -> vm.switchProfile(p, pin) { locked = null } } }
+    locked?.let { p -> PinDialog(vm, "PIN di ${p.name}", p.pinLength, onDismiss = { locked = null; vm.profileError = null }) { pin -> vm.switchProfile(p, pin) { locked = null } } }
 }
 
 @Composable
@@ -109,16 +109,16 @@ private fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composabl
 
 private fun digits(s: String) = s.filter { it.isDigit() }.take(8)
 
-/** Chiede il PIN; un PIN sbagliato resta come errore in vm.profileError. */
+/** Chiede il PIN e lo conferma da solo all'ultima cifra (con Invio se il server non ne conosce ancora la lunghezza);
+ *  un PIN sbagliato resta come errore in vm.profileError. */
 @Composable
-private fun PinDialog(vm: AppViewModel, title: String, onDismiss: () -> Unit, onPin: (String) -> Unit) {
+private fun PinDialog(vm: AppViewModel, title: String, pinLength: Int, onDismiss: () -> Unit, onPin: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
-    val done = { onPin(pin); pin = "" }
+    val done = { if (pin.isNotEmpty() && !vm.profileBusy) { onPin(pin); pin = "" } }
     FormDialog(title, onDismiss) {
-        Field(pin, { pin = digits(it) }, "PIN", null, KeyboardType.NumberPassword, password = true, done = done, autoFocus = true)
+        Field(pin, { pin = digits(it); if (pin.length == pinLength) done() }, "PIN", null, KeyboardType.NumberPassword, password = true, done = done, autoFocus = true)
         vm.profileError?.let { Text(it, color = C.Danger, fontSize = 14.sp) }
         if (vm.profileBusy) Loading(null, Modifier.fillMaxWidth().padding(8.dp))
-        else ActionButton("Conferma", null, primary = true, modifier = Modifier.fillMaxWidth()) { done() }
     }
 }
 
@@ -157,7 +157,7 @@ fun ProfilesGroup(vm: AppViewModel, group: @Composable (String) -> Unit) {
     if (adding) EditDialog(vm, null) { adding = false }
     editing?.let { p -> EditDialog(vm, p) { editing = null } }
     removing?.let { p ->
-        if (p.hasPin) PinDialog(vm, "Elimina ${p.name}", onDismiss = { removing = null }) { pin -> vm.removeProfile(p, pin) { removing = null } }
+        if (p.hasPin) PinDialog(vm, "Elimina ${p.name}", p.pinLength, onDismiss = { removing = null }) { pin -> vm.removeProfile(p, pin) { removing = null } }
         else FormDialog("Elimina ${p.name}", { removing = null }) {
             Text("Vanno via i suoi preferiti, Continua a guardare e La mia lista.", color = C.Text2, fontSize = 14.sp)
             vm.profileError?.let { Text(it, color = C.Danger, fontSize = 14.sp) }

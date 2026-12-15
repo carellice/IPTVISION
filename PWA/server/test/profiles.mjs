@@ -24,7 +24,7 @@ try {
   const t=u.token
   let [,p]=await call('/api/profiles','GET',null,t); assert(p.profiles.length===1&&p.current===0,'main profile only')
   await call('/api/ops','POST',{ops:[{op:'favorite',streamId:5,on:true},{op:'myList',key:'m:1',on:true}]},t)
-  ;[s,p]=await call('/api/profiles','POST',{name:'Bimbi',pin:'1234'},t); assert(s===200&&p.profiles.length===2&&p.profiles[1].hasPin,'add with pin')
+  ;[s,p]=await call('/api/profiles','POST',{name:'Bimbi',pin:'1234'},t); assert(s===200&&p.profiles.length===2&&p.profiles[1].hasPin&&p.profiles[1].pinLength===4,'add with pin')
   ;[s]=await call('/api/profiles','POST',{name:'x',pin:'12'},t); assert(s===400,'bad pin rejected')
   ;[s]=await call('/api/profiles/1/use','POST',{pin:'0000'},t); assert(s===403,'wrong pin')
   ;[s,p]=await call('/api/profiles/1/use','POST',{pin:'1234'},t); assert(s===200&&p.current===1&&p.state.favorites.length===0,'switch: empty state')
@@ -32,7 +32,7 @@ try {
   let [,st]=await call('/api/state','GET',null,t); assert(st.favorites.join()==='9'&&st.hideAdult===true,'profile 1 own data')
   ;[s]=await call('/api/profiles/0','POST',{name:'y'},t); assert(s===403,'edit only current')
   ;[s,p]=await call('/api/profiles/0/use','POST',{},t); assert(p.state.favorites.join()==='5'&&p.state.hideAdult===false&&'m:1' in p.state.myList,'main data intact')
-  ;[s,p]=await call('/api/profiles/0','POST',{name:'Papà',pin:'5678'},t); assert(s===200&&p.profiles[0].name==='Papà'&&p.profiles[0].hasPin,'edit main')
+  ;[s,p]=await call('/api/profiles/0','POST',{name:'Papà',pin:'5678'},t); assert(s===200&&p.profiles[0].name==='Papà'&&p.profiles[0].hasPin&&p.profiles[0].pinLength===4,'edit main')
   ;[s]=await call('/api/profiles/1/delete','POST',{pin:'1'},t); assert(s===403,'delete wrong pin')
   ;[s,p]=await call('/api/profiles/1/delete','POST',{pin:'1234'},t); assert(s===200&&p.profiles.length===1,'delete')
   ;[s]=await call('/api/profiles/0/delete','POST',{pin:'5678'},t); assert(s===400,'cannot delete current/main')

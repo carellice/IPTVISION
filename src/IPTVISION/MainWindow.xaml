@@ -2789,14 +2789,13 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <!-- PIN: il campo ha già il focus, si scrive subito. -->
+                <!-- PIN: il campo ha già il focus, si scrive subito e si conferma da solo all'ultima cifra. -->
                 <StackPanel Width="300" Visibility="{Binding IsPinStep, Converter={StaticResource BoolToVis}}">
                     <TextBlock FontSize="15" HorizontalAlignment="Center" Margin="0,0,0,12" Foreground="{StaticResource TextSecondaryBrush}">
                         <Run Text="PIN di" /> <Run Text="{Binding LockedProfile.Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                     </TextBlock>
-                    <PasswordBox x:Name="ProfilePinBox" Style="{StaticResource PasswordInput}" KeyDown="ProfilePinBox_KeyDown" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="Conferma" Click="ProfilePin_Click" Margin="0,12,0,0"
-                            IsEnabled="{Binding ProfileBusy, Converter={StaticResource InvertBool}}" HorizontalAlignment="Stretch" />
+                    <PasswordBox x:Name="ProfilePinBox" Style="{StaticResource PasswordInput}" KeyDown="ProfilePinBox_KeyDown"
+                                 PasswordChanged="ProfilePinBox_PasswordChanged" />
                 </StackPanel>
                 <TextBlock Text="{Binding ProfileError}" Foreground="#FFB3BA" FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0"
                            Visibility="{Binding ProfileError, Converter={StaticResource NullToVis}}" />
