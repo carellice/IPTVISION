@@ -434,7 +434,7 @@ info "${B}Crea il tuo account:${R} apri IPTVISION e tocca \"Creane uno\"."
 [ -n "$INVITE_CODE" ] && info "Codice invito: ${B}$INVITE_CODE${R} (lo trovi anche in $ENV_FILE)"
 info "Poi inserisci il tuo account IPTV (Xtream Codes): resta sul server, i dispositivi non lo vedono mai."
 echo
-info "${B}App IPTVISION (Android, Windows, TV LG e Samsung):${R}"
+info "${B}App IPTVISION (Android e Windows):${R}"
 info "  Impostazioni → Server di casa → indirizzo ${B}http://$LAN_IP:$PORT${R}"
 [ "$URL_PHONE" != "http://$LAN_IP:$PORT" ] && info "  fuori casa, con Tailscale: $URL_PHONE"
 info "  poi accedi con lo stesso account: canali, film e serie passano da questo server."

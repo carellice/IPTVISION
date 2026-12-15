@@ -99,7 +99,7 @@ export function SettingsSection() {
         <Info label="Accesso" value={app.username} />
         <div style={{ padding: '6px 0' }}><NetworkStatus detail /></div>
         <Text>
-          Per guardare dalle app IPTVISION di Android, Windows o dei TV LG e Samsung passando da questo server, apri nelle loro
+          Per guardare dalle app IPTVISION di Android o Windows passando da questo server, apri nelle loro
           impostazioni "Server di casa" e scrivi <b style={{ color: 'var(--text)' }}>{address}</b> (oppure l'indirizzo IP del server
           con la porta), poi accedi con questo stesso account.
         </Text>

@@ -6,7 +6,7 @@ server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker). Fa due cose:
 - **IPTVISION nel browser**: dal telefono, dal tablet o dal PC, anche installata come app.
   Ogni persona di casa ha il suo account, con il suo account IPTV, i suoi preferiti e il suo
   "Continua a guardare".
-- **Server di casa per le app IPTVISION** di Android, Windows e dei TV LG e Samsung: collegate al
+- **Server di casa per le app IPTVISION** di Android e Windows: collegate al
   server dalle loro impostazioni, liste, guida TV e preferiti passano da casa, mentre canali, film, serie e download arrivano dal provider direttamente sul dispositivo.
   L'account IPTV si inserisce solo sul server (i dispositivi ricevono l'indirizzo del flusso dal
   provider, quindi lo vedono passare). Preferiti e posizioni di ripresa sono gli stessi ovunque.
@@ -53,7 +53,7 @@ il proxy a `http://IP-del-server:8765`.
 
 ## App IPTVISION collegate al server di casa
 
-Su Android, Windows e TV LG/Samsung, in **Impostazioni → Server di casa → Collega il server**
+Su Android e Windows, in **Impostazioni → Server di casa → Collega il server**
 (oppure, alla prima apertura, **Usa il server di casa**):
 
 1. Indirizzo: dentro casa `192.168.1.10` (l'IP del server; se manca la porta l'app aggiunge

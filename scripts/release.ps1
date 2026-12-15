@@ -4,10 +4,8 @@
     2. compila l'app (self-contained, non serve installare .NET)
     3. crea il setup con Inno Setup
     4. compila l'APK Android (telefoni e Android TV), con la stessa versione
-    5. crea il pacchetto .ipk per i TV LG (webOS), con la stessa versione
-    6. crea il pacchetto .wgt per i TV Samsung (Tizen), dalla stessa app dei TV LG
-    7. commit + tag vX.Y.Z + push
-    8. crea la release su GitHub e carica setup, APK, .ipk e .wgt
+    5. commit + tag vX.Y.Z + push
+    6. crea la release su GitHub e carica setup e APK
 
   Uso:  release.bat [patch|minor|major] ["note della versione"]
 #>
@@ -26,9 +24,6 @@ $InstallerDir = Join-Path $Root 'dist\installer'
 $Iss = Join-Path $Root 'installer\IPTVISION.iss'
 $AndroidDir = Join-Path $Root 'android'
 $KeystoreProps = Join-Path $AndroidDir 'keystore.properties'
-$WebosDir = Join-Path $Root 'webos'
-$WebosAppInfo = Join-Path $WebosDir 'app\appinfo.json'
-$WebosVersionJs = Join-Path $WebosDir 'app\js\version.js'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
@@ -141,12 +136,6 @@ Write-Host "$old -> $version"
 $originalXml = $xml
 [IO.File]::WriteAllText($Csproj, $xml.Remove($match.Index, $match.Length).Insert($match.Index, "<Version>$version</Version>"), $Utf8)
 
-# webOS non legge il .csproj: la versione va scritta in appinfo.json e in version.js (mostrata nell'app).
-$originalAppInfo = [IO.File]::ReadAllText($WebosAppInfo)
-$originalVersionJs = [IO.File]::ReadAllText($WebosVersionJs)
-[IO.File]::WriteAllText($WebosAppInfo, ($originalAppInfo -replace '"version"\s*:\s*"[^"]*"', "`"version`": `"$version`""), $Utf8)
-[IO.File]::WriteAllText($WebosVersionJs, ($originalVersionJs -replace "IPTV\.VERSION = '[^']*'", "IPTV.VERSION = '$version'"), $Utf8)
-
 try {
     # ---------- Compilazione ----------
     Step 'Compilazione'
@@ -172,44 +161,9 @@ try {
     Copy-Item (Join-Path $AndroidDir 'app\build\outputs\apk\release\app-release.apk') $apk -Force -ErrorAction Stop
     $apkMb = '{0:N1}' -f ((Get-Item $apk).Length / 1MB)
     Write-Host "APK: $apk ($apkMb MB)"
-
-    # ---------- Chiave TMDB integrata ----------
-    # Sta in tmdb.key (escluso da git): Android e Windows la leggono da soli, le app TV da js/tmdbkey.js.
-    $TmdbKeyFile = Join-Path $Root 'tmdb.key'
-    $tmdbJs = Join-Path $WebosDir 'app\js\tmdbkey.js'
-    $tmdbKey = if (Test-Path $TmdbKeyFile) { ([IO.File]::ReadAllText($TmdbKeyFile)).Trim() } else { '' }
-    if (-not $tmdbKey) { Write-Host 'Attenzione: tmdb.key non trovato, le app non avranno la chiave TMDB integrata' -ForegroundColor Yellow }
-    [IO.File]::WriteAllText($tmdbJs, "IPTV.TMDB_KEY = '$tmdbKey';`n", $Utf8)
-
-    # ---------- TV LG (webOS) ----------
-    Step 'Pacchetto per TV LG (webOS)'
-    Push-Location $WebosDir
-    try {
-        # Gli strumenti di LG (ares-package) stanno in webos/node_modules.
-        if (-not (Test-Path (Join-Path $WebosDir 'node_modules\.bin\ares-package.cmd'))) { Run 'npm' @('ci', '--no-fund', '--no-audit') }
-        $ipkTmp = Join-Path $env:TEMP "iptvision-ipk-$version"
-        if (Test-Path $ipkTmp) { Remove-Item $ipkTmp -Recurse -Force }
-        Run (Join-Path $WebosDir 'node_modules\.bin\ares-package.cmd') @('app', '-o', $ipkTmp)
-    }
-    finally { Pop-Location }
-    $ipk = Join-Path $InstallerDir "IPTVISION-$version.ipk"
-    Copy-Item (Get-ChildItem $ipkTmp -Filter '*.ipk' | Select-Object -First 1).FullName $ipk -Force -ErrorAction Stop
-    Remove-Item $ipkTmp -Recurse -Force -ErrorAction SilentlyContinue
-    $ipkKb = '{0:N0}' -f ((Get-Item $ipk).Length / 1KB)
-    Write-Host "IPK: $ipk ($ipkKb KB)"
-
-    # ---------- TV Samsung (Tizen) ----------
-    # Pacchetto non firmato: lo firma installa-tv.bat con il certificato di chi installa.
-    Step 'Pacchetto per TV Samsung (Tizen)'
-    $wgt = Join-Path $InstallerDir "IPTVISION-$version.wgt"
-    Run 'node' @((Join-Path $Root 'tizen\tools\build.js'), '--wgt', $wgt)
-    $wgtKb = '{0:N0}' -f ((Get-Item $wgt).Length / 1KB)
-    Write-Host "WGT: $wgt ($wgtKb KB)"
 }
 catch {
     [IO.File]::WriteAllText($Csproj, $originalXml, $Utf8)
-    [IO.File]::WriteAllText($WebosAppInfo, $originalAppInfo, $Utf8)
-    [IO.File]::WriteAllText($WebosVersionJs, $originalVersionJs, $Utf8)
     Fail "$($_.Exception.Message)`nVersione riportata a $old."
 }
 
@@ -229,8 +183,6 @@ $Notes
 ---
 **Windows:** scarica ``IPTVISION-Setup-$version.exe`` e avvialo (non servono permessi di amministratore).
 **Android e Android TV:** scarica ``IPTVISION-$version.apk`` sul dispositivo e aprilo (consenti l'installazione da origini sconosciute).
-**TV LG (webOS):** installa ``IPTVISION-$version.ipk`` dal PC con la modalità sviluppatore attiva (guida nel README).
-**TV Samsung (Tizen):** avvia ``tizen\installa-tv.bat``: scarica ``IPTVISION-$version.wgt``, lo firma e lo installa (guida nel README).
 Chi ha già IPTVISION riceve l'aggiornamento direttamente dall'app (Impostazioni → Aggiornamenti).
 "@
 [IO.File]::WriteAllText($notesFile, $body, $Utf8)
@@ -245,7 +197,7 @@ Run git @('push', 'origin', $tag)
 
 # ---------- Release GitHub ----------
 Step 'Pubblicazione release su GitHub'
-Run gh @('release', 'create', $tag, $setup, $apk, $ipk, $wgt, '--title', "IPTVISION $version", '--notes-file', $notesFile, '--latest')
+Run gh @('release', 'create', $tag, $setup, $apk, '--title', "IPTVISION $version", '--notes-file', $notesFile, '--latest')
 Remove-Item $notesFile -ErrorAction SilentlyContinue
 
 $url = (gh release view $tag --json url -q .url)

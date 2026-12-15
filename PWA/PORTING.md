@@ -5,7 +5,7 @@ tablet/TV one). Every row: native source → web file → status (`todo`, `done`
 compared with the native app). Native paths are relative to
 `android/app/src/main/java/com/carellice/iptvision/`.
 
-The same server also serves the native apps in "server mode" (Android, Windows, LG and Samsung TV):
+The same server also serves the native apps in "server mode" (Android, Windows):
 see the last section.
 
 ## Screens and routes
@@ -141,4 +141,3 @@ server. Favorites and positions: `GET /api/state` (same shape as `positions.json
 |---|---|---|
 | Android | `data/ServerMode.kt`, `ui/ServerScreen.kt`, `AppViewModel.kt`, `ui/SearchSettings.kt`, `res/xml/network_security_config.xml` | done |
 | Windows | `Services/ServerMode.cs`, `ViewModels/MainViewModel.Server.cs`, `MainWindow.xaml` | done |
-| LG / Samsung TV | `webos/app/js/server.js`, `webos/app/js/app.js`, `webos/app/js/store.js` | done |
