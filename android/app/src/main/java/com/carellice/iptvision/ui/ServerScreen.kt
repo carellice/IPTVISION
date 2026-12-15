@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Section
 
-/** Come esce su Internet il server di casa: pallino verde con la VPN attiva, rosso senza, e paese e indirizzo. */
+/** Come esce su Internet questo dispositivo: pallino verde con la VPN attiva, rosso senza, e paese e indirizzo. */
 @Composable
 fun ServerNetworkLine(vm: AppViewModel, modifier: Modifier = Modifier) {
     val n = vm.serverNetwork ?: return

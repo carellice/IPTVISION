@@ -25,7 +25,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _serverBusy;
     [ObservableProperty] private string? _serverError;
     [ObservableProperty] private string? _serverStatus;
-    /// <summary>Rete del server di casa, per esempio "VPN attiva · Svizzera · 185.1.2.3"; null senza server.</summary>
+    /// <summary>Rete di questo PC, per esempio "VPN attiva · Svizzera · 185.1.2.3"; null finché non si sa.</summary>
     [ObservableProperty] private string? _serverNetwork;
     /// <summary>Colore del pallino: verde con la VPN attiva, rosso senza, grigio se non si sa.</summary>
     [ObservableProperty] private string _serverNetworkColor = "#5C6473";
@@ -39,40 +39,30 @@ public sealed partial class MainViewModel
         ServerAddress = _settings.HomeServer ?? "";
         // Le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
         _serverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _serverTimer.Tick += (_, _) => { if (IsVpnBlocked || !_started) return; _ = FlushServerOpsAsync(); _ = PullServerAsync(); _ = LoadServerNetworkAsync(); };
+        _serverTimer.Tick += (_, _) => { if (IsVpnBlocked || !_started) return; _ = LoadServerNetworkAsync(); if (IsHomeServer) { _ = FlushServerOpsAsync(); _ = PullServerAsync(); } };
         _serverTimer.Start();
     }
 
     /// <summary>Server di casa all'avvio (con "Solo con la VPN", dopo la verifica): profili, novità e rete.</summary>
     private void StartServer()
     {
+        _ = LoadServerNetworkAsync();
         if (!IsHomeServer) return;
         _profilesPending = true;
         _ = LoadProfilesAsync(atStart: true);
         _ = PullServerAsync(force: true);
-        _ = LoadServerNetworkAsync();
     }
 
     /// <summary>
-    /// Da dove arrivano i flussi (server di casa o, con il flusso diretto, questo PC) e se quella rete
-    /// esce su Internet con la VPN o no, con paese e indirizzo.
+    /// Se questo PC esce su Internet con la VPN o no, con paese e indirizzo: da qui arrivano i flussi.
+    /// La VPN è compito del dispositivo, il server di casa non ne ha.
     /// </summary>
-    private async Task LoadServerNetworkAsync()
+    private async Task LoadServerNetworkAsync() => ShowNetwork(await ServerApi.OwnNetworkAsync());
+
+    private void ShowNetwork((string Label, bool? Vpn) n)
     {
-        if (_settings.HomeServer is not { } url) { ServerNetwork = null; return; }
-        try
-        {
-            var n = await ServerApi.NetworkAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
-            var direct = n["direct"] is JsonValue d && d.TryGetValue<bool>(out var dd) && dd;
-            var (label, vpn) = direct ? await ServerApi.OwnNetworkAsync()
-                : ((string?)n["label"] ?? "", n["vpn"] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : (bool?)null);
-            ServerNetwork = (direct ? "Flusso diretto · " : "Flusso dal server · ") + label;
-            ServerNetworkColor = vpn is { } on ? (on ? "#3DDC97" : "#FF5D6C") : "#5C6473";
-        }
-        catch (ServerException)
-        {
-            ServerNetwork = null;
-        }
+        ServerNetwork = n.Label;
+        ServerNetworkColor = n.Vpn is { } on ? (on ? "#3DDC97" : "#FF5D6C") : "#5C6473";
     }
 
     private void NotifyServer()
@@ -250,7 +240,6 @@ public sealed partial class MainViewModel
         RestoreOwnPassword();
         _ = ServerApi.LogoutAsync(url, token);
         ServerStatus = null;
-        ServerNetwork = null;
         if (_settings.HasAccount) await InitializeAsync();
     }
 

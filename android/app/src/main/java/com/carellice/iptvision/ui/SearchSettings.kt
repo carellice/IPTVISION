@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
@@ -48,13 +50,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -202,27 +201,16 @@ private fun Hit(title: String, meta: String, kind: String, url: String?, initial
 
 // ---------- Impostazioni ----------
 
-/** Le sezioni delle impostazioni, nell'ordine della pagina: i pulsanti in alto portano a ognuna. */
-private val settingsGroups = listOf("Account e server", "Opzioni", "App")
-
 @Composable
 fun SettingsSection(vm: AppViewModel) {
     @Suppress("UNUSED_VARIABLE") val sv = vm.settingsVersion // le preferenze non sono osservabili: si ridisegna a ogni modifica
     val scroll = rememberScrollState()
     ScrollTopEffect(vm) { scroll.scrollTo(0) }
-    // Dove inizia ogni sezione nella pagina, per arrivarci con un tocco.
-    val marks = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val group: @Composable (String) -> Unit = { title ->
-        Group(title, Modifier.onGloballyPositioned { marks[title] = it.positionInParent().y.toInt() })
-    }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).widthIn(max = 760.dp)) {
         SectionTitle("Impostazioni")
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            settingsGroups.forEach { g -> Pill(g, false) { marks[g]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } } }
-        }
+        VSpace(8.dp)
 
-        group("Account e server")
+        Group("Account e server") {
         Sub("Account IPTV")
         Info("Server", vm.settings.server ?: "")
         Info("Utente", vm.settings.username ?: "")
@@ -234,9 +222,10 @@ fun SettingsSection(vm: AppViewModel) {
         // Se questo dispositivo esce con la VPN o no: da qui arrivano canali, film e serie.
         ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
+        }
 
         // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
-        group("Opzioni")
+        Group("Opzioni") {
         Toggle("Cerca aggiornamenti all'avvio", null, vm.settings.autoCheckUpdates) {
             vm.settings.autoCheckUpdates = it
             vm.refreshUi()
@@ -275,8 +264,9 @@ fun SettingsSection(vm: AppViewModel) {
         Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {
             vm.setGroupQualities(it)
         }
+        }
 
-        group("App")
+        Group("App") {
         Info("Versione", UpdateService.currentVersion)
         val u = vm.update
         if (u != null) {
@@ -293,6 +283,7 @@ fun SettingsSection(vm: AppViewModel) {
             else ActionButton("Cerca aggiornamenti", Icons.Default.SystemUpdate) { vm.checkUpdates(silent = false) }
             ActionButton("Aggiorna liste e guida", Icons.Default.Refresh) { vm.refreshAll() }
             ActionButton("Svuota cache", Icons.Default.Delete) { vm.clearCache() }
+        }
         }
         VSpace(8.dp)
         Text(
@@ -356,14 +347,19 @@ private fun ListsGroup(vm: AppViewModel) {
     ActionButton("Aggiungi lista", Icons.Default.List, modifier = Modifier.padding(vertical = 6.dp)) { vm.addList() }
 }
 
-/** Inizio di una sezione: titolo grande con una linea sopra, così le sezioni si distinguono a colpo d'occhio. */
+/** Una sezione a fisarmonica, chiusa all'inizio: un tocco sul titolo la apre o la chiude. */
 @Composable
-private fun Group(title: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(top = 26.dp, bottom = 8.dp)) {
-        androidx.compose.foundation.layout.Box(Modifier.padding(bottom = 14.dp).fillMaxWidth().height(1.dp).background(C.StrokeStrong))
-        if (Skin.nothing) Text(title.uppercase(), color = C.Text, fontSize = 14.sp, fontFamily = Nothing.Mono, letterSpacing = 0.9.sp)
-        else Text(title, color = C.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+private fun Group(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).tvClickable(focusScale = 1.01f) { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (Skin.nothing) Text(title.uppercase(), color = C.Text, fontSize = 14.sp, fontFamily = Nothing.Mono, letterSpacing = 0.9.sp, modifier = Modifier.weight(1f))
+        else Text(title, color = C.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = C.Text2)
     }
+    if (open) Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), content = content)
 }
 
 /** Titoletto dentro una sezione (Liste IPTV, Profili, TMDB). */

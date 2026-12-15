@@ -82,14 +82,10 @@ public static class ServerApi
     public static Task<JsonObject> OpsAsync(string url, string token, JsonArray ops) =>
         CallAsync(url, HttpMethod.Post, "/api/ops", token, new JsonObject { ["ops"] = ops });
 
-    /// <summary>Come esce su Internet il server di casa: "label" pronto da mostrare e "vpn" (true, false o null).</summary>
-    public static Task<JsonObject> NetworkAsync(string url, string token) =>
-        CallAsync(url, HttpMethod.Get, "/api/network", token, null);
-
     private static readonly HttpClient Public = new() { Timeout = TimeSpan.FromSeconds(8) };
 
     /// <summary>
-    /// Come esce su Internet questo PC (con il flusso diretto è la rete che conta), come lo fa il server:
+    /// Come esce su Internet questo PC (la VPN è sua, non del server di casa):
     /// prima Surfshark, che dice anche se è una sua VPN, poi un servizio generico. ("label", vpn: true/false/null).
     /// </summary>
     public static async Task<(string Label, bool? Vpn)> OwnNetworkAsync()

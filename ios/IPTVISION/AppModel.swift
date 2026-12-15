@@ -149,7 +149,7 @@ final class AppModel: ObservableObject {
     @Published var serverBusy = false
     @Published var serverError: String?
     @Published var serverSyncedAt: Date?
-    /// Da dove arrivano i flussi e come escono su Internet: per esempio "Flusso dal server · VPN attiva · Svizzera · 185.1.2.3".
+    /// Come esce su Internet questo dispositivo, da cui arrivano i flussi: per esempio "VPN attiva · Svizzera · 185.1.2.3".
     @Published var serverNetwork: String?
     private var pendingOps: [[String: Any]] = []
     /// Il player registra qui come salvare il punto raggiunto, così la sincronizzazione lo include.
@@ -176,6 +176,7 @@ final class AppModel: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.checkVpn()
+                if !self.requireVpn { await self.loadServerNetwork() } // con l'opzione accesa la rete l'ha appena letta checkVpn
                 if self.homeServer != nil && !self.vpnBlocked { await self.syncServer() }
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
@@ -203,8 +204,8 @@ final class AppModel: ObservableObject {
         if account != nil { Task { await loadLive(refresh: false) }; prewarmCatalog() }
     }
 
-    /// La VPN che conta è quella da cui escono i flussi: del server di casa, o di questo iPhone con il flusso
-    /// diretto o senza server. Surfshark dice se è una sua VPN; se non lo sa, vale una VPN accesa sull'iPhone.
+    /// La VPN che conta è quella di questo iPhone (il server di casa non ne ha più): Surfshark dice se è
+    /// una sua VPN; se non lo sa, vale una VPN accesa sull'iPhone.
     func checkVpn() async {
         guard requireVpn else {
             VpnGate.closed = false
@@ -214,11 +215,9 @@ final class AppModel: ObservableObject {
         }
         guard !vpnChecking else { return }
         vpnChecking = true
-        var vpn: Bool?
-        var server: [String: Any]?
-        if let home = homeServer, let token = account?.password { server = try? await ServerApi.network(home, token: token) }
-        if let server, !(server["direct"] as? Bool ?? false) { vpn = server["vpn"] as? Bool }
-        else { vpn = await ServerApi.ownNetwork().vpn }
+        let own = await ServerApi.ownNetwork()
+        serverNetwork = own.label
+        let vpn = own.vpn
         vpnChecking = false
         guard requireVpn else { await checkVpn(); return }
         vpnBlocked = !(vpn ?? Self.deviceVpn())
@@ -431,7 +430,6 @@ final class AppModel: ObservableObject {
         AppSettings.ownAccount = nil
         serverLists = []
         serverSyncedAt = nil
-        serverNetwork = nil
     }
 
     func loadServerLists() async {
@@ -439,18 +437,9 @@ final class AppModel: ObservableObject {
         do { serverLists = try await ServerApi.lists(home, token: token) } catch { serverError = error.localizedDescription }
     }
 
-    /// Da dove arrivano i flussi: dal server di casa o, con il flusso diretto, su questo dispositivo, che allora
-    /// mostra la sua rete (la VPN che conta è la sua).
+    /// Come esce su Internet questo dispositivo: la VPN è sua, il server di casa non ne ha.
     func loadServerNetwork() async {
-        guard let home = homeServer, let token = account?.password else { serverNetwork = nil; return }
-        guard let n = try? await ServerApi.network(home, token: token) else { serverNetwork = nil; return }
-        let direct = n["direct"] as? Bool ?? false
-        if direct {
-            let own = await ServerApi.ownNetwork()
-            serverNetwork = "Flusso diretto · " + own.label
-        } else {
-            serverNetwork = "Flusso dal server · " + (n["label"] as? String ?? "")
-        }
+        serverNetwork = await ServerApi.ownNetwork().label
     }
 
     /// Col server di casa la lista in uso è cambiata: liste e guida ripartono da zero, il gettone resta.

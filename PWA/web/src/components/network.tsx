@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api.ts'
+import { type NetworkInfo, deviceNetwork } from '../lib/network.ts'
 
-// How the home server goes out to the Internet: through the VPN or not, country and address.
-
-type NetworkInfo = { vpn: boolean | null; label: string; ip: string | null; isp: string | null; city: string | null }
+// How this device goes out to the Internet: through the VPN or not, country and address.
 
 let last: NetworkInfo | null = null
 
@@ -13,7 +11,7 @@ function useNetwork(): NetworkInfo | null {
     let alive = true
     const load = () => {
       if (document.visibilityState !== 'visible') return
-      api<NetworkInfo>('/api/network').then((n) => { last = n; if (alive) setInfo(n) }).catch(() => { /* next time */ })
+      deviceNetwork().then((n) => { last = n; if (alive) setInfo(n) }).catch(() => { /* next time */ })
     }
     load()
     const t = setInterval(load, 60_000)
@@ -25,7 +23,7 @@ function useNetwork(): NetworkInfo | null {
 
 export const vpnColor = (vpn: boolean | null) => (vpn === true ? '#3DDC97' : vpn === false ? 'var(--danger)' : 'var(--text3)')
 
-/** A dot (green VPN on, red VPN off) and the line from the server. */
+/** A dot (green VPN on, red VPN off) and the line about this device's network. */
 export function NetworkStatus({ detail = false }: { detail?: boolean }) {
   const n = useNetwork()
   if (!n) return null

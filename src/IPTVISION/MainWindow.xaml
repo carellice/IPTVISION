@@ -1040,14 +1040,38 @@
                             </Grid>
                             <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,0,18,18">
                                 <StackPanel x:Name="SettingsStack">
-                                    <!-- Le sezioni in ordine: un clic porta a ognuna. -->
-                                    <WrapPanel Margin="0,8,0,0">
-                                        <Button Style="{StaticResource SecondaryButton}" Content="Account e server" Tag="SetAccount" Click="SettingsJump_Click" Margin="0,0,6,6" />
-                                        <Button Style="{StaticResource SecondaryButton}" Content="Opzioni" Tag="SetOptions" Click="SettingsJump_Click" Margin="0,0,6,6" />
-                                        <Button Style="{StaticResource SecondaryButton}" Content="App" Tag="SetApp" Click="SettingsJump_Click" Margin="0,0,6,6" />
-                                    </WrapPanel>
+                                    <StackPanel.Resources>
+                                        <!-- Titolo di una sezione a fisarmonica, chiusa all'inizio: un clic la apre o la chiude. -->
+                                        <Style x:Key="SettingsGroup" TargetType="ToggleButton">
+                                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                            <Setter Property="Cursor" Value="Hand" />
+                                            <Setter Property="Margin" Value="0,10,0,6" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ToggleButton">
+                                                        <Border x:Name="Frame" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="Chevron" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                           Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                <ContentPresenter TextElement.FontFamily="{StaticResource DisplayFont}" TextElement.FontSize="15" TextElement.FontWeight="SemiBold" />
+                                                            </DockPanel>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsChecked" Value="True">
+                                                                <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </StackPanel.Resources>
 
-                                    <TextBlock x:Name="SetAccount" Text="ACCOUNT E SERVER" Style="{StaticResource SectionTitle}" Margin="2,10,0,10" />
+                                    <ToggleButton x:Name="SetAccount" Style="{StaticResource SettingsGroup}" Content="Account e server" Margin="0,8,0,6" />
+                                    <StackPanel Visibility="{Binding IsChecked, ElementName=SetAccount, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Account IPTV" Style="{StaticResource FieldLabel}" Margin="2,0,0,7" />
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
@@ -1152,8 +1176,11 @@
                                         </StackPanel>
                                     </Border>
 
+                                    </StackPanel>
+
                                     <!-- Tutti gli interruttori in un elenco solo, in ordine alfabetico. -->
-                                    <TextBlock x:Name="SetOptions" Text="OPZIONI" Style="{StaticResource SectionTitle}" />
+                                    <ToggleButton x:Name="SetOptions" Style="{StaticResource SettingsGroup}" Content="Opzioni" />
+                                    <StackPanel Visibility="{Binding IsChecked, ElementName=SetOptions, Converter={StaticResource BoolToVis}}">
                                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding StartInTvMode}">
                                         <StackPanel>
                                             <TextBlock Text="Avvia in modalità TV" />
@@ -1247,7 +1274,10 @@
                                     <Button Style="{StaticResource SecondaryButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Click="EnterTv_Click"
                                             Content="Attiva modalità TV   (Ctrl+T)" ToolTip="Interfaccia a schermo intero con riquadri grandi, da usare col divano: controller, telecomando per PC o solo frecce, Invio ed Esc" />
 
-                                    <TextBlock x:Name="SetApp" Text="APP" Style="{StaticResource SectionTitle}" />
+                                    </StackPanel>
+
+                                    <ToggleButton x:Name="SetApp" Style="{StaticResource SettingsGroup}" Content="App" />
+                                    <StackPanel Visibility="{Binding IsChecked, ElementName=SetApp, Converter={StaticResource BoolToVis}}">
                                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
                                         <StackPanel>
                                             <TextBlock Text="{Binding UpdateStatus}" FontSize="12.5" TextWrapping="Wrap" />
@@ -1300,6 +1330,7 @@
                                             </Grid.ColumnDefinitions>
                                         </Grid>
                                     </Border>
+                                    </StackPanel>
 
                                     <TextBlock Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" Margin="2,14,0,0">
                                         <Run Text="IPTVISION" /><Run Text=" " /><Run Text="{Binding Version, Mode=OneWay}" /><Run Text=" · motore libVLC · " /><Hyperlink

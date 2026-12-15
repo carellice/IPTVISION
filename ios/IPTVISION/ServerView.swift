@@ -73,11 +73,10 @@ struct ServerSettingsSection: View {
     @State var connecting = false
 
     var body: some View {
-        Section {
+        SettingsGroup("Server di casa") {
             if let url = model.homeServer {
                 LabeledContent("Indirizzo", value: url)
                 LabeledContent("Account", value: model.account?.username ?? "")
-                if let n = model.serverNetwork { LabeledContent("Rete", value: n) }
                 if let at = model.serverSyncedAt {
                     LabeledContent("Sincronizzato", value: at.formatted(date: .omitted, time: .shortened))
                 }
@@ -88,10 +87,9 @@ struct ServerSettingsSection: View {
             } else {
                 Button { connecting = true } label: { Label("Collega il server", systemImage: "server.rack") }
             }
-        } header: {
-            Text("Server di casa")
-        } footer: {
-            Text(model.homeServer == nil
+            // Se questo iPhone esce con la VPN o no: da qui arrivano canali, film e serie.
+            if let n = model.serverNetwork { LabeledContent("Rete", value: n) }
+            GroupNote(model.homeServer == nil
                  ? "Con IPTVISION installato su CasaOS, l'account IPTV resta sul server e preferiti e Continua a guardare sono uguali su ogni dispositivo."
                  : "Canali, film e serie arrivano dal provider su questo dispositivo, con la sua VPN: il server resta per liste, preferiti e Continua a guardare. Scollegando, l'app torna a usare l'account IPTV di prima direttamente dal provider. Preferiti e posizioni restano.")
         }

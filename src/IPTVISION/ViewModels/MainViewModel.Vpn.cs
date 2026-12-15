@@ -1,5 +1,4 @@
 using System.Net.NetworkInformation;
-using System.Text.Json.Nodes;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,8 +8,7 @@ namespace IPTVISION.ViewModels;
 
 /// <summary>
 /// "Solo con la VPN": senza VPN il programma non usa la rete (lista, guida, server di casa, download)
-/// e lascia aprire solo le Impostazioni. La VPN che conta è quella da cui escono i flussi: del server
-/// di casa, o di questo PC con il flusso diretto o senza server.
+/// e lascia aprire solo le Impostazioni. La VPN che conta è quella di questo PC: il server di casa non ne ha più.
 /// </summary>
 public sealed partial class MainViewModel
 {
@@ -73,11 +71,8 @@ public sealed partial class MainViewModel
         DownloadService.Suspend();
     }
 
-    /// <summary>Con la VPN non attiva passano solo le verifiche: Surfshark, ipwho.is e la rete del server di casa.</summary>
-    private bool VpnCheckOnly(Uri u) =>
-        u.Host is "surfshark.com" or "ipwho.is" ||
-        (_settings.HomeServer is { } h && Uri.TryCreate(h, UriKind.Absolute, out var home) &&
-         home.Host == u.Host && home.Port == u.Port && u.AbsolutePath == "/api/network");
+    /// <summary>Con la VPN non attiva passano solo le verifiche: Surfshark e ipwho.is.</summary>
+    private static bool VpnCheckOnly(Uri u) => u.Host is "surfshark.com" or "ipwho.is";
 
     [RelayCommand]
     public async Task CheckVpnAsync()
@@ -94,16 +89,9 @@ public sealed partial class MainViewModel
         bool? vpn = null;
         try
         {
-            JsonObject? server = null;
-            if (_settings.HomeServer is { } url)
-            {
-                try { server = await ServerApi.NetworkAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? ""); }
-                catch (Exception) { /* server non raggiungibile: conta questo PC */ }
-            }
-            var direct = server?["direct"] is JsonValue d && d.TryGetValue<bool>(out var dd) && dd;
-            vpn = server != null && !direct
-                ? (server["vpn"] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null)
-                : (await ServerApi.OwnNetworkAsync()).Vpn;
+            var n = await ServerApi.OwnNetworkAsync();
+            ShowNetwork(n);
+            vpn = n.Vpn;
         }
         catch (Exception ex) { Log.Write("Verifica della VPN non riuscita", ex); }
         IsVpnChecking = false;

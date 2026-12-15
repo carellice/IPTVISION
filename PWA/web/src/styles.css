@@ -648,3 +648,6 @@ html[data-skin='nothing'] .scroll::-webkit-scrollbar-thumb { background: #333; b
   background-size: 200% 100%;
   animation: shimmer 1.3s linear infinite;
 }
+
+/* Full screen overlays over the app (Chi guarda?): a solid background, even where the skin makes var(--bg) see-through */
+html[data-skin] .app .solid-bg { background: var(--bg) !important; }

@@ -72,7 +72,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section {
+            SettingsGroup("Account · liste IPTV") {
                 ForEach(model.shownLists) { l in
                     let active = model.homeServer == nil ? (model.account.map(l.isSame) ?? false) : l.active == true
                     Button { if !active { model.use(l) } } label: {
@@ -90,14 +90,11 @@ struct SettingsView: View {
                 .onDelete { $0.map { model.shownLists[$0] }.forEach(model.removeList) }
                 Button { adding = true } label: { Label("Aggiungi lista", systemImage: "plus") }
                 Button(role: .destructive) { model.logout() } label: { Label("Esci dall'account", systemImage: "rectangle.portrait.and.arrow.right") }
-            } header: {
-                Text("Account · liste IPTV")
-            } footer: {
-                Text("Tocca una lista per usarla, scorri a sinistra per rimuoverla.")
+                GroupNote("Tocca una lista per usarla, scorri a sinistra per rimuoverla.")
             }
             ServerSettingsSection()
             // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
-            Section("Opzioni") {
+            SettingsGroup("Opzioni") {
                 OptionToggle("Elenco unico dei canali", "Come il digitale terrestre: niente categorie, ogni canale una volta sola.", isOn: $model.singleChannelList)
                 OptionToggle("Formato HLS per la TV in diretta", "Prova a cambiarlo solo se un canale non parte: di solito MPEG-TS è più stabile.",
                              isOn: Binding(get: { model.outputFormat == "m3u8" }, set: { model.outputFormat = $0 ? "m3u8" : "ts" }))
@@ -106,13 +103,12 @@ struct SettingsView: View {
                 OptionToggle("Solo con la VPN", "Senza VPN l'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN di questo iPhone, da cui arrivano canali, film e serie.", isOn: $model.requireVpn)
                 OptionToggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", isOn: $model.groupQualities)
             }
-            Section {
+            SettingsGroup("App") {
                 LabeledContent("Versione", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 Button { Task { await model.refreshAll() } } label: { Label("Aggiorna liste e guida", systemImage: "arrow.clockwise") }
                 Button { model.clearCache() } label: { Label("Svuota cache", systemImage: "trash") }
-            } header: {
-                Text("App")
-            } footer: {
+            }
+            Section {} footer: {
                 Text("IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.")
             }
         }
@@ -120,6 +116,31 @@ struct SettingsView: View {
         .task { await model.loadServerLists() }
         .sheet(isPresented: $adding) { LoginView(isSheet: true).environmentObject(model) }
     }
+}
+
+/// Una sezione delle impostazioni a fisarmonica, chiusa all'inizio: un tocco sul titolo la apre o la chiude.
+struct SettingsGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @State private var open = false
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        Section {
+            DisclosureGroup(isExpanded: $open) { content } label: { Text(title).font(.headline) }
+        }
+    }
+}
+
+/// Spiegazione in fondo a una sezione a fisarmonica (al posto del piè di sezione, che resterebbe visibile da chiusa).
+struct GroupNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
 /// Un interruttore delle impostazioni con la sua spiegazione sotto.

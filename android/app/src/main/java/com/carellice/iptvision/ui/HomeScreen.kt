@@ -127,7 +127,7 @@ val LocalEdge = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 @Composable
 fun HomeScreen(vm: AppViewModel, onVoiceSearch: () -> Unit) {
-    // Rete del server di casa (VPN sì o no) appena si apre l'app; poi la aggiorna il giro ogni 30 secondi.
+    // Rete di questo dispositivo (VPN sì o no) appena si apre l'app; poi la aggiorna il giro ogni 30 secondi.
     LaunchedEffect(Unit) { vm.loadServerNetwork() }
     LaunchedEffect(vm.section) {
         if (vm.section == Section.Movies) vm.ensureMovies()

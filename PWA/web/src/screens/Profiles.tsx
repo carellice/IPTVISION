@@ -15,7 +15,7 @@ export function ProfilePicker() {
     try { await switchProfile(p.id) } catch (e) { toast((e as Error).message) }
   }
   return (
-    <div className="safe" style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 28 }}>
+    <div className="safe solid-bg" style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 28 }}>
       <div style={{ color: 'var(--text)', fontSize: 28, fontWeight: 700 }}>Chi guarda?</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 20, maxWidth: 720 }}>
         {app.profiles.map((p) => (

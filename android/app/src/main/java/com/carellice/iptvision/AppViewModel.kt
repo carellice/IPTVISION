@@ -1,6 +1,5 @@
 package com.carellice.iptvision
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.app.Application
 import android.app.UiModeManager
 import android.content.Context
@@ -383,7 +382,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     epgVersion++
                     savePosition()
                     // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-                    if (settings.homeServer != null) { flushServerOps(); pullServer(); loadServerNetwork() }
+                    if (settings.homeServer != null) { flushServerOps(); pullServer() }
+                    loadServerNetwork()
                 }
                 checkVpn()
             }
@@ -958,23 +958,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var serverDialog by mutableStateOf(false)
     var serverSyncedAt by mutableStateOf<Long?>(null); private set
     /**
-     * Rete da cui arrivano i flussi: "label" (es. "Flusso dal server · VPN attiva · Svizzera · 185.1.2.3"),
-     * "vpn" (true, false o null) e "direct" (flusso diretto: la rete è quella di questo dispositivo).
+     * Rete di questo dispositivo, da cui arrivano canali, film e serie: "label" (es. "VPN attiva · Svizzera · 185.1.2.3")
+     * e "vpn" (true, false o null). La VPN è compito del dispositivo: il server di casa non ne ha.
      */
     var serverNetwork by mutableStateOf<JSONObject?>(null); private set
 
     fun loadServerNetwork() {
-        val url = settings.homeServer ?: run { serverNetwork = null; return }
-        val token = settings.password ?: return
         viewModelScope.launch {
-            serverNetwork = try {
-                // Con il flusso diretto la VPN che conta è quella di questo dispositivo, non quella del server.
-                val n = ServerApi.network(url, token)
-                val direct = n.optBoolean("direct")
-                val shown = if (direct) ServerApi.ownNetwork() else n
-                JSONObject().put("direct", direct).put("vpn", shown.opt("vpn") ?: JSONObject.NULL)
-                    .put("label", (if (direct) "Flusso diretto · " else "Flusso dal server · ") + shown.optString("label"))
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            serverNetwork = try { ServerApi.ownNetwork() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         }
     }
 
@@ -986,16 +977,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkVpn()
     }
 
-    /** Con la VPN non attiva: solo le verifiche della VPN (Surfshark, ipwho.is, la rete del server di casa). */
-    private fun vpnCheckOnly(url: okhttp3.HttpUrl): Boolean {
-        val home = settings.homeServer?.toHttpUrlOrNull()
-        return url.host == "surfshark.com" || url.host == "ipwho.is" ||
-            (home != null && url.host == home.host && url.port == home.port && url.encodedPath == "/api/network")
-    }
+    /** Con la VPN non attiva: solo le verifiche della VPN (Surfshark, ipwho.is). */
+    private fun vpnCheckOnly(url: okhttp3.HttpUrl): Boolean = url.host == "surfshark.com" || url.host == "ipwho.is"
 
     /**
-     * La VPN che conta è quella da cui escono i flussi: del server di casa, o di questo dispositivo con il flusso
-     * diretto o senza server. Surfshark dice se è una sua VPN; se non lo sa, vale la VPN di Android.
+     * La VPN che conta è quella di questo dispositivo (il server di casa non ne ha più): Surfshark dice se è
+     * una sua VPN; se non lo sa, vale la VPN di Android.
      */
     fun checkVpn() {
         if (!settings.requireVpn) { vpnBlocked = false; XtreamClient.vpnGate = null; start(); return }
@@ -1003,10 +990,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vpnChecking = true
         viewModelScope.launch {
             val vpn = try {
-                val url = settings.homeServer
-                val token = settings.password
-                val server = if (url != null && token != null) runCatching { ServerApi.network(url, token) }.getOrNull()?.takeUnless { it.optBoolean("direct") } else null
-                (server ?: ServerApi.ownNetwork()).opt("vpn") as? Boolean
+                ServerApi.ownNetwork().also { serverNetwork = it }.opt("vpn") as? Boolean
             } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             vpnChecking = false
             vpnBlocked = settings.requireVpn && !(vpn ?: deviceVpn())
@@ -1248,7 +1232,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         synchronized(pendingOps) { pendingOps.clear() }
         settings.restoreOwnAccount()
         serverSyncedAt = null
-        serverNetwork = null
         reopen()
     }
 

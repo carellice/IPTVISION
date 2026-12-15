@@ -118,11 +118,8 @@ object ServerApi {
     suspend fun removeProfile(url: String, token: String, id: Int, pin: String): Profiles =
         Profiles.from(call(url, "POST", "/api/profiles/$id/delete", token, JSONObject().put("pin", pin)))
 
-    /** Come esce su Internet il server di casa: VPN sì o no, paese, indirizzo ("label" è già pronto da mostrare). */
-    suspend fun network(url: String, token: String): JSONObject = call(url, "GET", "/api/network", token, null)
-
     /**
-     * Come esce su Internet questo dispositivo (con il flusso diretto è questa la rete che conta):
+     * Come esce su Internet questo dispositivo (la VPN è sua, non del server di casa):
      * come fa il server, prima Surfshark (dice anche se è una sua VPN), poi un servizio generico.
      */
     suspend fun ownNetwork(): JSONObject = withContext(Dispatchers.IO) {

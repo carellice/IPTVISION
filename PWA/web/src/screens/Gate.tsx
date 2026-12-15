@@ -72,15 +72,15 @@ export function Gate({ onIn }: { onIn: (username: string) => void }) {
   )
 }
 
-/** "Solo con la VPN" on and the home server's VPN off: in place of the app, the notice and the way to Impostazioni. */
+/** "Solo con la VPN" on and this device's VPN off: in place of the app, the notice and the way to Impostazioni. */
 export function VpnBlock() {
   return (
     <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'center' }}>
         <div style={{ color: 'var(--text)', fontSize: 22, fontWeight: 600 }}>{app.vpnChecking ? 'Controllo la VPN…' : 'VPN non attiva'}</div>
         <div style={{ color: 'var(--text2)', fontSize: 14 }}>
-          Con "Solo con la VPN" acceso IPTVISION si usa solo quando il server di casa esce con la VPN, e intanto non carica niente dalla lista.
-          Accendi la VPN del server e premi Riprova, oppure spegni l'opzione nelle Impostazioni.
+          Con "Solo con la VPN" acceso IPTVISION si usa solo quando questo dispositivo esce con la VPN, e intanto non carica niente dalla lista.
+          Accendi la VPN e premi Riprova, oppure spegni l'opzione nelle Impostazioni.
         </div>
         <ActionButton text="Riprova" primary onClick={() => void checkVpn()} style={{ width: '100%' }} />
         <ActionButton text="Impostazioni" onClick={() => setSection('Settings')} style={{ width: '100%' }} />

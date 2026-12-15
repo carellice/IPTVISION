@@ -1263,13 +1263,6 @@ public partial class MainWindow : Window
     // ======================= Film e serie (TMDB) =======================
 
     /// <summary>I pulsanti in cima alle impostazioni: la sezione scelta sale in cima al pannello.</summary>
-    private void SettingsJump_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is not string name || FindName(name) is not FrameworkElement target) return;
-        var y = target.TranslatePoint(new Point(0, 0), SettingsStack).Y;
-        SettingsScroll.ScrollToVerticalOffset(Math.Max(0, y - 8));
-    }
-
     private void DiscoverCategories_Click(object sender, RoutedEventArgs e) => _vm.IsDiscoverCategoriesOpen = !_vm.IsDiscoverCategoriesOpen;
 
     private void DiscoverCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)

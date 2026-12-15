@@ -5,6 +5,7 @@ import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
 import { ApiError, api, setVpnGate } from './api.ts'
+import { deviceNetwork } from './network.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
   groupChannels, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
@@ -36,7 +37,7 @@ export const sectionList = (): Section[] => (hasTmdb() ? ['Live', 'Discover', 'M
 
 type DeviceSettings = {
   autoPlayLast: boolean
-  /** Only with the server's VPN on: without it the app stays still and opens only Impostazioni. */
+  /** Only with this device's VPN on: without it the app stays still and opens only Impostazioni. */
   requireVpn: boolean
   /** Live TV like digital terrestrial: one list, no categories. */
   singleChannelList: boolean
@@ -149,7 +150,7 @@ export const app = {
   /** "start" cannot be dismissed: whoever opens the app picks a profile (and its PIN). */
   choosingProfile: false as false | 'start' | 'switch',
 
-  /** "Solo con la VPN" on and the server's VPN off: only Impostazioni, no request that uses the playlist. */
+  /** "Solo con la VPN" on and this device's VPN off: only Impostazioni, no request that uses the playlist. */
   vpnBlocked: false,
   vpnChecking: false,
 }
@@ -325,9 +326,9 @@ export async function start(username: string) {
 }
 
 let started = false
-const vpnCheckOnly = (path: string) => /^\/api\/(network|session|login|logout)(\?|$)/.test(path)
+const vpnCheckOnly = (path: string) => /^\/api\/(session|login|logout)(\?|$)/.test(path)
 
-/** The streams come from the home server: its VPN is the one that counts. */
+/** The VPN is this device's job (the home server has none): its network is the one that counts. */
 export async function checkVpn() {
   if (!app.settings.requireVpn) {
     setVpnGate(null)
@@ -339,7 +340,7 @@ export async function checkVpn() {
   app.vpnChecking = true
   emit()
   let vpn: boolean | null = null
-  try { vpn = (await api<{ vpn: boolean | null }>('/api/network')).vpn } catch { /* unknown: stays closed */ }
+  vpn = (await deviceNetwork(true)).vpn // null (unknown) keeps it closed
   app.vpnChecking = false
   if (!app.settings.requireVpn) { await checkVpn(); return }
   app.vpnBlocked = vpn !== true

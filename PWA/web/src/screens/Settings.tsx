@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ActionButton, Clickable, Dialog, Pill, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
+import { ActionButton, Clickable, Dialog, Icon, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
 import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
@@ -64,12 +64,8 @@ export function SettingsSection() {
     <div className="scroll" style={{ flex: 1 }}>
       <div style={{ maxWidth: 760 }}>
         <SectionTitle title="Impostazioni" />
-        {/* The sections in page order: a tap brings each one to the top. */}
-        <Row>
-          {groups.map((g) => <Pill key={g} text={g} selected={false} onClick={() => document.getElementById(groupId(g))?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />)}
-        </Row>
 
-        <Group title="Account e server" />
+        <Group title="Account e server">
         <Sub title="Account IPTV" />
         <Info label="Server" value={app.xtream?.server ?? ''} />
         <Info label="Utente" value={app.xtream?.username ?? ''} />
@@ -124,9 +120,10 @@ export function SettingsSection() {
           <ActionButton text="Esci dal server" icon="logout" onClick={logout} />
           <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
+        </Group>
 
         {/* Every switch in one list, in alphabetical order. */}
-        <Group title="Opzioni" />
+        <Group title="Opzioni">
         <Toggle title="Elenco unico dei canali" subtitle="Come il digitale terrestre: niente categorie, ogni canale una volta sola."
           checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
         <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca."
@@ -135,12 +132,13 @@ export function SettingsSection() {
           checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
         <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
           checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
-        <Toggle title="Solo con la VPN" subtitle="Senza la VPN del server di casa l'app non carica niente dalla lista e si aprono solo le Impostazioni."
+        <Toggle title="Solo con la VPN" subtitle="Senza la VPN di questo dispositivo l'app non carica niente dalla lista e si aprono solo le Impostazioni."
           checked={app.settings.requireVpn} onChange={setRequireVpn} />
         <Toggle title="Un canale per tutte le qualità" subtitle={'"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player da Audio e sottotitoli.'}
           checked={app.settings.groupQualities} onChange={setGroupQualities} />
+        </Group>
 
-        <Group title="App" />
+        <Group title="App">
         <Info label="Versione" value={app.serverVersion} />
         {update && <div style={{ color: 'var(--text2)', fontSize: 13, padding: '6px 0' }}>{update}</div>}
         <Row>
@@ -148,6 +146,7 @@ export function SettingsSection() {
           <ActionButton text="Aggiorna liste e guida" icon="refresh" onClick={() => { refreshAll(); toast('Aggiorno liste e guida…') }} />
           <ActionButton text="Svuota cache" icon="delete" onClick={() => { clearCache(); toast('Cache svuotata') }} />
         </Row>
+        </Group>
         <div style={{ height: 8 }} />
         <div style={{ color: 'var(--text3)', fontSize: 12 }}>
           IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
@@ -160,15 +159,16 @@ export function SettingsSection() {
   )
 }
 
-/** The sections of the page, in order: the buttons at the top jump to each. */
-const groups = ['Account e server', 'Opzioni', 'App']
-const groupId = (title: string) => `set-${groups.indexOf(title)}`
-
-/** Start of a section: a line above and a bigger title, so sections stand apart at a glance. */
-function Group({ title }: { title: string }) {
+/** A section of the page as an accordion, closed at first: a tap on the title opens or closes it. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div id={groupId(title)} style={{ marginTop: 26, paddingTop: 16, paddingBottom: 8, borderTop: '1px solid var(--stroke-strong, rgba(255,255,255,0.12))', scrollMarginTop: 8 }}>
-      <div style={{ color: 'var(--text)', fontSize: 19, fontWeight: 600 }}>{title}</div>
+    <div style={{ marginTop: 10 }}>
+      <Clickable onClick={() => setOpen(!open)} style={{ display: 'flex', alignItems: 'center', padding: '14px 16px' }}>
+        <div style={{ flex: 1, color: 'var(--text)', fontSize: 19, fontWeight: 600 }}>{title}</div>
+        <Icon name={open ? 'keyboard_arrow_up' : 'keyboard_arrow_down'} color="var(--text2)" />
+      </Clickable>
+      {open && <div style={{ padding: '4px 4px 8px' }}>{children}</div>}
     </div>
   )
 }

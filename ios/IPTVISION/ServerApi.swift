@@ -96,12 +96,8 @@ enum ServerApi {
         try await call(url, "GET", "/api/speedtest", token, nil)["mbps"] as? Double
     }
 
-    static func network(_ url: String, token: String) async throws -> [String: Any] {
-        try await call(url, "GET", "/api/network", token, nil)
-    }
-
-    /// Come esce su Internet questo dispositivo (con il flusso diretto è la rete che conta), come lo fa il
-    /// server: prima Surfshark, che dice anche se è una sua VPN, poi un servizio generico.
+    /// Come esce su Internet questo dispositivo (la VPN è sua, non del server di casa): prima Surfshark,
+    /// che dice anche se è una sua VPN, poi un servizio generico.
     static func ownNetwork() async -> (label: String, vpn: Bool?) {
         func get(_ u: String) async throws -> [String: Any] {
             var req = URLRequest(url: URL(string: u)!, timeoutInterval: 8)
@@ -135,7 +131,7 @@ enum ServerApi {
     }
 
     private static func call(_ url: String, _ method: String, _ path: String, _ token: String?, _ body: [String: Any]?) async throws -> [String: Any] {
-        if VpnGate.closed && path != "/api/network" { throw ServerError(message: "VPN non attiva.") }
+        if VpnGate.closed { throw ServerError(message: "VPN non attiva.") }
         guard let u = URL(string: url + path) else { throw ServerError(message: "Indirizzo non valido.") }
         var req = URLRequest(url: u)
         req.httpMethod = method
