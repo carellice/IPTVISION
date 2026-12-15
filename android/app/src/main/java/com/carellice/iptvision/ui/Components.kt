@@ -263,10 +263,11 @@ private fun appColors(): ColorScheme = (if (Skin.light) androidx.compose.materia
     surfaceContainerHighest = C.SurfaceHover,
 )
 
+/** [dark]: sempre i colori scuri, per il player, dove scritte e pannelli stanno sopra il video. */
 @Composable
-fun IptvTheme(content: @Composable () -> Unit) {
+fun IptvTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    Skin.light = Skin.dueffe && (Skin.theme == "light" || (Skin.theme == "auto" && !systemDark))
+    Skin.light = !dark && Skin.dueffe && (Skin.theme == "light" || (Skin.theme == "auto" && !systemDark))
     IptvColors(content)
 }
 

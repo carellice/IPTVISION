@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
         Skin.set(vm.settings.skin)
         Skin.theme = vm.settings.dueffeTheme
         setContent {
-            IptvTheme {
+            IptvTheme(dark = vm.screen == Screen.Player) {
                 // Dueffe chiaro: icone scure nelle barre di sistema.
                 val light = Skin.light
                 androidx.compose.runtime.LaunchedEffect(light) {

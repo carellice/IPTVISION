@@ -123,7 +123,7 @@ export function Player() {
   const busy = player.state === 'Connecting' || player.state === 'Buffering' || player.state === 'Reconnecting'
 
   return (
-    <div ref={root} style={{ position: 'absolute', inset: 0, background: '#000', overflow: 'hidden' }}
+    <div ref={root} className="player" style={{ position: 'absolute', inset: 0, background: '#000', overflow: 'hidden' }}
       onClick={() => show(overlay === 'Controls' ? 'None' : 'Controls')}>
       <video ref={video} playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
 

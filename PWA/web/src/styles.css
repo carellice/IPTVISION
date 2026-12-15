@@ -340,7 +340,9 @@ html[data-skin='metro'] .scroll::-webkit-scrollbar-thumb { background: #555; }
 @font-face { font-family: 'Bricolage Grotesque'; src: url('/dueffe/bricolage.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: 'Inter'; src: url('/dueffe/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
-html[data-skin='dueffe'] {
+/* The player keeps the dark colors in the light theme too: its text and panels sit over the video */
+html[data-skin='dueffe'], html[data-skin='dueffe'] .player {
+  color-scheme: dark;
   --accent: #ffd84d;
   --accent2: #ffb800;
   --onAccent: #161006;
