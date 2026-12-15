@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ActionButton, Clickable, Dialog, Icon, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
 // SettingsSection (ui/SearchSettings.kt) plus what the browser version adds: the account on the
@@ -120,6 +121,8 @@ export function SettingsSection() {
           <ActionButton text="Esci dal server" icon="logout" onClick={logout} />
           <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
+        <Sub title="Copertine e tendenze (TMDB)" />
+        <TmdbKey />
         </Group>
 
         {/* Every switch in one list, in alphabetical order. */}
@@ -160,6 +163,44 @@ export function SettingsSection() {
 }
 
 /** A section of the page as an accordion, closed at first: a tap on the title opens or closes it. */
+/** The account's TMDB key: with it films and series get artwork, trends and genres, on every device of the server. */
+function TmdbKey() {
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    if (value.trim() === '') return
+    setBusy(true)
+    setError(null)
+    try {
+      await checkKey(value)
+      setTmdb(value.trim())
+      setValue('')
+      toast('Chiave TMDB salvata: trovi tutto in "Film e serie"')
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <Text>
+        Con una chiave di themoviedb.org ("Chiave API" o "Token di accesso in lettura", nel tuo profilo TMDB alla voce API)
+        film e serie hanno copertine, tendenze e generi. Vale per tutto l'account, anche per le app collegate a questo server.
+      </Text>
+      {hasTmdb() ? (
+        <>
+          <Info label="Chiave" value="Inserita" />
+          <Row><ActionButton text="Rimuovi chiave" icon="delete" onClick={() => setTmdb('')} /></Row>
+        </>
+      ) : (
+        <>
+          <TextField value={value} onChange={setValue} label="Chiave API o token TMDB" type="password" autoComplete="off" onDone={save} style={{ maxWidth: 520, marginTop: 6 }} />
+          {error && <div style={{ color: 'var(--danger)', fontSize: 14, paddingTop: 6 }}>{error}</div>}
+          <Row><ActionButton text={busy ? 'Controllo…' : 'Salva chiave'} icon="check" primary disabled={busy} onClick={save} /></Row>
+        </>
+      )}
+    </>
+  )
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (

@@ -1269,6 +1269,12 @@ public partial class MainWindow : Window
     // ======================= Film e serie (TMDB) =======================
 
     /// <summary>I pulsanti in cima alle impostazioni: la sezione scelta sale in cima al pannello.</summary>
+    private void SaveTmdbKey_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.SaveTmdbKeyCommand.Execute(TmdbKeyBox.Password);
+        TmdbKeyBox.Clear();
+    }
+
     private void DiscoverCategories_Click(object sender, RoutedEventArgs e) => _vm.IsDiscoverCategoriesOpen = !_vm.IsDiscoverCategoriesOpen;
 
     private void DiscoverCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -1176,6 +1176,26 @@
                                         </StackPanel>
                                     </Border>
 
+                                    <TextBlock Text="Copertine e tendenze (TMDB)" Style="{StaticResource FieldLabel}" Margin="2,16,0,7" />
+                                    <Border Background="{StaticResource SurfaceBrush}" CornerRadius="10" Padding="14,12">
+                                        <StackPanel>
+                                            <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                                                       Text="Con una chiave di themoviedb.org (la &#x22;Chiave API&#x22; o il &#x22;Token di accesso in lettura&#x22; che trovi nel tuo profilo TMDB, alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi collegati." />
+                                            <StackPanel Visibility="{Binding HasOwnTmdb, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="Chiave inserita." FontSize="13" Margin="0,0,0,10" />
+                                                <Button Style="{StaticResource SecondaryButton}" Content="Rimuovi chiave" Command="{Binding RemoveTmdbKeyCommand}" HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                            <StackPanel Visibility="{Binding HasOwnTmdb, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                                <TextBlock Text="CHIAVE API O TOKEN" Style="{StaticResource FieldLabel}" />
+                                                <PasswordBox x:Name="TmdbKeyBox" Style="{StaticResource PasswordInput}" Margin="0,0,0,10" />
+                                                <TextBlock Text="{Binding TmdbKeyError}" Foreground="#FFB3BA" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                                                           Visibility="{Binding TmdbKeyError, Converter={StaticResource NullToVis}}" />
+                                                <Button Style="{StaticResource PrimaryButton}" Content="Salva chiave" Click="SaveTmdbKey_Click" HorizontalAlignment="Left"
+                                                        IsEnabled="{Binding IsTmdbChecking, Converter={StaticResource InvertBool}}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
                                     </StackPanel>
 
                                     <!-- Tutti gli interruttori in un elenco solo, in ordine alfabetico. -->

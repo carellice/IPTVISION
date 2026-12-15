@@ -93,6 +93,7 @@ struct SettingsView: View {
                 GroupNote("Tocca una lista per usarla, scorri a sinistra per rimuoverla.")
             }
             ServerSettingsSection()
+            TmdbSection()
             // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
             SettingsGroup("Opzioni") {
                 OptionToggle("Elenco unico dei canali", "Come il digitale terrestre: niente categorie, ogni canale una volta sola.", isOn: $model.singleChannelList)
@@ -161,6 +162,44 @@ struct OptionToggle: View {
                 Text(title)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+/// La chiave TMDB: con il server di casa è dell'account e la ricevono tutti i dispositivi collegati.
+struct TmdbSection: View {
+    @EnvironmentObject var model: AppModel
+    @State private var value = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if !model.ownTmdb && !AppModel.builtinTmdb.isEmpty {
+                LabeledContent("Chiave", value: "Integrata nell'app")
+            }
+            if !model.ownTmdb {
+                SecureField("Chiave API o token TMDB", text: $value)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if let error { Text(error).foregroundStyle(.red).font(.footnote) }
+                Button(busy ? "Controllo…" : "Salva chiave") {
+                    let k = value.trimmingCharacters(in: .whitespaces)
+                    guard !k.isEmpty else { return }
+                    busy = true; error = nil
+                    Task {
+                        do { try await Tmdb.check(k); model.setTmdbKey(k); value = "" } catch { self.error = error.localizedDescription }
+                        busy = false
+                    }
+                }
+                .disabled(busy)
+            } else {
+                LabeledContent("Chiave", value: "Inserita")
+                Button("Rimuovi chiave", role: .destructive) { model.setTmdbKey("") }
+            }
+        } header: {
+            Text("Film e serie · copertine (TMDB)")
+        } footer: {
+            Text("Con una chiave di themoviedb.org (\"Chiave API\" o \"Token di accesso in lettura\", nel tuo profilo TMDB alla voce API) film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.")
         }
     }
 }

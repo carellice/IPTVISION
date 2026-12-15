@@ -259,6 +259,12 @@ export function setSection(s: Section) {
   emit()
 }
 
+/** The TMDB key is the account's: saved on the server, so every device gets it. */
+export function setTmdb(key: string) {
+  applyTmdb(key)
+  queue({ op: 'tmdbKey', key: tmdbKey() }, true)
+}
+
 function applyTmdb(key: string) {
   setTmdbKey(key)
   app.open = { ...app.open, Discover: null }

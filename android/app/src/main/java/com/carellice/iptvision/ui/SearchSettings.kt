@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -222,6 +223,7 @@ fun SettingsSection(vm: AppViewModel) {
         // Se questo dispositivo esce con la VPN o no: da qui arrivano canali, film e serie.
         ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
+        TmdbGroup(vm)
         }
 
         // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
@@ -292,6 +294,46 @@ fun SettingsSection(vm: AppViewModel) {
         )
         VSpace(24.dp)
     }
+}
+
+/** La chiave TMDB: con il server di casa è dell'account, e la ricevono tutti i dispositivi collegati. */
+@Composable
+private fun TmdbGroup(vm: AppViewModel) {
+    Sub("Copertine e tendenze (TMDB)")
+    Text(
+        "Con una chiave di themoviedb.org (\"Chiave API\" o \"Token di accesso in lettura\", nel tuo profilo TMDB alla voce API) " +
+            "film e serie hanno copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.",
+        color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
+    )
+    if (!vm.ownTmdb && vm.builtinTmdb) Info("Chiave", "Integrata nell'app (puoi usare la tua)")
+    if (vm.ownTmdb) {
+        Info("Chiave", "Inserita")
+        ActionButton("Rimuovi chiave", Icons.Default.Delete, modifier = Modifier.padding(vertical = 6.dp)) { vm.setTmdb("") }
+        return
+    }
+    var value by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var error by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val save = {
+        if (value.isNotBlank() && !busy) {
+            busy = true; error = null
+            scope.launch {
+                try {
+                    com.carellice.iptvision.data.Tmdb.check(value.trim())
+                    vm.setTmdb(value.trim())
+                    value = ""
+                    android.widget.Toast.makeText(context, "Chiave TMDB salvata: trovi tutto in \"Film e serie\"", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
+            }
+        }
+    }
+    Column(Modifier.widthIn(max = 520.dp).padding(top = 6.dp)) {
+        Field(value, { value = it }, "Chiave API o token TMDB", null, androidx.compose.ui.text.input.KeyboardType.Password, password = true, done = { save() })
+    }
+    error?.let { Text(it, color = C.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+    ActionButton(if (busy) "Controllo…" else "Salva chiave", Icons.Default.Check, primary = true, modifier = Modifier.padding(vertical = 6.dp)) { save() }
 }
 
 /** Server di casa: acceso, l'app passa da IPTVISION su CasaOS; spento, parla direttamente col provider. */
