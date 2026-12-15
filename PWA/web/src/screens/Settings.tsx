@@ -2,9 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ActionButton, Clickable, Dialog, Pill, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
-import { type Skin, type Theme, setSkin, setTheme, useSkin, useTheme } from '../lib/skin.ts'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
-import { checkKey, hasTmdb } from '../lib/tmdb.ts'
+import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
 // SettingsSection (ui/SearchSettings.kt) plus what the browser version adds: the account on the
@@ -23,8 +21,6 @@ export function SettingsSection() {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [update, setUpdate] = useState<string | null>(null)
-  const skin = useSkin()
-  const theme = useTheme()
 
   useEffect(() => {
     api<{ expiresAt: number | null }>('/api/xtream/info')
@@ -73,7 +69,8 @@ export function SettingsSection() {
           {groups.map((g) => <Pill key={g} text={g} selected={false} onClick={() => document.getElementById(groupId(g))?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />)}
         </Row>
 
-        <Group title="Account IPTV" />
+        <Group title="Account e server" />
+        <Sub title="Account IPTV" />
         <Info label="Server" value={app.xtream?.server ?? ''} />
         <Info label="Utente" value={app.xtream?.username ?? ''} />
         {expires && <Info label="Scadenza" value={expires} />}
@@ -98,7 +95,7 @@ export function SettingsSection() {
 
         <Row><ActionButton text="Esci dall'account IPTV" icon="logout" onClick={logoutXtream} /></Row>
 
-        <Group title="Server di casa" />
+        <Sub title="Server di casa" />
         <Info label="Accesso" value={app.username} />
         <div style={{ padding: '6px 0' }}><NetworkStatus detail /></div>
         <Text>
@@ -128,38 +125,20 @@ export function SettingsSection() {
           <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
 
-        <Toggle title="Solo con la VPN" subtitle="Senza la VPN del server di casa l'app non carica niente dalla lista e si aprono solo le Impostazioni."
-          checked={app.settings.requireVpn} onChange={setRequireVpn} />
-
-        <Group title="TV in diretta" />
-        <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
-          checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
+        {/* Every switch in one list, in alphabetical order. */}
+        <Group title="Opzioni" />
         <Toggle title="Elenco unico dei canali" subtitle="Come il digitale terrestre: niente categorie, ogni canale una volta sola."
           checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
-        <Toggle title="Un canale per tutte le qualità" subtitle={'"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player da Audio e sottotitoli.'}
-          checked={app.settings.groupQualities} onChange={setGroupQualities} />
-
-        <Group title="Riproduzione" />
-        <Toggle title="Qualità automatica" subtitle="Misura la connessione del server di casa e di questo dispositivo e sceglie la qualità che regge: canali, film ed episodi."
-          checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
-
-        <Group title="Film e serie" />
-        <Sub title="Copertine e tendenze (TMDB)" />
-        <TmdbKey />
-
-        <Group title="Contenuti" />
         <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca."
           checked={app.hideAdult} onChange={setHideAdult} />
-
-        <Group title="Aspetto" />
-        <Text>Stile grafico di questo dispositivo.</Text>
-        <Row>
-          {skins.map(([s, label]) => <Pill key={s} text={label} selected={skin === s} onClick={() => setSkin(s)} />)}
-        </Row>
-        <Text>{skinNotes[skin]}</Text>
-        {skin === 'dueffe' && <Row>
-          {themes.map(([t, label]) => <Pill key={t} text={label} selected={theme === t} onClick={() => setTheme(t)} />)}
-        </Row>}
+        <Toggle title="Qualità automatica" subtitle="Misura la connessione del server di casa e di questo dispositivo e sceglie la qualità che regge: canali, film ed episodi."
+          checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
+        <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
+          checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
+        <Toggle title="Solo con la VPN" subtitle="Senza la VPN del server di casa l'app non carica niente dalla lista e si aprono solo le Impostazioni."
+          checked={app.settings.requireVpn} onChange={setRequireVpn} />
+        <Toggle title="Un canale per tutte le qualità" subtitle={'"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player da Audio e sottotitoli.'}
+          checked={app.settings.groupQualities} onChange={setGroupQualities} />
 
         <Group title="App" />
         <Info label="Versione" value={app.serverVersion} />
@@ -181,56 +160,8 @@ export function SettingsSection() {
   )
 }
 
-const skins: [Skin, string][] = [['classic', 'Moderno'], ['skeuo', 'Skeuomorfico'], ['metro', 'Modern UI'], ['dueffe', 'Dueffe'], ['nothing', 'Nothing']]
-const themes: [Theme, string][] = [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']]
-const skinNotes: Record<Skin, string> = {
-  classic: 'Lo stile di sempre: scuro, arrotondato, menu in basso o di lato.',
-  skeuo: 'Pelle, lino, metallo spazzolato e pulsanti lucidi.',
-  metro: 'Lo stile di Windows Phone: nero, piatto, angoli vivi, titoli grandi e sezioni da scorrere in alto.',
-  dueffe: 'Superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano, chiaro o scuro.',
-  nothing: 'Nero OLED, bianco e un solo rosso, caratteri a matrice di punti e monospazio, linee sottili al posto delle ombre.',
-}
-
-/** The TMDB key of this device: with it films and series become one screen with artwork, trends and genres. */
-function TmdbKey() {
-  const [value, setValue] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const save = async () => {
-    if (value.trim() === '') return
-    setBusy(true)
-    setError(null)
-    try {
-      await checkKey(value)
-      setTmdb(value)
-      setValue('')
-      toast('Chiave TMDB salvata: trovi tutto in "Film e serie"')
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
-  }
-  return (
-    <>
-      <Text>
-        Con una chiave di themoviedb.org ("Chiave API" o "Token di accesso in lettura", nel tuo profilo TMDB alla voce API)
-        film e serie diventano una sola schermata, con copertine, tendenze e generi. Vale per tutto l'account, anche per le app collegate.
-      </Text>
-      {hasTmdb() ? (
-        <>
-          <Info label="Chiave" value="Inserita" />
-          <Row><ActionButton text="Rimuovi chiave" icon="delete" onClick={() => setTmdb('')} /></Row>
-        </>
-      ) : (
-        <>
-          <TextField value={value} onChange={setValue} label="Chiave API o token TMDB" type="password" autoComplete="off" onDone={save} style={{ maxWidth: 520, marginTop: 6 }} />
-          {error && <div style={{ color: 'var(--danger)', fontSize: 14, paddingTop: 6 }}>{error}</div>}
-          <Row><ActionButton text={busy ? 'Controllo…' : 'Salva chiave'} icon="check" primary disabled={busy} onClick={save} /></Row>
-        </>
-      )}
-    </>
-  )
-}
-
 /** The sections of the page, in order: the buttons at the top jump to each. */
-const groups = ['Account IPTV', 'Server di casa', 'TV in diretta', 'Riproduzione', 'Film e serie', 'Contenuti', 'Aspetto', 'App']
+const groups = ['Account e server', 'Opzioni', 'App']
 const groupId = (title: string) => `set-${groups.indexOf(title)}`
 
 /** Start of a section: a line above and a bigger title, so sections stand apart at a glance. */
@@ -242,7 +173,7 @@ function Group({ title }: { title: string }) {
   )
 }
 
-/** Small heading inside a section (Liste IPTV, Profili, TMDB). */
+/** Small heading inside a section (Account IPTV, Server di casa, Profili). */
 function Sub({ title }: { title: string }) {
   return <div style={{ paddingTop: 12, paddingBottom: 6, color: 'var(--text3)', fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>{title.toUpperCase()}</div>
 }

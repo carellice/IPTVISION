@@ -203,7 +203,7 @@ private fun Hit(title: String, meta: String, kind: String, url: String?, initial
 // ---------- Impostazioni ----------
 
 /** Le sezioni delle impostazioni, nell'ordine della pagina: i pulsanti in alto portano a ognuna. */
-private val settingsGroups = listOf("Account", "Server di casa", "TV in diretta", "Riproduzione", "Film e serie", "Contenuti", "Aspetto", "App")
+private val settingsGroups = listOf("Account e server", "Opzioni", "App")
 
 @Composable
 fun SettingsSection(vm: AppViewModel) {
@@ -222,100 +222,62 @@ fun SettingsSection(vm: AppViewModel) {
             settingsGroups.forEach { g -> Pill(g, false) { marks[g]?.let { y -> scope.launch { scroll.animateScrollTo(y) } } } }
         }
 
-        group("Account")
+        group("Account e server")
+        Sub("Account IPTV")
         Info("Server", vm.settings.server ?: "")
         Info("Utente", vm.settings.username ?: "")
         vm.settings.activeList?.let { Info("Scadenza", expiryText(it.expiresAt)) }
         ListsGroup(vm)
         ActionButton("Esci dall'account", Icons.Default.Logout, modifier = Modifier.padding(vertical = 6.dp)) { vm.logout() }
-
-        group("Server di casa")
+        Sub("Server di casa")
         ServerGroup(vm)
-        // Da dove arrivano i flussi (server o questo dispositivo) e se escono con la VPN o no.
+        // Se questo dispositivo esce con la VPN o no: da qui arrivano canali, film e serie.
         ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
 
-        Toggle(
-            "Solo con la VPN",
-            "Senza VPN si aprono solo le Impostazioni. Conta la VPN di questo dispositivo, da cui arrivano canali, film e serie.",
-            vm.settings.requireVpn,
-        ) { vm.setRequireVpn(it) }
-
-        group("TV in diretta")
-        Toggle("Riparti dall'ultimo canale", "All'apertura riprende il canale che stavi guardando.", vm.settings.autoPlayLastChannel) {
-            vm.settings.autoPlayLastChannel = it
+        // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
+        group("Opzioni")
+        Toggle("Cerca aggiornamenti all'avvio", null, vm.settings.autoCheckUpdates) {
+            vm.settings.autoCheckUpdates = it
             vm.refreshUi()
         }
         Toggle("Elenco unico dei canali", "Come il digitale terrestre: niente categorie, ogni canale una volta sola.", vm.settings.singleChannelList) {
             vm.setSingleChannelList(it)
         }
-        Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {
-            vm.setGroupQualities(it)
-        }
-
-        group("Riproduzione")
-        Toggle("Qualità automatica", "Misura la connessione (con il server di casa, anche la sua) e sceglie la qualità che regge: canali, film ed episodi.", vm.settings.speedTest) {
-            vm.settings.speedTest = it
+        Toggle("Formato HLS per la TV in diretta", "Prova a cambiarlo solo se un canale non parte: di solito MPEG-TS è più stabile.", vm.settings.outputFormat == "m3u8") {
+            vm.settings.outputFormat = if (it) "m3u8" else "ts"
             vm.refreshUi()
         }
         if (!vm.isTv) Toggle("Gesti per volume e luminosità", "Nel player trascina in verticale: a destra il volume, a sinistra la luminosità.", vm.settings.playerGestures) {
             vm.settings.playerGestures = it
             vm.refreshUi()
         }
-        Toggle("Formato HLS per la TV in diretta", "Prova a cambiarlo solo se un canale non parte: di solito MPEG-TS è più stabile.", vm.settings.outputFormat == "m3u8") {
-            vm.settings.outputFormat = if (it) "m3u8" else "ts"
-            vm.refreshUi()
-        }
-
-        group("Film e serie")
-        TmdbGroup(vm)
-        if (!vm.isTv) {
-            Toggle("Scarica solo con il Wi-Fi", "Con la rete mobile i download aspettano il Wi-Fi.", vm.downloads.wifiOnly) {
-                vm.downloads.wifiOnly = it
-                vm.refreshUi()
-            }
-        }
-
-        group("Contenuti")
         Toggle("Nascondi XXX", "Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca.", vm.settings.hideAdult) {
             vm.setHideAdult(it)
         }
-
-        group("Aspetto")
-        val skin = vm.settings.skin
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("classic" to "Moderno", "skeuo" to "Skeuomorfico", "metro" to "Modern UI", "dueffe" to "Dueffe", "nothing" to "Nothing").forEach { (key, label) ->
-                Pill(label, selected = skin == key || (key == "classic" && skin !in listOf("skeuo", "metro", "dueffe", "nothing"))) {
-                    vm.settings.skin = key
-                    Skin.set(key)
-                }
-            }
+        Toggle("Qualità automatica", "Misura la connessione e sceglie la qualità che regge: canali, film ed episodi.", vm.settings.speedTest) {
+            vm.settings.speedTest = it
+            vm.refreshUi()
         }
-        Text(
-            when {
-                Skin.nothing -> "Nero OLED, bianco e un solo rosso, titoli a matrice di punti e monospazio, linee sottili al posto delle ombre."
-                Skin.dueffe -> "Superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano, chiaro o scuro."
-                Skin.metro -> "Lo stile di Windows Phone: nero, piatto, angoli vivi, titoli grandi e sezioni da scorrere in alto."
-                Skin.skeuo -> "Pelle, lino, metallo spazzolato e pulsanti lucidi."
-                else -> "Lo stile di sempre: scuro, arrotondato, menu in basso o di lato."
-            },
-            color = C.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp),
-        )
-        if (Skin.dueffe) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("auto" to "Automatico", "light" to "Chiaro", "dark" to "Scuro").forEach { (key, label) ->
-                Pill(label, selected = Skin.theme == key) {
-                    vm.settings.dueffeTheme = key
-                    Skin.theme = key
-                }
-            }
+        Toggle("Riparti dall'ultimo canale", "All'apertura riprende il canale che stavi guardando.", vm.settings.autoPlayLastChannel) {
+            vm.settings.autoPlayLastChannel = it
+            vm.refreshUi()
+        }
+        if (!vm.isTv) Toggle("Scarica solo con il Wi-Fi", "Con la rete mobile i download aspettano il Wi-Fi.", vm.downloads.wifiOnly) {
+            vm.downloads.wifiOnly = it
+            vm.refreshUi()
+        }
+        Toggle(
+            "Solo con la VPN",
+            "Senza VPN si aprono solo le Impostazioni. Conta la VPN di questo dispositivo, da cui arrivano canali, film e serie.",
+            vm.settings.requireVpn,
+        ) { vm.setRequireVpn(it) }
+        Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {
+            vm.setGroupQualities(it)
         }
 
         group("App")
         Info("Versione", UpdateService.currentVersion)
-        Toggle("Cerca aggiornamenti all'avvio", null, vm.settings.autoCheckUpdates) {
-            vm.settings.autoCheckUpdates = it
-            vm.refreshUi()
-        }
         val u = vm.update
         if (u != null) {
             Text("Disponibile IPTVISION ${u.version}", color = C.Accent2, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
@@ -339,46 +301,6 @@ fun SettingsSection(vm: AppViewModel) {
         )
         VSpace(24.dp)
     }
-}
-
-/** La chiave TMDB di questo dispositivo: con questa film e serie diventano una sola schermata con copertine, tendenze e generi. */
-@Composable
-private fun TmdbGroup(vm: AppViewModel) {
-    Sub("Copertine e tendenze (TMDB)")
-    Text(
-        "Con una chiave di themoviedb.org (\"Chiave API\" o \"Token di accesso in lettura\", nel tuo profilo TMDB alla voce API) " +
-            "film e serie diventano una sola schermata, con copertine, tendenze e generi. Con il server di casa vale per tutti i dispositivi.",
-        color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
-    )
-    if (!vm.ownTmdb && vm.builtinTmdb) Info("Chiave", "Integrata nell'app (puoi usare la tua)")
-    if (vm.ownTmdb) {
-        Info("Chiave", "Inserita")
-        ActionButton("Rimuovi chiave", Icons.Default.Delete, modifier = Modifier.padding(vertical = 6.dp)) { vm.setTmdb("") }
-        return
-    }
-    var value by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var error by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val save = {
-        if (value.isNotBlank() && !busy) {
-            busy = true; error = null
-            scope.launch {
-                try {
-                    com.carellice.iptvision.data.Tmdb.check(value)
-                    vm.setTmdb(value)
-                    value = ""
-                    android.widget.Toast.makeText(context, "Chiave TMDB salvata: trovi tutto in \"Film e serie\"", android.widget.Toast.LENGTH_SHORT).show()
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
-            }
-        }
-    }
-    Column(Modifier.widthIn(max = 520.dp).padding(top = 6.dp)) {
-        Field(value, { value = it }, "Chiave API o token TMDB", null, androidx.compose.ui.text.input.KeyboardType.Password, password = true, done = { save() })
-    }
-    error?.let { Text(it, color = C.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
-    ActionButton(if (busy) "Controllo…" else "Salva chiave", Icons.Default.Check, primary = true, modifier = Modifier.padding(vertical = 6.dp)) { save() }
 }
 
 /** Server di casa: acceso, l'app passa da IPTVISION su CasaOS; spento, parla direttamente col provider. */
