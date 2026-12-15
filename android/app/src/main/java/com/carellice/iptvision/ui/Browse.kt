@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -192,7 +193,7 @@ private fun catTint(id: String) = when (id) {
     else -> C.Text2
 }
 
-/** Intestazione della categoria aperta: indietro, nome, ordinamento ed elenco/griglia. */
+/** Intestazione della categoria aperta: indietro, nome, ordinamento ed elenco/griglia; nella TV in diretta anche aggiorna la playlist. */
 @Composable
 private fun ListHeader(vm: AppViewModel, section: Section, title: String, count: String) {
     val wide = LocalWide.current
@@ -206,6 +207,12 @@ private fun ListHeader(vm: AppViewModel, section: Section, title: String, count:
         Column(Modifier.weight(1f)) {
             Text(title, color = C.Text, fontSize = if (wide) 24.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(count, color = C.Text2, fontSize = 12.sp)
+        }
+        if (section == Section.Live) {
+            Box(Modifier.tvClickable(shape = RoundedCornerShape(50), background = Color.Transparent) { vm.refreshAll() }.padding(10.dp)) {
+                Icon(Icons.Default.Refresh, "Aggiorna la playlist", tint = C.Text2)
+            }
+            HSpace(4.dp)
         }
         SortButton(vm, section, compact = !wide)
         HSpace(8.dp)

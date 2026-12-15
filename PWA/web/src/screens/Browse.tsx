@@ -3,12 +3,12 @@ import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
 import { type Entry, hasVariants, variantsText } from '../../../shared/text.ts'
 import {
-  AlertDialog, Artwork, Badge, Clickable, Empty, Icon, IconButton, type IconName, Loading, Menu, MenuItem, ProgressLine, SectionTitle, useWide,
+  AlertDialog, Artwork, Badge, Clickable, Empty, Icon, IconButton, type IconName, Loading, Menu, MenuItem, ProgressLine, SectionTitle, toast, useWide,
 } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
   app, channelsFor, closeCategory, entryProgress, guideOf, isGrid, liveLocked, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playChannel,
-  categoryOf, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setGrid, setSort, sortOf, toggleFavorite, toggleMyList, useApp,
+  categoryOf, refreshAll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setGrid, setSort, sortOf, toggleFavorite, toggleMyList, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type Section, sectionTitle, sortLabel, sortOptions } from '../lib/library.ts'
 
@@ -79,7 +79,7 @@ function CategoryBrowser({ section, entries }: { section: Section; entries: CatE
   )
 }
 
-/** Header of the open category: back, name, sort and list/grid. */
+/** Header of the open category: back, name, sort and list/grid; for live TV also reload the playlist. */
 function ListHeader({ section, title, count }: { section: Section; title: string; count: string }) {
   const wide = useWide()
   return (
@@ -93,6 +93,11 @@ function ListHeader({ section, title, count }: { section: Section; title: string
         <div className="ellipsis" style={{ color: 'var(--text)', fontSize: wide ? 24 : 20, fontWeight: 700 }}>{title}</div>
         <div style={{ color: 'var(--text2)', fontSize: 12 }}>{count}</div>
       </div>
+      {section === 'Live' && (
+        <Clickable onClick={() => { refreshAll(); toast('Aggiorno la playlist…') }} title="Aggiorna la playlist" radius="50%" background="transparent" style={{ padding: 10, marginRight: 4 }}>
+          <Icon name="refresh" color="var(--text2)" />
+        </Clickable>
+      )}
       <SortButton section={section} compact={!wide} />
       <div style={{ width: 8 }} />
       <ViewToggle section={section} />
@@ -152,7 +157,8 @@ export function LiveSection() {
     { id: ALL_ID, name: 'Tutti', count: lib.items.length, icon: 'apps' },
     ...lib.categories.map((c) => ({ id: c.id, name: c.name, count: lib.byCategory.get(c.id)?.length ?? 0, icon: 'folder' as IconName })),
   ] : [], [lib, app.favorites])
-  const open = app.open.Live
+  // The single list has no category open: it is always "Tutti", as in LibrarySection.
+  const open = app.open.Live ?? (liveLocked('Live') ? ALL_ID : undefined)
   const list = useMemo(() => (open ? channelsFor(open) : []), [lib, open, app.favorites, app.settings.sorts.Live])
   if (!lib) return app.error ? <Empty text={app.error} /> : <Loading text="Caricamento canali…" />
   const hasEpg = lib.items.some((c) => c.epgId)
