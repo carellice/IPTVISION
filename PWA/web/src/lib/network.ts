@@ -16,7 +16,8 @@ function countryName(code: string | null, fallback: string | null): string | nul
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {
-  const r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  // A new address every time: no cache on the way can answer with the network from before the VPN.
+  const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return (await r.json()) as Record<string, unknown>
 }
@@ -44,10 +45,27 @@ async function lookup(): Promise<NetworkInfo> {
 
 let cached: { n: NetworkInfo; at: number } | null = null
 let pending: Promise<NetworkInfo> | null = null
+const listeners = new Set<(n: NetworkInfo) => void>()
+let asked = 0
+let answered = 0
 
-/** Asked at most once every 30 seconds; fresh skips the cache (Riprova). */
+/** Every new answer, whoever asked it (the VPN check too): the network line changes at once. */
+export function onNetwork(f: (n: NetworkInfo) => void): () => void {
+  listeners.add(f)
+  return () => { listeners.delete(f) }
+}
+
+/** Asked at most once every 30 seconds; fresh skips the cache and never reuses a request already on its way
+ *  (it may have left before the VPN went on). */
 export function deviceNetwork(fresh = false): Promise<NetworkInfo> {
   if (!fresh && cached && Date.now() - cached.at < 30_000) return Promise.resolve(cached.n)
-  pending ??= lookup().then((n) => { cached = { n, at: Date.now() }; return n }).finally(() => { pending = null })
-  return pending
+  if (!fresh && pending) return pending
+  const id = ++asked
+  const p: Promise<NetworkInfo> = lookup().then((n) => {
+    // An older request that arrives late does not overwrite a newer answer.
+    if (id > answered) { answered = id; cached = { n, at: Date.now() }; listeners.forEach((f) => f(n)) }
+    return n
+  }).finally(() => { if (pending === p) pending = null })
+  pending = p
+  return p
 }

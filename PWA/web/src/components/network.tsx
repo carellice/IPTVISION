@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { type NetworkInfo, deviceNetwork } from '../lib/network.ts'
+import { type NetworkInfo, deviceNetwork, onNetwork } from '../lib/network.ts'
 
 // How this device goes out to the Internet: through the VPN or not, country and address.
 
@@ -13,10 +13,12 @@ function useNetwork(): NetworkInfo | null {
       if (document.visibilityState !== 'visible') return
       deviceNetwork().then((n) => { last = n; if (alive) setInfo(n) }).catch(() => { /* next time */ })
     }
+    // Any answer (also the VPN check's) shows up here at once.
+    const off = onNetwork((n) => { last = n; if (alive) setInfo(n) })
     load()
-    const t = setInterval(load, 60_000)
+    const t = setInterval(load, 30_000)
     document.addEventListener('visibilitychange', load)
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', load) }
+    return () => { alive = false; off(); clearInterval(t); document.removeEventListener('visibilitychange', load) }
   }, [])
   return info
 }
