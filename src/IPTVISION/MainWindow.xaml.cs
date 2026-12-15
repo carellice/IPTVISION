@@ -1270,12 +1270,6 @@ public partial class MainWindow : Window
         SettingsScroll.ScrollToVerticalOffset(Math.Max(0, y - 8));
     }
 
-    private void SaveTmdbKey_Click(object sender, RoutedEventArgs e)
-    {
-        _vm.SaveTmdbKeyCommand.Execute(TmdbKeyBox.Password);
-        TmdbKeyBox.Clear();
-    }
-
     private void DiscoverCategories_Click(object sender, RoutedEventArgs e) => _vm.IsDiscoverCategoriesOpen = !_vm.IsDiscoverCategoriesOpen;
 
     private void DiscoverCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -3,8 +3,6 @@ import SwiftUI
 @main
 struct IPTVISIONApp: App {
     @StateObject private var model = AppModel()
-    /// Stile grafico: "classic" (moderno), "metro" (Modern UI, Windows Phone), "dueffe" (Dueffe) o "nothing" (Nothing). Si sceglie nelle impostazioni.
-    @AppStorage("skin") private var skin = "classic"
 
     init() {
         // Locandine e loghi: cache su disco, così le griglie non le riscaricano a ogni apertura.
@@ -19,9 +17,6 @@ struct IPTVISIONApp: App {
                 else if model.vpnBlocked && model.tab != .settings { VpnBlockView() }
                 else { HomeView() }
             }
-            // Cambiando stile si ricostruisce tutto con i colori nuovi.
-            .id(skin)
-            .onChange(of: skin) { _ in Theme.applyAppearance() }
             .environmentObject(model)
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
@@ -39,13 +34,14 @@ struct IPTVISIONApp: App {
 }
 
 enum Theme {
+    // Un solo aspetto: Dueffe. Gli altri stili restano spenti.
     /// Modern UI: nero, un solo blu pieno, angoli vivi, titoli leggeri e sezioni come voci del pivot (HomeView).
-    static var metro: Bool { UserDefaults.standard.string(forKey: "skin") == "metro" }
+    static var metro: Bool { false }
     /// Dueffe: fondo quasi nero, superfici calde, avorio e oro, Bricolage Grotesque e Inter (cartella Fonts).
-    static var dueffe: Bool { UserDefaults.standard.string(forKey: "skin") == "dueffe" }
+    static var dueffe: Bool { true }
     /// Nothing: nero OLED, superfici piatte con linee sottili, bianco come accento e rosso solo per la diretta;
     /// Space Grotesk per il testo, Space Mono maiuscolo per le etichette, Doto a punti per i titoli (cartella Fonts).
-    static var nothing: Bool { UserDefaults.standard.string(forKey: "skin") == "nothing" }
+    static var nothing: Bool { false }
     private static let wpBlue = Color(red: 0x1B / 255, green: 0xA1 / 255, blue: 0xE2 / 255)
     private static let gold = Color(red: 1, green: 0xD8 / 255, blue: 0x4D / 255)
     static var accent: Color { nothing ? .white : dueffe ? gold : metro ? wpBlue : Color(red: 0x3D / 255, green: 0x7B / 255, blue: 1) }

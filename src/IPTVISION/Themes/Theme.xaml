@@ -40,7 +40,7 @@
         <GradientStop Color="#00000000" Offset="1" />
     </LinearGradientBrush>
 
-    <!-- Superfici che lo stile skeuomorfico (Skeuo.xaml) ridefinisce: qui i valori dello stile moderno. -->
+    <!-- Superfici di base: Dueffe.xaml le ridefinisce. -->
     <SolidColorBrush x:Key="TitleBarBrush" Color="#111318" />
     <SolidColorBrush x:Key="TitleBarShade" Color="Transparent" />
     <SolidColorBrush x:Key="TitleBarEdge" Color="Transparent" />

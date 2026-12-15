@@ -343,6 +343,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ => RefreshAsync(userInitiated: true),
     };
 
+    /// <summary>Impostazioni → App: canali e guida, qualunque sezione sia aperta.</summary>
+    [RelayCommand]
+    private Task RefreshLists() => RefreshAsync(userInitiated: true);
+
     private async Task<bool> RefreshAsync(bool userInitiated)
     {
         if (_client == null) return false;
@@ -906,26 +910,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             // Col server di casa vale per il profilo in uso.
             QueueServerOp(new JsonObject { ["op"] = "hideAdult", ["on"] = value }, now: true);
         }
-    }
-
-    /// <summary>Stile grafico (moderno, skeuomorfico, Modern UI, Dueffe o Nothing): si salva e il programma si riapre con il nuovo stile.</summary>
-    public bool IsClassicSkin { get => _settings.Skin is not ("skeuo" or "metro" or "dueffe" or "nothing"); set { if (value) SetSkin("classic"); } }
-    public bool IsSkeuo { get => _settings.Skin == "skeuo"; set { if (value) SetSkin("skeuo"); } }
-    public bool IsMetro { get => _settings.Skin == "metro"; set { if (value) SetSkin("metro"); } }
-    public bool IsDueffe { get => _settings.Skin == "dueffe"; set { if (value) SetSkin("dueffe"); } }
-    public bool IsNothing { get => _settings.Skin == "nothing"; set { if (value) SetSkin("nothing"); } }
-
-    private void SetSkin(string skin)
-    {
-        if (_settings.Skin == skin) return;
-        _settings.Skin = skin;
-        OnPropertyChanged(nameof(IsClassicSkin));
-        OnPropertyChanged(nameof(IsSkeuo));
-        OnPropertyChanged(nameof(IsMetro));
-        OnPropertyChanged(nameof(IsDueffe));
-        OnPropertyChanged(nameof(IsNothing));
-        SaveNow();
-        App.Restart();
     }
 
     private static bool IsHiddenCategory(Category c) => c.Name.Contains("xxx", StringComparison.OrdinalIgnoreCase);

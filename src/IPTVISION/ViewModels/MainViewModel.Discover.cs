@@ -216,38 +216,6 @@ public sealed partial class MainViewModel
         NotifyVariantChooser();
     }
 
-    public string TmdbKeyInput { get; set; } = "";
-    [ObservableProperty] private string? _tmdbKeyError;
-    [ObservableProperty] private bool _isTmdbChecking;
-
-    [RelayCommand]
-    private async Task SaveTmdbKey(string? key)
-    {
-        key = (key ?? TmdbKeyInput).Trim();
-        if (key.Length == 0 || IsTmdbChecking) return;
-        IsTmdbChecking = true;
-        TmdbKeyError = null;
-        try
-        {
-            await Tmdb.Check(key);
-            SetTmdbKey(key);
-            ShowToast("Chiave TMDB salvata: trovi tutto in \"Film e serie\"");
-        }
-        catch (Exception ex) { TmdbKeyError = ex.Message; }
-        finally { IsTmdbChecking = false; }
-    }
-
-    [RelayCommand]
-    private void RemoveTmdbKey() => SetTmdbKey("");
-
-    /// <summary>Con il server di casa la chiave è dell'account: la ricevono tutti i dispositivi collegati.</summary>
-    private void SetTmdbKey(string key)
-    {
-        // Al server va solo la chiave messa a mano: quella integrata resta nell'app.
-        ApplyTmdbKey(key);
-        QueueServerOp(new System.Text.Json.Nodes.JsonObject { ["op"] = "tmdbKey", ["key"] = _settings.TmdbKey ?? "" }, now: true);
-    }
-
     private void ApplyTmdbKey(string key)
     {
         _settings.TmdbKey = key.Length == 0 ? null : key;
