@@ -346,7 +346,8 @@ export async function checkVpn(quiet = false) {
   try { vpn = (await deviceNetwork(true)).vpn } finally { vpnInFlight = false; app.vpnChecking = false } // null (unknown) keeps it closed
   if (asked !== vpnAsked) return // a newer check is on its way: its answer counts
   if (!app.settings.requireVpn) { await checkVpn(); return }
-  app.vpnBlocked = vpn !== true
+  // Unknown (a check lost while the network switches): it stays as it was, open or closed, until the next check.
+  if (vpn !== null) app.vpnBlocked = !vpn
   if (app.vpnBlocked) {
     setVpnGate(vpnCheckOnly)
     started = false
@@ -691,10 +692,13 @@ window.setInterval(() => {
   emit()
 }, 30_000)
 
-// Waiting for the VPN: checked every few seconds and as soon as the network or the window comes back,
-// so the app opens moments after the VPN goes on.
-window.setInterval(() => { if (app.username && app.vpnBlocked && document.visibilityState === 'visible') void checkVpn(true) }, 5_000)
-for (const ev of ['online', 'focus']) window.addEventListener(ev, () => { if (app.username && app.settings.requireVpn) void checkVpn(true) })
+// The VPN checked every few seconds, on or off, and as soon as the network or the window comes back:
+// the app opens moments after the VPN goes on and closes moments after it goes off.
+const recheckVpn = () => { if (app.username && app.settings.requireVpn && document.visibilityState === 'visible') void checkVpn(true) }
+window.setInterval(recheckVpn, 5_000)
+for (const ev of ['online', 'focus']) window.addEventListener(ev, recheckVpn)
+// Chromium: a new network (the VPN going on or off) changes the connection's figures.
+;(navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener('change', recheckVpn)
 
 export const resumeMs = (key: string) => resumeOf(app.pos, key)
 export const progress = (key: string) => progressOf(app.pos, key)

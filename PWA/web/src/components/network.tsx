@@ -16,9 +16,13 @@ function useNetwork(): NetworkInfo | null {
     // Any answer (also the VPN check's) shows up here at once.
     const off = onNetwork((n) => { last = n; if (alive) setInfo(n) })
     load()
-    const t = setInterval(load, 30_000)
+    // Every 5 seconds: the VPN going on or off shows up at once (with "Solo con la VPN" the same answer serves both).
+    const t = setInterval(load, 5_000)
+    const conn = (navigator as Navigator & { connection?: EventTarget }).connection
     document.addEventListener('visibilitychange', load)
-    return () => { alive = false; off(); clearInterval(t); document.removeEventListener('visibilitychange', load) }
+    window.addEventListener('online', load)
+    conn?.addEventListener('change', load)
+    return () => { alive = false; off(); clearInterval(t); document.removeEventListener('visibilitychange', load); window.removeEventListener('online', load); conn?.removeEventListener('change', load) }
   }, [])
   return info
 }

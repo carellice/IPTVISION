@@ -55,10 +55,10 @@ export function onNetwork(f: (n: NetworkInfo) => void): () => void {
   return () => { listeners.delete(f) }
 }
 
-/** Asked at most once every 30 seconds; fresh skips the cache and never reuses a request already on its way
+/** Asked at most once every 5 seconds; fresh skips the cache and never reuses a request already on its way
  *  (it may have left before the VPN went on). */
 export function deviceNetwork(fresh = false): Promise<NetworkInfo> {
-  if (!fresh && cached && Date.now() - cached.at < 30_000) return Promise.resolve(cached.n)
+  if (!fresh && cached && Date.now() - cached.at < 5_000) return Promise.resolve(cached.n)
   if (!fresh && pending) return pending
   const id = ++asked
   const p: Promise<NetworkInfo> = lookup().then((n) => {
