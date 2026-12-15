@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ActionButton, Clickable, Dialog, Pill, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
 import { NetworkStatus } from '../components/network.tsx'
-import { type Skin, setSkin, useSkin } from '../lib/skin.ts'
+import { type Skin, type Theme, setSkin, setTheme, useSkin, useTheme } from '../lib/skin.ts'
 import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
@@ -24,6 +24,7 @@ export function SettingsSection() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [update, setUpdate] = useState<string | null>(null)
   const skin = useSkin()
+  const theme = useTheme()
 
   useEffect(() => {
     api<{ expiresAt: number | null }>('/api/xtream/info')
@@ -156,6 +157,9 @@ export function SettingsSection() {
           {skins.map(([s, label]) => <Pill key={s} text={label} selected={skin === s} onClick={() => setSkin(s)} />)}
         </Row>
         <Text>{skinNotes[skin]}</Text>
+        {skin === 'dueffe' && <Row>
+          {themes.map(([t, label]) => <Pill key={t} text={label} selected={theme === t} onClick={() => setTheme(t)} />)}
+        </Row>}
 
         <Group title="App" />
         <Info label="Versione" value={app.serverVersion} />
@@ -178,11 +182,12 @@ export function SettingsSection() {
 }
 
 const skins: [Skin, string][] = [['classic', 'Moderno'], ['skeuo', 'Skeuomorfico'], ['metro', 'Modern UI'], ['dueffe', 'Dueffe'], ['nothing', 'Nothing']]
+const themes: [Theme, string][] = [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']]
 const skinNotes: Record<Skin, string> = {
   classic: 'Lo stile di sempre: scuro, arrotondato, menu in basso o di lato.',
   skeuo: 'Pelle, lino, metallo spazzolato e pulsanti lucidi.',
   metro: 'Lo stile di Windows Phone: nero, piatto, angoli vivi, titoli grandi e sezioni da scorrere in alto.',
-  dueffe: 'Fondo quasi nero, superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano.',
+  dueffe: 'Superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano, chiaro o scuro.',
   nothing: 'Nero OLED, bianco e un solo rosso, caratteri a matrice di punti e monospazio, linee sottili al posto delle ombre.',
 }
 

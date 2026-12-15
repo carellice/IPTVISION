@@ -58,6 +58,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getString("skin", "classic") ?: "classic"
         set(v) = p.edit().putString("skin", v).apply()
 
+    /** Tema dello stile Dueffe: "auto", "light" o "dark". */
+    var dueffeTheme: String
+        get() = p.getString("dueffeTheme", "auto") ?: "auto"
+        set(v) = p.edit().putString("dueffeTheme", v).apply()
+
     /** Chiave API o token di TMDB, solo su questo dispositivo: con questa film e serie diventano "Film e serie". */
     var tmdbKey: String
         get() = p.getString("tmdbKey", "") ?: ""

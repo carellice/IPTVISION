@@ -83,8 +83,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         Skin.set(vm.settings.skin)
+        Skin.theme = vm.settings.dueffeTheme
         setContent {
             IptvTheme {
+                // Dueffe chiaro: icone scure nelle barre di sistema.
+                val light = Skin.light
+                androidx.compose.runtime.LaunchedEffect(light) {
+                    val t = android.graphics.Color.TRANSPARENT
+                    val bars = if (light) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t)
+                    enableEdgeToEdge(bars, bars)
+                }
                 // Ricerca vocale: su Android TV è il microfono del telecomando, sul telefono quello di Google.
                 val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
                     r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(vm::setQuery)

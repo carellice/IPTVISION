@@ -294,13 +294,21 @@ fun SettingsSection(vm: AppViewModel) {
         Text(
             when {
                 Skin.nothing -> "Nero OLED, bianco e un solo rosso, titoli a matrice di punti e monospazio, linee sottili al posto delle ombre."
-                Skin.dueffe -> "Fondo quasi nero, superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano."
+                Skin.dueffe -> "Superfici calde, avorio e oro, angoli morbidi e pulsanti che rimbalzano, chiaro o scuro."
                 Skin.metro -> "Lo stile di Windows Phone: nero, piatto, angoli vivi, titoli grandi e sezioni da scorrere in alto."
                 Skin.skeuo -> "Pelle, lino, metallo spazzolato e pulsanti lucidi."
                 else -> "Lo stile di sempre: scuro, arrotondato, menu in basso o di lato."
             },
             color = C.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp),
         )
+        if (Skin.dueffe) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "Automatico", "light" to "Chiaro", "dark" to "Scuro").forEach { (key, label) ->
+                Pill(label, selected = Skin.theme == key) {
+                    vm.settings.dueffeTheme = key
+                    Skin.theme = key
+                }
+            }
+        }
 
         group("App")
         Info("Versione", UpdateService.currentVersion)

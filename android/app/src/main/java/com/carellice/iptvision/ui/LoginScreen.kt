@@ -57,7 +57,7 @@ fun LoginScreen(vm: AppViewModel) {
     val saved = if (adding || vm.settings.homeServer != null) emptyList() else vm.settings.lists
 
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF0F1830), C.Bg)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if (Skin.dueffe) C.Bg else androidx.compose.ui.graphics.Color(0xFF0F1830), C.Bg)))
             .systemBarsPadding().imePadding(),
         contentAlignment = Alignment.Center,
     ) {

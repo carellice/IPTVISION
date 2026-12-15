@@ -99,6 +99,10 @@ object Skin {
     var dueffe by mutableStateOf(false)
     /** Nothing: nero OLED a punti, superfici piatte con linee sottili, bianco e un solo rosso, Space Grotesk, Space Mono e Doto. */
     var nothing by mutableStateOf(false)
+    /** Tema dello stile Dueffe: "auto" (come il sistema), "light" o "dark". */
+    var theme by mutableStateOf("auto")
+    /** Dueffe chiaro: avorio, inchiostro scuro e oro più profondo (calcolato in IptvTheme). */
+    var light by mutableStateOf(false)
 
     fun set(skin: String) {
         skeuo = skin == "skeuo"
@@ -110,34 +114,38 @@ object Skin {
 
 /** Colori dell'app: quelli dello stile moderno o, con lo stile skeuomorfico, toni caldi di pelle e metallo. */
 object C {
-    private fun pick(classic: Long, skeuo: Long, metro: Long, dueffe: Long, nothing: Long) =
-        Color(if (Skin.nothing) nothing else if (Skin.dueffe) dueffe else if (Skin.metro) metro else if (Skin.skeuo) skeuo else classic)
-    val Accent get() = pick(0xFF3D7BFF, 0xFF3D82F5, 0xFF1BA1E2, 0xFFFFD84D, 0xFFFFFFFF)
-    val Accent2 get() = pick(0xFF00C2FF, 0xFF6FB2FF, 0xFF1BA1E2, 0xFFFFB800, 0xFFE8E8E8)
-    val Bg get() = pick(0xFF0A0B0F, 0xFF232529, 0xFF000000, 0xFF050505, 0xFF000000)
-    val Panel get() = pick(0xFF111318, 0xFF2A2729, 0xFF1F1F1F, 0xFF0B0A08, 0xFF000000)
-    val Surface get() = pick(0xFF191C23, 0xFF34373E, 0xFF1F1F1F, 0xFF1A1711, 0xFF111111)
-    val SurfaceHover get() = pick(0xFF21252E, 0xFF3E4149, 0xFF2B2B2B, 0xFF242016, 0xFF1A1A1A)
-    val SurfacePressed get() = pick(0xFF2A2F3A, 0xFF464A54, 0xFF1BA1E2, 0xFF2E281A, 0xFF222222)
-    val Stroke get() = pick(0xFF20242D, 0xFF0E0F11, 0xFF262626, 0x29FFDC80, 0xFF222222)
-    val StrokeStrong get() = pick(0xFF2E3340, 0xFF0A0B0C, 0xFF3D3D3D, 0x57FFD84D, 0xFF333333)
-    val Text get() = pick(0xFFF1F3F7, 0xFFF3F0E8, 0xFFFFFFFF, 0xFFFFFAF0, 0xFFE8E8E8)
-    val Text2 get() = pick(0xFF9099A8, 0xFFABA69C, 0xFFA6A6A6, 0xFFB8AA8D, 0xFF999999)
-    val Text3 get() = pick(0xFF5C6473, 0xFF7F7B72, 0xFF6B6B6B, 0xFF7E7461, 0xFF666666)
-    val AccentSoft get() = pick(0x223D7BFF, 0x403D82F5, 0xFF1BA1E2, 0x24FFD84D, 0x14FFFFFF)
-    val Danger get() = pick(0xFFFF5D6C, 0xFFFF6B6B, 0xFFE51400, 0xFFFF9B85, 0xFFD71921)
-    val Star get() = pick(0xFFFFC94D, 0xFFFFCB45, 0xFFF0A30A, 0xFFFFD84D, 0xFFFFFFFF)
-    val Live get() = pick(0xFFFF4D5E, 0xFFFF3B30, 0xFFE51400, 0xFFFF7A5C, 0xFFD71921)
+    private fun pick(classic: Long, skeuo: Long, metro: Long, dueffe: Long, nothing: Long, dueffeLight: Long = dueffe) =
+        Color(if (Skin.nothing) nothing else if (Skin.dueffe) (if (Skin.light) dueffeLight else dueffe) else if (Skin.metro) metro else if (Skin.skeuo) skeuo else classic)
+    val Accent get() = pick(0xFF3D7BFF, 0xFF3D82F5, 0xFF1BA1E2, 0xFFFFD84D, 0xFFFFFFFF, 0xFFB98500)
+    val Accent2 get() = pick(0xFF00C2FF, 0xFF6FB2FF, 0xFF1BA1E2, 0xFFFFB800, 0xFFE8E8E8, 0xFFD99A00)
+    val Bg get() = pick(0xFF0A0B0F, 0xFF232529, 0xFF000000, 0xFF050505, 0xFF000000, 0xFFFFFAF0)
+    val Panel get() = pick(0xFF111318, 0xFF2A2729, 0xFF1F1F1F, 0xFF0B0A08, 0xFF000000, 0xFFFBF3E3)
+    val Surface get() = pick(0xFF191C23, 0xFF34373E, 0xFF1F1F1F, 0xFF1A1711, 0xFF111111, 0xFFF7EEDB)
+    val SurfaceHover get() = pick(0xFF21252E, 0xFF3E4149, 0xFF2B2B2B, 0xFF242016, 0xFF1A1A1A, 0xFFF0E4CA)
+    val SurfacePressed get() = pick(0xFF2A2F3A, 0xFF464A54, 0xFF1BA1E2, 0xFF2E281A, 0xFF222222, 0xFFE6D6B4)
+    val Stroke get() = pick(0xFF20242D, 0xFF0E0F11, 0xFF262626, 0x29FFDC80, 0xFF222222, 0x29A07800)
+    val StrokeStrong get() = pick(0xFF2E3340, 0xFF0A0B0C, 0xFF3D3D3D, 0x57FFD84D, 0xFF333333, 0x57B98500)
+    val Text get() = pick(0xFFF1F3F7, 0xFFF3F0E8, 0xFFFFFFFF, 0xFFFFFAF0, 0xFFE8E8E8, 0xFF1A1508)
+    val Text2 get() = pick(0xFF9099A8, 0xFFABA69C, 0xFFA6A6A6, 0xFFB8AA8D, 0xFF999999, 0xFF6E6248)
+    val Text3 get() = pick(0xFF5C6473, 0xFF7F7B72, 0xFF6B6B6B, 0xFF7E7461, 0xFF666666, 0xFF968A70)
+    val AccentSoft get() = pick(0x223D7BFF, 0x403D82F5, 0xFF1BA1E2, 0x24FFD84D, 0x14FFFFFF, 0x1FB98500)
+    val Danger get() = pick(0xFFFF5D6C, 0xFFFF6B6B, 0xFFE51400, 0xFFFF9B85, 0xFFD71921, 0xFFC0392B)
+    val Star get() = pick(0xFFFFC94D, 0xFFFFCB45, 0xFFF0A30A, 0xFFFFD84D, 0xFFFFFFFF, 0xFFB98500)
+    val Live get() = pick(0xFFFF4D5E, 0xFFFF3B30, 0xFFE51400, 0xFFFF7A5C, 0xFFD71921, 0xFFD9480F)
     /** Testo e icone sopra l'accento: scuri sull'oro di Dueffe e sul bianco di Nothing, bianchi altrove. */
     val OnAccent get() = pick(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF161006, 0xFF000000)
 }
 
 /** Design system Dueffe: font, gradienti oro, card calde con bordo sottile, aurora sul fondo. */
 object Dueffe {
-    val Line = Color(0x29FFDC80)
-    val Nav = Color(0xF0080705)
+    val Line get() = Color(if (Skin.light) 0x29A07800 else 0x29FFDC80)
+    val Nav get() = Color(if (Skin.light) 0xF0FBF3E3 else 0xF0080705)
     val Gold = Brush.linearGradient(listOf(Color(0xFFFFD84D), Color(0xFFFFC21A)))
-    val Card = Brush.verticalGradient(listOf(Color(0xFF1A1711), Color(0xFF11100D)))
+    val Card get() = if (Skin.light) Brush.verticalGradient(listOf(Color(0xFFF7EEDB), Color(0xFFF0E4CA)))
+        else Brush.verticalGradient(listOf(Color(0xFF1A1711), Color(0xFF11100D)))
+    /** Fondo della barra in basso. */
+    val Bar get() = if (Skin.light) Brush.verticalGradient(listOf(Color(0xFFF7EEDB), Color(0xFFFBF3E3)))
+        else Brush.verticalGradient(listOf(Color(0xFF1A1711), Color(0xFF0B0A08)))
 
     @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
     private fun font(id: Int, w: Int) = androidx.compose.ui.text.font.Font(
@@ -238,7 +246,7 @@ fun Modifier.metalBar(): Modifier = if (!Skin.skeuo) background(C.Panel) else th
     .background(Skeuo.texture(R.drawable.skeuo_metal))
     .drawBehind { drawLine(Color(0x59FFFFFF), Offset(0f, 0f), Offset(size.width, 0f), 2f) }
 
-private fun appColors(): ColorScheme = darkColorScheme(
+private fun appColors(): ColorScheme = (if (Skin.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()).copy(
     primary = C.Accent,
     onPrimary = C.OnAccent,
     secondary = C.Accent2,
@@ -256,7 +264,14 @@ private fun appColors(): ColorScheme = darkColorScheme(
 )
 
 @Composable
-fun IptvTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = appColors()) {
+fun IptvTheme(content: @Composable () -> Unit) {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    Skin.light = Skin.dueffe && (Skin.theme == "light" || (Skin.theme == "auto" && !systemDark))
+    IptvColors(content)
+}
+
+@Composable
+private fun IptvColors(content: @Composable () -> Unit) = MaterialTheme(colorScheme = appColors()) {
     if (Skin.dueffe) ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Dueffe.Body, letterSpacing = 0.sp), content)
     else if (Skin.nothing) ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Nothing.Body, letterSpacing = 0.sp), content)
     else if (!Skin.skeuo) content()

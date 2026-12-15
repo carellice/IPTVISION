@@ -221,9 +221,9 @@ private fun DueffeNav(vm: AppViewModel) {
             .padding(horizontal = 22.dp, vertical = 12.dp)
             .fillMaxWidth()
             .height(68.dp)
-            .shadow(24.dp, shape, ambientColor = Color(0xFFFFB800), spotColor = Color(0xFF050505))
+            .shadow(24.dp, shape, ambientColor = Color(0xFFFFB800), spotColor = if (Skin.light) Color(0xFFB98500) else Color(0xFF050505))
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1A1711), Color(0xFF0B0A08))))
+            .background(Dueffe.Bar)
             .border(1.dp, Dueffe.Line, shape),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {

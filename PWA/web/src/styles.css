@@ -362,6 +362,33 @@ html[data-skin='dueffe'] {
   --df-line: #ffdc8029;
   --df-gold: linear-gradient(135deg, #ffd84d, #ffc21a);
   --df-card: linear-gradient(#1a1711, #11100d);
+  --df-bar: linear-gradient(#1a1711, #0b0a08);
+  --df-side: #0b0a08cc;
+  --df-sheet: #12100cf0;
+  --df-track: #242016;
+  --df-gold-line: #ffd84d52;
+}
+
+/* Dueffe light (Impostazioni > Aspetto > Chiaro, or Automatico with a light system): ivory, dark ink and a deeper gold */
+html[data-skin='dueffe'][data-theme='light'] {
+  --accent: #b98500; --accent2: #d99a00; --btnText: #1a1508;
+  --bg: #fffaf0; --panel: #fbf3e3; --surface: #f7eedb; --surfaceHover: #f0e4ca; --surfacePressed: #e6d6b4;
+  --stroke: #a0780029; --strokeStrong: #b9850057; --text: #1a1508; --text2: #6e6248; --text3: #968a70;
+  --accentSoft: #b985001f; --danger: #c0392b; --star: #b98500; --live: #d9480f;
+  --df-line: #a0780029; --df-card: linear-gradient(#f7eedb, #f0e4ca); --df-bar: linear-gradient(#f7eedb, #fbf3e3);
+  --df-side: #fbf3e3cc; --df-sheet: #fbf3e3f5; --df-track: #e6d6b4; --df-gold-line: #b9850057;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  html[data-skin='dueffe']:not([data-theme]) {
+    --accent: #b98500; --accent2: #d99a00; --btnText: #1a1508;
+    --bg: #fffaf0; --panel: #fbf3e3; --surface: #f7eedb; --surfaceHover: #f0e4ca; --surfacePressed: #e6d6b4;
+    --stroke: #a0780029; --strokeStrong: #b9850057; --text: #1a1508; --text2: #6e6248; --text3: #968a70;
+    --accentSoft: #b985001f; --danger: #c0392b; --star: #b98500; --live: #d9480f;
+    --df-line: #a0780029; --df-card: linear-gradient(#f7eedb, #f0e4ca); --df-bar: linear-gradient(#f7eedb, #fbf3e3);
+    --df-side: #fbf3e3cc; --df-sheet: #fbf3e3f5; --df-track: #e6d6b4; --df-gold-line: #b9850057;
+    color-scheme: light;
+  }
 }
 
 html[data-skin='dueffe'] body { font-family: Inter, 'Roboto', system-ui, sans-serif; letter-spacing: 0; }
@@ -394,7 +421,7 @@ html[data-skin='dueffe'] .click:focus-visible { box-shadow: inset 0 0 0 2px var(
 /* Cards and rows on --surface: warm gradient and a thin gold line */
 html[data-skin='dueffe'] .click[style*='background: var(--surface)'] { background: var(--df-card) !important; box-shadow: inset 0 0 0 1px var(--df-line); }
 html[data-skin='dueffe'] .click[style*='background: var(--surface)']:hover { background: var(--surfaceHover) !important; }
-html[data-skin='dueffe'] .click[style*='background: var(--accentSoft)'] { box-shadow: inset 0 0 0 1px #ffd84d52; }
+html[data-skin='dueffe'] .click[style*='background: var(--accentSoft)'] { box-shadow: inset 0 0 0 1px var(--df-gold-line); }
 html[data-skin='dueffe'] .click[style*='border-radius: 12px'] { border-radius: 20px !important; }
 html[data-skin='dueffe'] .click[style*='height: 96px'] { border-radius: 26px !important; }
 
@@ -418,10 +445,10 @@ html[data-skin='dueffe'] [style*='font-weight: 700'] { font-family: 'Bricolage G
 html[data-skin='dueffe'] [style*='linear-gradient(to bottom'] { background: transparent !important; }
 
 /* Side menu and bars: elevated, a gold line on the edge */
-html[data-skin='dueffe'] [style*='width: 220px'][style*='var(--panel)'] { background: #0b0a08cc !important; box-shadow: inset -1px 0 0 var(--df-line); backdrop-filter: blur(18px); }
+html[data-skin='dueffe'] [style*='width: 220px'][style*='var(--panel)'] { background: var(--df-side) !important; box-shadow: inset -1px 0 0 var(--df-line); backdrop-filter: blur(18px); }
 /* Bottom bar: the one of Dueffe Home (Home.tsx DueffeNavBar) */
 .df-nav { position: relative; height: 68px; margin: 12px 22px; padding: 6px; display: flex; border-radius: 28px;
-  background: linear-gradient(#1a1711, #0b0a08); border: 1px solid var(--df-line); box-shadow: 0 12px 24px -8px #ffb80040; }
+  background: var(--df-bar); border: 1px solid var(--df-line); box-shadow: 0 12px 24px -8px #ffb80040; }
 .df-nav > [role='tab'] { position: relative; z-index: 1; flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 1px; color: var(--text2); cursor: pointer; transition: color .25s; }
 .df-nav > [role='tab'] span { font: 500 11px/14px Inter, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
@@ -440,11 +467,11 @@ html[data-skin='dueffe'] div:has(> div > input):focus-within { border-color: var
 html[data-skin='dueffe'] div:has(> div > input) label { background: transparent !important; }
 
 /* Progress: track Surface Higher, round ends */
-html[data-skin='dueffe'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] { background: #242016 !important; border-radius: 99px !important; }
+html[data-skin='dueffe'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] { background: var(--df-track) !important; border-radius: 99px !important; }
 
 /* Dialogs and menus: elevated sheet, thin line */
 html[data-skin='dueffe'] [style*='border-radius: 28px'][style*='var(--panel)'],
-html[data-skin='dueffe'] [style*='min-width: 200px'][style*='var(--panel)'] { background: #12100cf0 !important; box-shadow: inset 0 0 0 1px #ffd84d57 !important; border-radius: 26px !important; }
+html[data-skin='dueffe'] [style*='min-width: 200px'][style*='var(--panel)'] { background: var(--df-sheet) !important; box-shadow: inset 0 0 0 1px var(--strokeStrong) !important; border-radius: 26px !important; }
 
 /* Pages enter rising and zooming in, like the Dueffe reveal */
 @keyframes df-reveal {
@@ -453,7 +480,7 @@ html[data-skin='dueffe'] [style*='min-width: 200px'][style*='var(--panel)'] { ba
 }
 html[data-skin='dueffe'] .app > div:not(:has(video)) { animation: df-reveal 520ms cubic-bezier(0.22, 0.78, 0.16, 1) both; }
 
-html[data-skin='dueffe'] .scroll::-webkit-scrollbar-thumb { background: #ffd84d40; }
+html[data-skin='dueffe'] .scroll::-webkit-scrollbar-thumb { background: var(--strokeStrong); }
 
 @media (prefers-reduced-motion: reduce) {
   html[data-skin='dueffe'] *, html[data-skin='dueffe'] body::before { animation: none !important; transition: none !important; }
