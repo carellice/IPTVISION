@@ -58,6 +58,8 @@ function DiscoverHome() {
   useEffect(() => {
     let alive = true
     setError(null)
+    // Without a TMDB key: no trends, the page is made of the catalog's rows and categories.
+    if (!k) { setRows([]); return }
     checkKey(k).catch((e: Error) => { if (alive) setError(e.message) })
     loadRows().then((r) => { lastRows = { key: k, rows: r }; if (alive) setRows(r) })
     return () => { alive = false }
@@ -133,6 +135,11 @@ function DiscoverHome() {
   const setCatSeries = (v: boolean) => { saved.catSeries = v; setCatSeriesState(v) }
   const providerCats = (catSwitch ? catSeries : movieCats.length === 0) ? seriesCats : movieCats
   const tmdbRows = (matched ?? []).map((r) => ({ ...r, titles: r.titles.filter(pass) })).filter((r) => r.titles.length >= (r.top ? 5 : 4))
+  const recentRow = filter !== 'tv' && recent.length > 0 && (
+    <Row title="Aggiunti di recente" onAll={() => openCategory('Discover', `m:${ALL_ID}`)}>
+      {recent.map((t) => <PosterTile key={keyOf(t)} t={t} known={known.get(keyOf(t))} lookup />)}
+    </Row>
+  )
 
   return (
     <div ref={scroller} className="scroll" style={{ flex: 1, paddingBottom: 30, position: 'relative' }} onScroll={(e) => { saved.scroll = e.currentTarget.scrollTop }}>
@@ -166,14 +173,11 @@ function DiscoverHome() {
               ? r.titles.slice(0, 10).map((t, n) => <TopTile key={keyOf(t)} t={t} n={n + 1} />)
               : r.titles.slice(0, 40).map((t) => <PosterTile key={keyOf(t)} t={t} known={t.tmdb} />)}
           </Row>
-          {i === 1 && filter !== 'tv' && recent.length > 0 && (
-            <Row title="Aggiunti di recente" onAll={() => openCategory('Discover', `m:${ALL_ID}`)}>
-              {recent.map((t) => <PosterTile key={keyOf(t)} t={t} known={known.get(keyOf(t))} lookup />)}
-            </Row>
-          )}
+          {i === 1 && recentRow}
         </div>
       ))}
-      {matched != null && tmdbRows.length === 0 && !error && (
+      {!tmdbPending && tmdbRows.length < 2 && recentRow}
+      {k && matched != null && tmdbRows.length === 0 && !error && (
         <div style={{ color: 'var(--text2)', fontSize: 14, padding: '20px 2px 0' }}>Nessun titolo di TMDB trovato nel catalogo: sotto ci sono le categorie della lista.</div>
       )}
 

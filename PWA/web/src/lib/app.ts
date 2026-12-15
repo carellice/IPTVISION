@@ -31,7 +31,8 @@ export type Playing =
 
 
 /** With a TMDB key films and series become one screen, "Film e serie". */
-export const sectionList = (): Section[] => (hasTmdb() ? ['Live', 'Discover', 'MyList', 'Search', 'Settings'] : ['Live', 'Movies', 'Series', 'Search', 'Settings'])
+// Films and series always on one page like streaming apps (as on Android); TMDB only adds trends and artwork.
+export const sectionList = (): Section[] => ['Live', 'Discover', 'MyList', 'Search', 'Settings']
 
 // --- per device settings (SharedPreferences "settings" of the phone) ---------------------------------
 
@@ -261,9 +262,7 @@ export function setSection(s: Section) {
 function applyTmdb(key: string) {
   setTmdbKey(key)
   app.open = { ...app.open, Discover: null }
-  if (hasTmdb() && (app.section === 'Movies' || app.section === 'Series')) setSection('Discover')
-  else if (!hasTmdb() && (app.section === 'Discover' || app.section === 'MyList')) setSection('Movies')
-  else emit()
+  emit()
 }
 
 export function openCategory(s: Section, id: string) {
@@ -894,7 +893,7 @@ export function changeScope(s: SearchScope) {
 export const search = (q: string, scope: SearchScope) => searchLib(q, scope, app.live, app.movies, app.series)
 
 export function openCategoryHit(c: CategoryHit) {
-  if (hasTmdb() && c.section !== 'Live') {
+  if (c.section !== 'Live') {
     setSection('Discover')
     openCategory('Discover', `${c.section === 'Movies' ? 'm' : 's'}:${c.id}`)
     return
