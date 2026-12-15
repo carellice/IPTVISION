@@ -445,24 +445,12 @@ final class AppModel: ObservableObject {
         guard let home = homeServer, let token = account?.password else { serverNetwork = nil; return }
         guard let n = try? await ServerApi.network(home, token: token) else { serverNetwork = nil; return }
         let direct = n["direct"] as? Bool ?? false
-        if direct != serverDirect { serverDirect = direct }
         if direct {
             let own = await ServerApi.ownNetwork()
             serverNetwork = "Flusso diretto · " + own.label
         } else {
             serverNetwork = "Flusso dal server · " + (n["label"] as? String ?? "")
         }
-    }
-
-    /// Flusso diretto: canali, film e serie arrivano dal provider su questo dispositivo, più veloci e con la sua
-    /// VPN; il server resta per liste, preferiti e Continua a guardare.
-    @Published var serverDirect = false
-
-    func setServerDirect(_ on: Bool) async {
-        guard let home = homeServer, let token = account?.password else { return }
-        serverDirect = on
-        do { try await ServerApi.setDirect(home, token: token, on: on) } catch { serverError = error.localizedDescription }
-        await loadServerNetwork()
     }
 
     /// Col server di casa la lista in uso è cambiata: liste e guida ripartono da zero, il gettone resta.

@@ -1,5 +1,5 @@
-// Direct streaming end to end: with the device's switch on, a stream is a redirect to the provider;
-// off, it goes through the server as before. A fake provider answers the login and the stream.
+// Direct streaming end to end: an app's stream is always a redirect to the provider, and the old
+// switch cannot turn it off. A fake provider answers the login.
 // Run: node test/direct.mjs (in PWA/server).
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -31,11 +31,10 @@ try {
   const t = u.token
   let [s] = await call('/api/xtream', 'POST', { server: P, username: 'real', password: 'pw' }, t); assert(s === 200, 'account saved')
   const stream = () => fetch(`${B}/live/mario/${t}/42.ts`, { redirect: 'manual' })
-  let r = await stream(); assert(r.status === 200 && (await r.text()) === 'TS', 'off: through the server')
-  let d; [s, d] = await call('/api/device/direct', 'POST', { direct: true }, t); assert(s === 200 && d.direct === true, 'switch on')
-  r = await stream(); assert(r.status === 302 && r.headers.get('location') === `${P}/live/real/pw/42.ts`, 'on: redirect to the provider')
+  let r = await stream(); assert(r.status === 302 && r.headers.get('location') === `${P}/live/real/pw/42.ts`, 'always a redirect to the provider')
+  let d; [s, d] = await call('/api/network', 'GET', undefined, t); assert(s === 200 && d.direct === true, 'network says direct')
   ;[, d] = await call('/api/device/direct', 'POST', { direct: false }, t)
-  r = await stream(); assert(r.status === 200, 'off again: through the server')
+  r = await stream(); assert(r.status === 302 && d.direct === true, 'the old switch cannot turn it off')
 } finally {
   server.kill(); provider.close()
   await new Promise((r) => server.once('exit', r))

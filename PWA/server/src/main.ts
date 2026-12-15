@@ -294,17 +294,11 @@ route('POST', '/api/profiles/:id/delete', async (req, res, p, _u, user) => {
 })
 
 /** How the server reaches the Internet: through the VPN or not, with country and address. */
-route('GET', '/api/network', async (_req, res, _p, _u, user) => json(res, 200, { ...(await networkInfo()), direct: user.direct }))
+// "direct": the apps' streams always come straight from the provider, so the network that counts is theirs.
+route('GET', '/api/network', async (_req, res) => json(res, 200, { ...(await networkInfo()), direct: true }))
 
-/**
- * Direct streaming: the device keeps using this server for lists, favorites and positions, but its
- * streams come straight from the provider (faster, and through the device's own VPN, if any).
- */
-route('POST', '/api/device/direct', async (req, res, _p, _u, user) => {
-  const { direct } = await readJson<{ direct?: boolean }>(req)
-  accounts.setSessionDirect(user.token, direct === true)
-  json(res, 200, { direct: direct === true })
-})
+// Apps before direct-only still send their switch: it is always on now.
+route('POST', '/api/device/direct', async (_req, res) => json(res, 200, { direct: true }))
 
 // Speed test before a live channel: the server's Internet speed, and noise to time server → app.
 route('GET', '/api/speedtest', async (_req, res) => json(res, 200, { mbps: await serverSpeed() }))
@@ -476,7 +470,7 @@ function xtreamCaller(username: string | null, token: string | null): relay.Call
   const user = accounts.sessionUser(token ?? undefined)
   if (!user || !username || user.username.toLowerCase() !== username.toLowerCase()) return null
   const account = data.withUser(user.id, data.xtreamAccount)
-  return account ? { username: user.username, token: user.token, account, userId: user.id, direct: user.direct } : null
+  return account ? { username: user.username, token: user.token, account, userId: user.id } : null
 }
 
 async function handleXtream(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {

@@ -64,7 +64,6 @@ public sealed partial class MainViewModel
         {
             var n = await ServerApi.NetworkAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
             var direct = n["direct"] is JsonValue d && d.TryGetValue<bool>(out var dd) && dd;
-            if (direct != _serverDirect) { _serverDirect = direct; OnPropertyChanged(nameof(ServerDirect)); }
             var (label, vpn) = direct ? await ServerApi.OwnNetworkAsync()
                 : ((string?)n["label"] ?? "", n["vpn"] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : (bool?)null);
             ServerNetwork = (direct ? "Flusso diretto · " : "Flusso dal server · ") + label;
@@ -74,31 +73,6 @@ public sealed partial class MainViewModel
         {
             ServerNetwork = null;
         }
-    }
-
-    private bool _serverDirect;
-
-    /// <summary>
-    /// Flusso diretto: canali, film e serie arrivano dal provider direttamente su questo PC (più veloci,
-    /// con la sua VPN); il server resta per liste, preferiti e "Continua a guardare".
-    /// </summary>
-    public bool ServerDirect
-    {
-        get => _serverDirect;
-        set
-        {
-            if (_serverDirect == value || _settings.HomeServer is not { } url) return;
-            _serverDirect = value;
-            OnPropertyChanged();
-            _ = SetServerDirectAsync(url, value);
-        }
-    }
-
-    private async Task SetServerDirectAsync(string url, bool on)
-    {
-        try { await ServerApi.SetDirectAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "", on); }
-        catch (ServerException ex) { ServerStatus = ex.Message; }
-        await LoadServerNetworkAsync();
     }
 
     private void NotifyServer()
@@ -150,7 +124,7 @@ public sealed partial class MainViewModel
         try
         {
             if (await ServerApi.StateAsync(url, token, force ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
-            ServerStatus = $"Canali, film e serie passano dal server. Aggiornato alle {DateTime.Now:HH:mm}.";
+            ServerStatus = $"Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo PC. Aggiornato alle {DateTime.Now:HH:mm}.";
         }
         catch (ServerException ex)
         {
@@ -247,7 +221,7 @@ public sealed partial class MainViewModel
             SettingsService.Save(_settings);
             NotifyServer();
             IsServerLogin = false;
-            ServerStatus = "Canali, film e serie passano dal server.";
+            ServerStatus = "Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo PC.";
             _ = LoadServerNetworkAsync();
             _ = LoadProfilesAsync(atStart: true);
             await InitializeAsync();

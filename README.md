@@ -39,8 +39,8 @@ Molti guardano i canali del digitale terrestre in streaming perché non hanno l'
 IPTVISION si può installare anche sul proprio server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker):
 
 - dal telefono o dal PC si usa **nel browser**, uguale all'app Android, con un account per ogni persona di casa;
-- le app di Android, Windows e dei TV LG e Samsung si collegano al server da **Impostazioni → Server di casa**: canali, film e serie passano da casa, l'account IPTV resta sul server e preferiti e "Continua a guardare" sono gli stessi su ogni dispositivo. Dentro casa basta l'indirizzo IP del server, fuori casa si usa Tailscale;
-- con **Flusso diretto** (Impostazioni → Server di casa, nelle app) canali, film e serie arrivano dal provider direttamente sul dispositivo, più veloci, mentre il server resta per liste, preferiti, "La mia lista" e "Continua a guardare". La riga della rete dice da dove arriva il flusso e se la VPN è attiva: "Flusso dal server · VPN attiva…" guarda la rete del server, "Flusso diretto · VPN non attiva…" quella del dispositivo.
+- le app di Android, Windows e dei TV LG e Samsung si collegano al server da **Impostazioni → Server di casa**: l'account IPTV resta sul server e preferiti e "Continua a guardare" sono gli stessi su ogni dispositivo. Dentro casa basta l'indirizzo IP del server, fuori casa si usa Tailscale;
+- nelle app canali, film e serie arrivano sempre dal provider direttamente sul dispositivo (flusso diretto), mentre il server resta per liste, preferiti, "La mia lista" e "Continua a guardare". La riga della rete (Impostazioni → Server di casa) dice se la VPN del dispositivo è attiva: "Flusso diretto · VPN non attiva…".
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/carellice/IPTVISION/main/PWA/casaos/installa.sh | sudo bash

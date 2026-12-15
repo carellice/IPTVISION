@@ -121,14 +121,6 @@ object ServerApi {
     /** Come esce su Internet il server di casa: VPN sì o no, paese, indirizzo ("label" è già pronto da mostrare). */
     suspend fun network(url: String, token: String): JSONObject = call(url, "GET", "/api/network", token, null)
 
-    /** Flusso diretto per questo dispositivo: acceso, film e canali arrivano dal provider senza passare da casa. */
-    suspend fun setDirect(url: String, token: String, on: Boolean): Boolean = try {
-        call(url, "POST", "/api/device/direct", token, JSONObject().put("direct", on)).optBoolean("direct")
-    } catch (e: ServerException) {
-        // I server prima della 2.32.0 non hanno l'indirizzo e rispondono "Non trovato".
-        throw if (e.message == "Non trovato") ServerException("Il server di casa non ha ancora il flusso diretto: aggiornalo alla versione 2.32.0 o successiva (sudo iptvision-aggiorna) e riprova.") else e
-    }
-
     /**
      * Come esce su Internet questo dispositivo (con il flusso diretto è questa la rete che conta):
      * come fa il server, prima Surfshark (dice anche se è una sua VPN), poi un servizio generico.

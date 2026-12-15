@@ -7,9 +7,9 @@ server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker). Fa due cose:
   Ogni persona di casa ha il suo account, con il suo account IPTV, i suoi preferiti e il suo
   "Continua a guardare".
 - **Server di casa per le app IPTVISION** di Android, Windows e dei TV LG e Samsung: collegate al
-  server dalle loro impostazioni, liste, guida TV, canali, film, serie e download passano da casa.
-  Il telefono o il TV diventano solo uno schermo: l'account IPTV vero resta sul server e non arriva
-  mai sui dispositivi. Preferiti e posizioni di ripresa sono gli stessi ovunque.
+  server dalle loro impostazioni, liste, guida TV e preferiti passano da casa, mentre canali, film, serie e download arrivano dal provider direttamente sul dispositivo.
+  L'account IPTV si inserisce solo sul server (i dispositivi ricevono l'indirizzo del flusso dal
+  provider, quindi lo vedono passare). Preferiti e posizioni di ripresa sono gli stessi ovunque.
 
 > IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
 

@@ -1124,20 +1124,13 @@
                                                         <Run Text="Profilo:" Foreground="{StaticResource TextSecondaryBrush}" /> <Run Text="{Binding CurrentProfileName, Mode=OneWay}" FontWeight="SemiBold" />
                                                     </TextBlock>
                                                 </DockPanel>
-                                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ServerDirect}" Margin="0,0,0,10">
-                                                    <StackPanel>
-                                                        <TextBlock Text="Flusso diretto" />
-                                                        <TextBlock Text="Canali, film e serie arrivano dal provider direttamente su questo PC, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
-                                                                   TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </CheckBox>
                                                 <WrapPanel>
                                                     <Button Style="{StaticResource SecondaryButton}" Content="Aggiorna ora" Command="{Binding PullServerCommand}" Margin="0,0,8,0" />
                                                     <Button Style="{StaticResource SecondaryButton}" Content="Scollega il server" Command="{Binding DisconnectServerCommand}" />
                                                 </WrapPanel>
                                             </StackPanel>
                                             <StackPanel Visibility="{Binding IsHomeServer, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                                                <TextBlock Text="Spento: il programma si collega direttamente al provider IPTV. Collegato a IPTVISION su CasaOS, canali, film e serie passano dal server di casa."
+                                                <TextBlock Text="Spento: il programma si collega direttamente al provider IPTV. Collegato a IPTVISION su CasaOS, liste, preferiti e Continua a guardare passano dal server di casa."
                                                            Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" />
                                                 <TextBlock Text="INDIRIZZO" Style="{StaticResource FieldLabel}" />
                                                 <TextBox Style="{StaticResource InputBox}" Tag="http://192.168.1.10:8765"
@@ -1257,7 +1250,7 @@
                                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RequireVpn}">
                                         <StackPanel>
                                             <TextBlock Text="Solo con la VPN" />
-                                            <TextBlock Text="Senza VPN il programma non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o di questo PC con il flusso diretto" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
+                                            <TextBlock Text="Senza VPN il programma non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN di questo PC, da cui arrivano canali, film e serie" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>

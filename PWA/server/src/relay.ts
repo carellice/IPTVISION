@@ -11,7 +11,7 @@ import { LIST_ACTIONS, type ListAction, USER_AGENT, apiUrl, getText, listFile, s
 // token as password: lists, guide and streams come from here, and the provider's address and
 // credentials never reach the phone or the TV.
 
-export type Caller = { username: string; token: string; account: XtreamAccount; userId: number; direct: boolean }
+export type Caller = { username: string; token: string; account: XtreamAccount; userId: number }
 
 /** Pipes a provider response to the client, passing Range so films can be seeked and resumed. */
 export async function pipeUpstream(req: IncomingMessage, res: ServerResponse, url: string, onBody?: (r: Response) => Promise<boolean>) {
@@ -146,7 +146,6 @@ export async function stream(req: IncomingMessage, res: ServerResponse, c: Calle
   const id = dot > 0 ? file.slice(0, dot) : file
   const ext = dot > 0 ? file.slice(dot + 1) : 'ts'
   if (!/^[\w-]{1,64}$/.test(id) || !/^[a-z0-9]{1,6}$/i.test(ext)) { res.writeHead(400); res.end(); return }
-  // Direct streaming: the player follows the redirect and reads from the provider itself.
-  if (c.direct) { res.writeHead(302, { Location: streamUrl(c.account, kind, id, ext), 'Cache-Control': 'no-store' }); res.end(); return }
-  await pipeUpstream(req, res, streamUrl(c.account, kind, id, ext), (r) => maybePlaylist(req, res, r, c))
+  // Always direct: the app follows the redirect and reads from the provider itself, through its own network.
+  res.writeHead(302, { Location: streamUrl(c.account, kind, id, ext), 'Cache-Control': 'no-store' }); res.end()
 }

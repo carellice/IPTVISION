@@ -617,7 +617,7 @@
       h('div', { class: 'brand' }, [h('img', { src: 'img/largeIcon.png', alt: '' }), h('div', null, [h('h1', { text: 'Server di casa' }), h('div', { class: 'muted', text: 'IPTVISION sul tuo server CasaOS' })])]),
     ].concat(fields, [
       err, btn,
-      h('div', { class: 'dim', style: 'margin-top:1rem;font-size:0.85rem', text: 'Canali, film e serie passano dal server; preferiti e Continua a guardare sono gli stessi su ogni dispositivo. Dentro casa basta l\'indirizzo IP del server con la porta: lo trovi in IPTVISION nel browser, in Impostazioni → Server di casa.' }),
+      h('div', { class: 'dim', style: 'margin-top:1rem;font-size:0.85rem', text: 'Canali, film e serie arrivano dal provider sul TV; preferiti e Continua a guardare sono gli stessi su ogni dispositivo. Dentro casa basta l\'indirizzo IP del server con la porta: lo trovi in IPTVISION nel browser, in Impostazioni → Server di casa.' }),
     ]))));
   }
 
@@ -1006,19 +1006,17 @@
     group('Server di casa');
     if (Server.active()) {
       box.appendChild(h('div', { class: 'info-line' }, [h('b', { text: 'Indirizzo' }), Server.url()]));
-      box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: Server.error || ('Canali, film e serie passano dal server.' + (Server.syncedAt ? ' Aggiornato alle ' + u.clock(Server.syncedAt / 1000) + '.' : '')) }));
+      box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: Server.error || ('Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider sul TV.' + (Server.syncedAt ? ' Aggiornato alle ' + u.clock(Server.syncedAt / 1000) + '.' : '')) }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: '↻  Aggiorna ora' }), function () {
         A.serverLists = null;
         Server.pull(true).then(function () { render(true); });
       }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Scollega il server' }), disconnectServer));
-      if (Server.net) box.appendChild(settingRow('Flusso diretto', 'Canali, film e serie arrivano dal provider direttamente sul TV, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare.',
-        Server.net.direct, function () { Server.setDirect(!Server.net.direct); }));
     } else {
       box.appendChild(h('div', { class: 'dim', style: 'margin:0.3rem 0', text: 'Spento: il TV si collega direttamente al provider IPTV.' }));
       box.appendChild(V.focusable(h('div', { class: 'btn', text: 'Collega il server' }), function () { push('server', {}); }));
     }
-    box.appendChild(settingRow('Solo con la VPN', 'Senza VPN l\'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o del TV con il flusso diretto.',
+    box.appendChild(settingRow('Solo con la VPN', 'Senza VPN l\'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN del TV, da cui arrivano canali, film e serie.',
       S.get('requireVpn'), function () { S.set('requireVpn', !S.get('requireVpn')); checkVpn(); }));
 
     group('TV in diretta');

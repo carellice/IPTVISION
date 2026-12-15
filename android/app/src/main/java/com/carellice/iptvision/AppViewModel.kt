@@ -978,16 +978,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Flusso diretto acceso o spento per questo dispositivo; poi aggiorna la riga della rete. */
-    fun setServerDirect(on: Boolean) {
-        val url = settings.homeServer ?: return
-        val token = settings.password ?: return
-        viewModelScope.launch {
-            try { ServerApi.setDirect(url, token, on); serverError = null } catch (e: CancellationException) { throw e } catch (e: Exception) { serverError = e.message }
-            loadServerNetwork()
-        }
-    }
-
     // ---------- Solo con la VPN ----------
 
     fun setRequireVpn(on: Boolean) {

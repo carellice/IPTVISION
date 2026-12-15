@@ -237,7 +237,7 @@ fun SettingsSection(vm: AppViewModel) {
 
         Toggle(
             "Solo con la VPN",
-            "Senza VPN si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o di questo dispositivo con il flusso diretto.",
+            "Senza VPN si aprono solo le Impostazioni. Conta la VPN di questo dispositivo, da cui arrivano canali, film e serie.",
             vm.settings.requireVpn,
         ) { vm.setRequireVpn(it) }
 
@@ -395,18 +395,13 @@ private fun ServerGroup(vm: AppViewModel) {
     Info("Indirizzo", url)
     val synced = vm.serverSyncedAt
     Text(
-        vm.serverError ?: if (synced != null) "Canali, film e serie passano dal server. Aggiornato alle ${TextHelpers.clock(synced / 1000)}."
-        else "Canali, film e serie passano dal server.",
+        vm.serverError ?: if (synced != null) "Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo dispositivo. Aggiornato alle ${TextHelpers.clock(synced / 1000)}."
+        else "Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo dispositivo.",
         color = if (vm.serverError != null) C.Danger else C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
         ActionButton("Aggiorna ora", Icons.Default.Refresh) { vm.pullServer(force = true) }
         ActionButton("Scollega il server", Icons.Default.LinkOff) { vm.disconnectServer() }
-    }
-    vm.serverNetwork?.let { n ->
-        Toggle("Flusso diretto", "Canali, film e serie arrivano dal provider direttamente su questo dispositivo, più veloci e con la sua VPN. Il server resta per liste, preferiti e Continua a guardare.", n.optBoolean("direct")) {
-            vm.setServerDirect(it)
-        }
     }
 }
 

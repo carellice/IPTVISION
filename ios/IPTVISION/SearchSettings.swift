@@ -121,7 +121,7 @@ struct SettingsView: View {
             } header: {
                 Text("VPN")
             } footer: {
-                Text("Senza VPN l'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN da cui arrivano i flussi: del server di casa, o di questo iPhone con il flusso diretto.")
+                Text("Senza VPN l'app non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN di questo iPhone, da cui arrivano canali, film e serie.")
             }
             TmdbSection()
             Section {
