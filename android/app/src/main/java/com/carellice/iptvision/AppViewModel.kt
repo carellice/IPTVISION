@@ -743,6 +743,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val key = c.account.key
         val f = file(kind, key)
         val forced = staleKinds.remove(kind)
+        // Una lista vuota salvata (il provider ha risposto "[]") vale come nessuna: si riscarica aspettando.
+        if (f.exists() && XtreamClient.isEmptyList(f)) f.delete()
         val fresh = !forced && f.exists() && System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L
         suspend fun read() = withContext(Dispatchers.Default) {
             val cats = file("${kind}_cats", key).takeIf { it.exists() }?.let(XtreamClient::parseCategories) ?: emptyList()

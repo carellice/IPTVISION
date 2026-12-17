@@ -122,6 +122,10 @@ function DiscoverHome() {
     restored.current = true
   }, [ready])
 
+  // Before the early return below: hooks must run on every render.
+  const [catSeries, setCatSeriesState] = useState(saved.catSeries)
+  const setCatSeries = (v: boolean) => { saved.catSeries = v; setCatSeriesState(v) }
+
   if (!movies && !series) return <><DiscoverSkeleton wide={wide} /><LoadingBadge /></>
   // TMDB lists still on their way: pulsing tiles in their place, the rest of the page is already usable.
   const tmdbPending = matched == null && !error
@@ -131,8 +135,6 @@ function DiscoverHome() {
   const seriesCats = (filter !== 'movie' && series ? series.categories.map((c) => ({ kind: 'tv' as Kind, id: c.id, name: c.name, count: series.byCategory.get(c.id)?.length ?? 0 })) : []).filter((c) => c.count > 0)
   // With "Tutto" a Film / Serie TV switch: one kind of category at a time.
   const catSwitch = movieCats.length > 0 && seriesCats.length > 0
-  const [catSeries, setCatSeriesState] = useState(saved.catSeries)
-  const setCatSeries = (v: boolean) => { saved.catSeries = v; setCatSeriesState(v) }
   const providerCats = (catSwitch ? catSeries : movieCats.length === 0) ? seriesCats : movieCats
   const tmdbRows = (matched ?? []).map((r) => ({ ...r, titles: r.titles.filter(pass) })).filter((r) => r.titles.length >= (r.top ? 5 : 4))
   const recentRow = filter !== 'tv' && recent.length > 0 && (

@@ -74,6 +74,9 @@ class XtreamClient(val account: XtreamAccount) {
             return Triple(server, user, pass)
         }
 
+        /** Una lista vuota, "[]": mai "recente", si riscarica alla prossima apertura. */
+        fun isEmptyList(f: File): Boolean = f.length() < 16 && f.readText().trim() == "[]"
+
         private fun q(v: String) = URLEncoder.encode(v, "UTF-8").replace("+", "%20")
 
         private fun yearOf(year: String?, date: String?, name: String): String? {
@@ -297,6 +300,8 @@ class XtreamClient(val account: XtreamAccount) {
                 }
             }
         }
+        // "[]": alcuni provider lo rispondono per un attimo al posto della lista intera; non deve cancellare quella buona.
+        if (isEmptyList(tmp) && target.exists() && !isEmptyList(target)) { tmp.delete(); return }
         if (!tmp.renameTo(target)) {
             target.delete()
             if (!tmp.renameTo(target)) throw XtreamException("Impossibile salvare la lista sul dispositivo.")

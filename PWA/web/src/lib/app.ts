@@ -514,7 +514,9 @@ function loadCatalog<C, T>(
   emit()
   ;(async () => {
     try {
-      const cached = await cacheGet<C & { at: number }>(cacheKey(kind))
+      // A saved empty list (the provider answered [] for a moment) counts as none: it is asked again.
+      const saved = await cacheGet<C & { at: number; items: unknown[] }>(cacheKey(kind))
+      const cached = saved?.items?.length ? saved : null
       if (cached && !current()) { set(convert(cached)); rebuildLibraries(); emit() }
       if (cached && !force && Date.now() - cached.at < 12 * 3600_000) return
       const load = () => api<C>(`/api/lists/${kind}${force ? '?force=1' : ''}`).then((r) => { cachePut(cacheKey(kind), { ...r, at: Date.now() }); return r })

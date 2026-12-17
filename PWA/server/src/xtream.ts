@@ -168,6 +168,11 @@ function firstChar(file: string): string {
   }
 }
 
+/** "[]": some providers answer it for a moment instead of the whole list (films seen on 2026-12-17). */
+function isEmptyList(file: string): boolean {
+  return statSync(file).size < 16 && readFileSync(file, 'utf8').trim() === '[]'
+}
+
 /**
  * The provider's JSON for [action], from the cache while fresh. Several devices asking at once
  * share one download. On failure an older copy is better than nothing.
@@ -175,10 +180,12 @@ function firstChar(file: string): string {
 export function listFile(a: XtreamAccount, action: ListAction, force = false): Promise<string> {
   const file = join(cacheDir(a), `${action}.json`)
   const exists = existsSync(file)
-  const fresh = exists && Date.now() - statSync(file).mtimeMs < LIST_ACTIONS[action]
+  // An empty copy is never fresh nor shown at once: it is downloaded again.
+  const usable = exists && !isEmptyList(file)
+  const fresh = usable && Date.now() - statSync(file).mtimeMs < LIST_ACTIONS[action]
   if (fresh && !force) return Promise.resolve(file)
   const known = downloading.get(file)
-  if (known) return exists && !force ? Promise.resolve(file) : known
+  if (known) return usable && !force ? Promise.resolve(file) : known
   const timeout = action === 'get_vod_streams' || action === 'get_series' ? 180 : action === 'get_live_streams' ? 90 : 30
   const job = withRetry(async () => {
     const r = await providerFetch(apiUrl(a, action), timeout)
@@ -189,6 +196,8 @@ export function listFile(a: XtreamAccount, action: ListAction, force = false): P
     // A list that isn't JSON (an HTML error page) must not replace a good copy.
     const head = firstChar(part)
     if (head !== '[' && head !== '{') { rmSync(part, { force: true }); throw new Error('Lista non valida') }
+    // Nor must an empty answer: the good copy stays, still stale, so the next request tries again.
+    if (isEmptyList(part) && existsSync(file) && !isEmptyList(file)) { rmSync(part, { force: true }); return file }
     renameSync(part, file)
     return file
   }).catch((e) => {
@@ -197,7 +206,7 @@ export function listFile(a: XtreamAccount, action: ListAction, force = false): P
   }).finally(() => downloading.delete(file))
   downloading.set(file, job)
   // An old copy answers at once: the new one downloads in the background for the next request.
-  if (exists && !force) { job.catch(() => {}); return Promise.resolve(file) }
+  if (usable && !force) { job.catch(() => {}); return Promise.resolve(file) }
   return job
 }
 
