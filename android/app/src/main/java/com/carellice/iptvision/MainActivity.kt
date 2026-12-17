@@ -81,10 +81,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        // Un solo aspetto: Dueffe, chiaro o scuro come il sistema.
+        // Un solo aspetto: Dueffe, chiaro o scuro come il sistema; su Android TV sempre scuro.
         Skin.set("dueffe")
         setContent {
-            IptvTheme(dark = vm.screen == Screen.Player) {
+            IptvTheme(dark = vm.isTv || vm.screen == Screen.Player) {
                 // Dueffe chiaro: icone scure nelle barre di sistema.
                 val light = Skin.light
                 androidx.compose.runtime.LaunchedEffect(light) {
