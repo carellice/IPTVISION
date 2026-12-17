@@ -118,28 +118,6 @@ object ServerApi {
     suspend fun removeProfile(url: String, token: String, id: Int, pin: String): Profiles =
         Profiles.from(call(url, "POST", "/api/profiles/$id/delete", token, JSONObject().put("pin", pin)))
 
-    /**
-     * Come esce su Internet questo dispositivo (la VPN è sua, non del server di casa):
-     * come fa il server, prima Surfshark (dice anche se è una sua VPN), poi un servizio generico.
-     */
-    suspend fun ownNetwork(): JSONObject = withContext(Dispatchers.IO) {
-        fun get(u: String) = XtreamClient.http.newCall(Request.Builder().url(u).header("Accept", "application/json").build()).execute()
-            .use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); JSONObject(it.body?.string() ?: "{}") }
-        fun str(o: JSONObject, k: String) = o.optString(k).trim().takeIf { it.isNotEmpty() && !o.isNull(k) }
-        val country = { code: String?, name: String? -> code?.takeIf { it.length == 2 }?.let { java.util.Locale("", it).getDisplayCountry(java.util.Locale.ITALIAN) } ?: name }
-        val (ip, place, vpn) = try {
-            val o = get("https://surfshark.com/api/v1/server/user")
-            Triple(str(o, "ip"), country(str(o, "countryCode"), str(o, "country")), if (o.has("secured")) o.optBoolean("secured") else null)
-        } catch (e: Exception) {
-            try {
-                val o = get("https://ipwho.is/?fields=ip,success,country,country_code")
-                Triple(str(o, "ip"), country(str(o, "country_code"), str(o, "country")), null)
-            } catch (e: Exception) { return@withContext JSONObject().put("label", "Questo dispositivo non raggiunge Internet").put("vpn", JSONObject.NULL) }
-        }
-        val where = listOfNotNull(place, ip).joinToString(" · ")
-        JSONObject().put("label", when (vpn) { true -> "VPN attiva · $where"; false -> "VPN non attiva · $where"; null -> where }).put("vpn", vpn ?: JSONObject.NULL)
-    }
-
     /** Velocità di Internet del server di casa in Mb/s, null se non si sa. */
     suspend fun speed(url: String, token: String): Double? =
         call(url, "GET", "/api/speedtest", token, null).optDouble("mbps").takeUnless { it.isNaN() }

@@ -4,8 +4,7 @@ import { type Positions, positionOp, progress as progressOf, resumeMs as resumeO
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
-import { ApiError, api, setVpnGate } from './api.ts'
-import { deviceNetwork } from './network.ts'
+import { ApiError, api } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
   groupChannels, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
@@ -38,8 +37,6 @@ export const sectionList = (): Section[] => ['Live', 'Discover', 'MyList', 'Sear
 
 type DeviceSettings = {
   autoPlayLast: boolean
-  /** Only with this device's VPN on: without it the app stays still and opens only Impostazioni. */
-  requireVpn: boolean
   /** Live TV like digital terrestrial: one list, no categories. */
   singleChannelList: boolean
   /** The same channel in several qualities shows once; the quality is chosen in the player. */
@@ -55,7 +52,7 @@ type DeviceSettings = {
 const settingsKey = (user: string) => `iptvision.settings.${user.toLowerCase()}`
 
 function loadSettings(user: string): DeviceSettings {
-  const defaults: DeviceSettings = { autoPlayLast: false, requireVpn: false, singleChannelList: false, groupQualities: true, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
+  const defaults: DeviceSettings = { autoPlayLast: false, singleChannelList: false, groupQualities: true, speedTest: false, lastStreamId: null, lastCategoryId: null, sorts: {}, grids: {} }
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey(user)) ?? '{}') } } catch { return defaults }
 }
 
@@ -150,10 +147,6 @@ export const app = {
   /** "Chi guarda?" over the app: at start when there are several profiles, or from Impostazioni. */
   /** "start" cannot be dismissed: whoever opens the app picks a profile (and its PIN). */
   choosingProfile: false as false | 'start' | 'switch',
-
-  /** "Solo con la VPN" on and this device's VPN off: only Impostazioni, no request that uses the playlist. */
-  vpnBlocked: false,
-  vpnChecking: false,
 }
 
 export const player = new PlayerController()
@@ -325,53 +318,13 @@ export async function start(username: string) {
   app.settings = loadSettings(username)
   app.stack = [{ kind: 'Home' }]
   started = false
-  if (app.settings.requireVpn) { setVpnGate(vpnCheckOnly); app.vpnBlocked = true }
   emit()
-  await checkVpn()
+  await boot()
 }
 
 let started = false
-const vpnCheckOnly = (path: string) => /^\/api\/(session|login|logout)(\?|$)/.test(path)
 
-/** The VPN is this device's job (the home server has none): its network is the one that counts.
- *  [quiet]: the checks in the background, without "Controllo la VPN…". */
-let vpnInFlight = false
-let vpnAsked = 0
-export async function checkVpn(quiet = false) {
-  if (!app.settings.requireVpn) {
-    setVpnGate(null)
-    if (app.vpnBlocked) { app.vpnBlocked = false; emit() }
-    await boot()
-    return
-  }
-  if (vpnInFlight && quiet) return
-  vpnInFlight = true
-  const asked = ++vpnAsked
-  if (!quiet) { app.vpnChecking = true; emit() }
-  let vpn: boolean | null = null
-  try { vpn = (await deviceNetwork(true)).vpn } finally { vpnInFlight = false; app.vpnChecking = false } // null (unknown) keeps it closed
-  if (asked !== vpnAsked) return // a newer check is on its way: its answer counts
-  if (!app.settings.requireVpn) { await checkVpn(); return }
-  // Unknown (a check lost while the network switches): it stays as it was, open or closed, until the next check.
-  if (vpn !== null) app.vpnBlocked = !vpn
-  if (app.vpnBlocked) {
-    setVpnGate(vpnCheckOnly)
-    started = false
-    if (screen().kind === 'Player') back()
-    player.stop()
-  } else {
-    setVpnGate(null)
-    void boot()
-  }
-  emit()
-}
-
-export function setRequireVpn(on: boolean) {
-  updateSettings({ requireVpn: on })
-  void checkVpn()
-}
-
-/** The account's state, the profiles and the list: at start, or when the VPN is back. */
+/** The account's state, the profiles and the list, at start. */
 async function boot() {
   if (started) return
   started = true
@@ -689,22 +642,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { savePosition(true); flush() } else pull()
 })
 window.setInterval(() => {
-  if (app.username) void checkVpn(true)
-  if (app.vpnBlocked) return
   // Programmes in progress move on, positions are saved, other devices' changes arrive.
   app.epgVersion++
   savePosition()
   if (document.visibilityState === 'visible') pull()
   emit()
 }, 30_000)
-
-// The VPN checked every few seconds, on or off, and as soon as the network or the window comes back:
-// the app opens moments after the VPN goes on and closes moments after it goes off.
-const recheckVpn = () => { if (app.username && app.settings.requireVpn && document.visibilityState === 'visible') void checkVpn(true) }
-window.setInterval(recheckVpn, 5_000)
-for (const ev of ['online', 'focus']) window.addEventListener(ev, recheckVpn)
-// Chromium: a new network (the VPN going on or off) changes the connection's figures.
-;(navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener('change', recheckVpn)
 
 export const resumeMs = (key: string) => resumeOf(app.pos, key)
 export const progress = (key: string) => progressOf(app.pos, key)
@@ -1069,7 +1012,6 @@ function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: n
 }
 
 export function playChannel(ch: Channel, playlist: Channel[]) {
-  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   app.playing = { kind: 'Live', channel: ch, playlist }
@@ -1119,7 +1061,6 @@ export function openMovie(m: Movie) {
 }
 
 export function playMovie(m: Movie, fromStart = false) {
-  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   const p = (app.playing = { kind: 'Film', movie: m })
@@ -1161,7 +1102,6 @@ export function resumeEpisode(eps: Episode[], seriesId: number): Episode | null 
 }
 
 export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
-  if (app.vpnBlocked) return
   savePosition()
   cancelCountdown()
   const p = (app.playing = { kind: 'Ep', series: s, episode: ep, episodes })

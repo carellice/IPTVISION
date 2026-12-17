@@ -32,7 +32,7 @@ try {
   let [s] = await call('/api/xtream', 'POST', { server: P, username: 'real', password: 'pw' }, t); assert(s === 200, 'account saved')
   const stream = () => fetch(`${B}/live/mario/${t}/42.ts`, { redirect: 'manual' })
   let r = await stream(); assert(r.status === 302 && r.headers.get('location') === `${P}/live/real/pw/42.ts`, 'always a redirect to the provider')
-  let d; [s, d] = await call('/api/network', 'GET', undefined, t); assert(s === 200 && d.direct === true, 'network says direct')
+  let d
   ;[, d] = await call('/api/device/direct', 'POST', { direct: false }, t)
   r = await stream(); assert(r.status === 302 && d.direct === true, 'the old switch cannot turn it off')
 } finally {

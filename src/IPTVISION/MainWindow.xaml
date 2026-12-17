@@ -1003,13 +1003,6 @@
                                                Visibility="{Binding FooterInfo, Converter={StaticResource NullToVis}}" />
                                     <TextBlock Text="{Binding FooterInfo}" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" />
                                 </StackPanel>
-                                <!-- Server di casa: esce su Internet con la VPN o no. -->
-                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0" ToolTip="Rete del server di casa"
-                                            Visibility="{Binding ServerNetwork, Converter={StaticResource NullToVis}}">
-                                    <Ellipse Width="7" Height="7" Fill="{Binding ServerNetworkColor}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding ServerNetwork}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"
-                                               Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
                             </StackPanel>
                             <Button x:Name="RefreshButton" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="12.5"
                                     HorizontalAlignment="Right" Command="{Binding RefreshCommand}" ToolTip="Aggiorna elenco (Ctrl+R)"
@@ -1133,11 +1126,6 @@
                                                 <TextBlock Text="{Binding HomeServerUrl}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Text="{Binding ServerStatus}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
                                                            TextWrapping="Wrap" Margin="0,2,0,6" />
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
-                                                            Visibility="{Binding ServerNetwork, Converter={StaticResource NullToVis}}">
-                                                    <Ellipse Width="7" Height="7" Fill="{Binding ServerNetworkColor}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding ServerNetwork}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="7,0,0,0" />
-                                                </StackPanel>
                                                 <DockPanel Margin="0,0,0,10" Visibility="{Binding HasProfiles, Converter={StaticResource BoolToVis}}">
                                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Cambia profilo" Command="{Binding ChangeProfileCommand}" />
                                                     <TextBlock VerticalAlignment="Center" FontSize="13">
@@ -1254,13 +1242,6 @@
                                         <StackPanel>
                                             <TextBlock Text="Riparti dall'ultimo canale" />
                                             <TextBlock Text="All'apertura riprende il canale che stavi guardando" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding RequireVpn}" Margin="0,6,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Solo con la VPN" />
-                                            <TextBlock Text="Senza VPN il programma non si collega né alla lista né al server e si aprono solo le Impostazioni. Conta la VPN di questo PC, da cui arrivano canali, film e serie" Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5"
-                                                       TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                     <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GroupQualities}" Margin="0,6,0,0">
@@ -2559,12 +2540,6 @@
                         <TextBlock Text="{Binding TvClock}" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Right"
                                    FontFamily="{StaticResource DisplayFont}" />
                         <TextBlock Text="{Binding TvDate}" FontSize="14" Foreground="#99A3B5" HorizontalAlignment="Right" />
-                        <!-- Modalità TV: sotto l'orologio, se il server di casa esce con la VPN. -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0"
-                                    Visibility="{Binding ServerNetwork, Converter={StaticResource NullToVis}}">
-                            <Ellipse Width="8" Height="8" Fill="{Binding ServerNetworkColor}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ServerNetwork}" FontSize="13" Foreground="#99A3B5" Margin="7,0,0,0" />
-                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -2823,19 +2798,5 @@
             </StackPanel>
         </Grid>
 
-        <!-- ======================= Solo con la VPN: VPN non attiva ======================= -->
-        <Grid Grid.Row="1" Panel.ZIndex="200" Background="{StaticResource BgBrush}"
-              Visibility="{Binding ShowVpnBlock, Converter={StaticResource BoolToVis}}">
-            <StackPanel Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="&#xE705;" Style="{StaticResource Icon}" FontSize="44" HorizontalAlignment="Center" Foreground="#FF5D6C" />
-                <TextBlock Text="VPN non attiva" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,8" />
-                <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="13.5" TextWrapping="Wrap" TextAlignment="Center"
-                           Text="Con &quot;Solo con la VPN&quot; acceso D Vision si usa solo con la VPN attiva e intanto non si collega né alla lista né al server. Accendi la VPN e premi Riprova, oppure spegni l'opzione nelle Impostazioni." />
-                <TextBlock Text="Controllo la VPN…" Foreground="{StaticResource TextTertiaryBrush}" FontSize="12" HorizontalAlignment="Center" Margin="0,10,0,0"
-                           Visibility="{Binding IsVpnChecking, Converter={StaticResource BoolToVis}}" />
-                <Button Style="{StaticResource PrimaryButton}" Content="Riprova" Command="{Binding CheckVpnCommand}" Margin="0,18,0,0" HorizontalAlignment="Stretch" />
-                <Button Style="{StaticResource SecondaryButton}" Content="Impostazioni" Command="{Binding OpenSettingsFromVpnCommand}" Margin="0,10,0,0" HorizontalAlignment="Stretch" />
-            </StackPanel>
-        </Grid>
     </Grid>
 </Window>

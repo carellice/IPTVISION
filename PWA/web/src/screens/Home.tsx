@@ -4,7 +4,6 @@ import { Clickable, Icon, type IconName, useWide } from '../components/ui.tsx'
 import { tween } from '../components/motion.ts'
 import { app, sectionList, setSection, useApp } from '../lib/app.ts'
 import { type Section, sectionTitle } from '../lib/library.ts'
-import { NetworkStatus } from '../components/network.tsx'
 import { useSkin } from '../lib/skin.ts'
 import { LiveSection, MoviesSection, SeriesSection } from './Browse.tsx'
 import { SearchSection } from './Search.tsx'
@@ -89,7 +88,6 @@ function Pivot({ wide }: { wide: boolean }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: `${wide ? 14 : 10}px ${pad}px 0` }}>
         <div style={{ flex: 1, color: 'var(--text)', fontSize: 14, lineHeight: '20px', fontWeight: 600, letterSpacing: 1 }}>D Vision</div>
         {wide && <MetroClock />}
-        <NetworkStatus />
       </div>
       <div role="tablist" style={{ display: 'flex', overflow: 'hidden', padding: `0 ${pad}px`, flexShrink: 0, touchAction: 'pan-y' }}
         onPointerDown={(e) => { x0.current = e.clientX }}
@@ -207,7 +205,6 @@ function SideNav() {
       })}
       <div style={{ flex: 1 }} />
       <Clock />
-      <div style={{ padding: '0 6px 6px' }}><NetworkStatus /></div>
     </div>
   )
 }

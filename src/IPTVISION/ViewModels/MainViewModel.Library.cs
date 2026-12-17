@@ -455,7 +455,7 @@ public sealed partial class MainViewModel
     {
         // Scaricato: si guarda dal file, anche senza connessione.
         var url = m == null ? null : DownloadService.LocalFile(m.Key) ?? _client?.GetMovieUrl(m.StreamId, m.Extension);
-        if (m == null || url == null || IsVpnBlocked) return;
+        if (m == null || url == null) return;
         if (m == CurrentMovie && Player.IsActive)
         {
             MediaStarted?.Invoke(m);
@@ -505,7 +505,7 @@ public sealed partial class MainViewModel
     public void PlayEpisode(Episode? ep)
     {
         var url = ep == null ? null : DownloadService.LocalFile(ep.Key) ?? _client?.GetEpisodeUrl(ep.Id, ep.Extension);
-        if (ep == null || url == null || IsVpnBlocked) return;
+        if (ep == null || url == null) return;
         if (ep == CurrentEpisode && Player.IsActive)
         {
             MediaStarted?.Invoke(ep);

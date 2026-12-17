@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -42,36 +41,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Section
-
-/** Come esce su Internet questo dispositivo: pallino verde con la VPN attiva, rosso senza, e paese e indirizzo. */
-@Composable
-fun ServerNetworkLine(vm: AppViewModel, modifier: Modifier = Modifier) {
-    val n = vm.serverNetwork ?: return
-    val vpn = if (n.isNull("vpn")) null else n.optBoolean("vpn")
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(when (vpn) { true -> Color(0xFF3DDC97); false -> C.Danger; null -> C.Text3 }))
-        Text(n.optString("label"), color = C.Text2, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-/** "Solo con la VPN" acceso e VPN non attiva: al posto dell'app, l'avviso e la strada per le Impostazioni. */
-@Composable
-fun VpnBlockScreen(vm: AppViewModel) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Default.VpnLock, null, tint = C.Danger, modifier = Modifier.size(48.dp))
-            Text(if (vm.vpnChecking) "Controllo la VPN…" else "VPN non attiva", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Con \"Solo con la VPN\" acceso, D Vision si usa solo con la VPN attiva. Accendila e tocca Riprova, oppure spegni l'opzione nelle Impostazioni.",
-                color = C.Text2, fontSize = 14.sp, textAlign = TextAlign.Center,
-            )
-            ActionButton("Riprova", Icons.Default.Refresh, primary = true, modifier = Modifier.focusRequester(focus)) { vm.checkVpn() }
-            ActionButton("Impostazioni", Icons.Default.Settings) { vm.backToHome(); vm.section = Section.Settings }
-        }
-    }
-}
 
 /**
  * "Server di casa": collega l'app a IPTVISION installato su CasaOS. Da lì passano liste, guida e

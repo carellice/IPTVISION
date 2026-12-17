@@ -1,8 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ActionButton, Clickable, Dialog, Icon, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
-import { NetworkStatus } from '../components/network.tsx'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setRequireVpn, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
@@ -94,7 +93,6 @@ export function SettingsSection() {
 
         <Sub title="Server di casa" />
         <Info label="Accesso" value={app.username} />
-        <div style={{ padding: '6px 0' }}><NetworkStatus detail /></div>
         <Text>
           Per guardare dalle app D Vision di Android o Windows passando da questo server, apri nelle loro
           impostazioni "Server di casa" e scrivi <b style={{ color: 'var(--text)' }}>{address}</b> (oppure l'indirizzo IP del server
@@ -135,8 +133,6 @@ export function SettingsSection() {
           checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
         <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
           checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />
-        <Toggle title="Solo con la VPN" subtitle="Senza la VPN di questo dispositivo l'app non carica niente dalla lista e si aprono solo le Impostazioni."
-          checked={app.settings.requireVpn} onChange={setRequireVpn} />
         <Toggle title="Un canale per tutte le qualità" subtitle={'"Rai 1 FHD" e "Rai 1 HD" diventano "Rai 1"; la qualità si sceglie nel player da Audio e sottotitoli.'}
           checked={app.settings.groupQualities} onChange={setGroupQualities} />
         </Group>

@@ -127,8 +127,6 @@ val LocalEdge = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 @Composable
 fun HomeScreen(vm: AppViewModel, onVoiceSearch: () -> Unit) {
-    // Rete di questo dispositivo (VPN sì o no) appena si apre l'app; poi la aggiorna il giro ogni 30 secondi.
-    LaunchedEffect(Unit) { vm.loadServerNetwork() }
     LaunchedEffect(vm.section) {
         if (vm.section == Section.Movies) vm.ensureMovies()
         if (vm.section == Section.Series) vm.ensureSeries()
@@ -310,7 +308,6 @@ private fun Pivot(vm: AppViewModel, wide: Boolean, onVoiceSearch: () -> Unit) {
                 Text(SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(now)), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.Light)
                 HSpace(16.dp)
             }
-            ServerNetworkLine(vm)
         }
         Row(
             Modifier.fillMaxWidth().clipToBounds().padding(horizontal = pad)
@@ -491,7 +488,6 @@ private fun SideNav(vm: AppViewModel, compact: Boolean, rail: Boolean = false, h
         // diventavano altissimi e schiacciavano le icone del menu compatto.
         Column(fade.wrapContentWidth(Alignment.Start, unbounded = true).width(NavWidth - 28.dp)) {
             if (!compact) Clock()
-            ServerNetworkLine(vm, Modifier.padding(horizontal = 6.dp))
         }
     }
 }

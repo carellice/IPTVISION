@@ -8,7 +8,6 @@ import * as xtream from './xtream.ts'
 import * as relay from './relay.ts'
 import * as play from './play.ts'
 import { guide } from './epg.ts'
-import { networkInfo } from './network.ts'
 import { sendNoise, serverSpeed } from './speed.ts'
 import type { Op } from '../../shared/model.ts'
 
@@ -292,10 +291,6 @@ route('POST', '/api/profiles/:id/delete', async (req, res, p, _u, user) => {
   accounts.resetProfile(user.id, id)
   json(res, 200, profilesView(user))
 })
-
-/** How the server reaches the Internet: through the VPN or not, with country and address. */
-// "direct": the apps' streams always come straight from the provider, so the network that counts is theirs.
-route('GET', '/api/network', async (_req, res) => json(res, 200, { ...(await networkInfo()), direct: true }))
 
 // Apps before direct-only still send their switch: it is always on now.
 route('POST', '/api/device/direct', async (_req, res) => json(res, 200, { direct: true }))

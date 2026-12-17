@@ -220,8 +220,6 @@ fun SettingsSection(vm: AppViewModel) {
         ActionButton("Esci dall'account", Icons.Default.Logout, modifier = Modifier.padding(vertical = 6.dp)) { vm.logout() }
         Sub("Server di casa")
         ServerGroup(vm)
-        // Se questo dispositivo esce con la VPN o no: da qui arrivano canali, film e serie.
-        ServerNetworkLine(vm, Modifier.padding(vertical = 6.dp))
         ProfilesGroup(vm) { Sub(it) }
         TmdbGroup(vm)
         }
@@ -258,11 +256,6 @@ fun SettingsSection(vm: AppViewModel) {
             vm.downloads.wifiOnly = it
             vm.refreshUi()
         }
-        Toggle(
-            "Solo con la VPN",
-            "Senza VPN si aprono solo le Impostazioni. Conta la VPN di questo dispositivo, da cui arrivano canali, film e serie.",
-            vm.settings.requireVpn,
-        ) { vm.setRequireVpn(it) }
         Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {
             vm.setGroupQualities(it)
         }

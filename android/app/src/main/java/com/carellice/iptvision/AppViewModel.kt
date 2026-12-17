@@ -110,9 +110,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val settings = Settings(app, defaultAutoPlay = isTv)
-    /** Con "Solo con la VPN" acceso e la VPN non attiva: si aprono solo le Impostazioni. Prima della verifica si aspetta. */
-    var vpnBlocked by mutableStateOf(settings.requireVpn); private set
-    var vpnChecking by mutableStateOf(false); private set
     val positions = PositionStore(File(app.filesDir, "positions.json"))
     val epg = EpgService(cacheDir)
     val player = PlayerController(app)
@@ -363,51 +360,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var updateMessage by mutableStateOf<String?>(null); private set
 
     private var refreshJob: Job? = null
-    /** Lista, server di casa e download avviati (con "Solo con la VPN", solo dopo la verifica). */
-    private var started = false
     private var countdownJob: Job? = null
 
     init {
         positions.onChange = { op -> queueServerOp(op) }
         player.onEnded = { onPlaybackEnded() }
         player.onFailed = { playError = "Impossibile riprodurre il contenuto."; back() }
-        // "Solo con la VPN": niente rete (lista, server, guida, download) finché la verifica non dice che la VPN c'è.
-        if (settings.requireVpn) XtreamClient.vpnGate = ::vpnCheckOnly
-        checkVpn()
+        start()
         viewModelScope.launch {
             // Avanzamento dei programmi in onda e salvataggio periodico delle posizioni.
             while (isActive) {
                 delay(30_000)
-                if (!vpnBlocked) {
-                    epgVersion++
-                    savePosition()
-                    // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-                    if (settings.homeServer != null) { flushServerOps(); pullServer() }
-                    loadServerNetwork()
-                }
-                checkVpn()
+                epgVersion++
+                savePosition()
+                // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
+                if (settings.homeServer != null) { flushServerOps(); pullServer() }
             }
         }
     }
 
-    /** Apre la lista, il server di casa e i download: all'avvio, o quando la VPN torna. */
+    /** Apre la lista, il server di casa e i download all'avvio. */
     private fun start() {
-        if (started) return
-        started = true
         settings.account?.let { openAccount(it, autoPlay = settings.autoPlayLastChannel) }
         if (settings.homeServer != null) loadProfiles(atStart = true)
         if (settings.autoCheckUpdates) checkUpdates(silent = true)
         // Download rimasti in coda o interrotti alla chiusura: ripartono.
         downloads.pump()
-    }
-
-    /** VPN caduta con "Solo con la VPN": si ferma tutto ciò che usa la rete. */
-    private fun stopAll() {
-        started = false
-        refreshJob?.cancel()
-        speedJob?.cancel()
-        if (screen == Screen.Player) back()
-        downloads.pause()
     }
 
     // ---------- Account ----------
@@ -957,53 +935,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var serverError by mutableStateOf<String?>(null)
     var serverDialog by mutableStateOf(false)
     var serverSyncedAt by mutableStateOf<Long?>(null); private set
-    /**
-     * Rete di questo dispositivo, da cui arrivano canali, film e serie: "label" (es. "VPN attiva · Svizzera · 185.1.2.3")
-     * e "vpn" (true, false o null). La VPN è compito del dispositivo: il server di casa non ne ha.
-     */
-    var serverNetwork by mutableStateOf<JSONObject?>(null); private set
-
-    fun loadServerNetwork() {
-        viewModelScope.launch {
-            serverNetwork = try { ServerApi.ownNetwork() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        }
-    }
-
-    // ---------- Solo con la VPN ----------
-
-    fun setRequireVpn(on: Boolean) {
-        settings.requireVpn = on
-        refreshUi()
-        checkVpn()
-    }
-
-    /** Con la VPN non attiva: solo le verifiche della VPN (Surfshark, ipwho.is). */
-    private fun vpnCheckOnly(url: okhttp3.HttpUrl): Boolean = url.host == "surfshark.com" || url.host == "ipwho.is"
-
-    /**
-     * La VPN che conta è quella di questo dispositivo (il server di casa non ne ha più): Surfshark dice se è
-     * una sua VPN; se non lo sa, vale la VPN di Android.
-     */
-    fun checkVpn() {
-        if (!settings.requireVpn) { vpnBlocked = false; XtreamClient.vpnGate = null; start(); return }
-        if (vpnChecking) return
-        vpnChecking = true
-        viewModelScope.launch {
-            val vpn = try {
-                ServerApi.ownNetwork().also { serverNetwork = it }.opt("vpn") as? Boolean
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            vpnChecking = false
-            vpnBlocked = settings.requireVpn && !(vpn ?: deviceVpn())
-            if (vpnBlocked) { XtreamClient.vpnGate = ::vpnCheckOnly; stopAll() }
-            else { XtreamClient.vpnGate = null; start() }
-        }
-    }
-
-    private fun deviceVpn(): Boolean {
-        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
-        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
-    }
-
     private val pendingOps = ArrayList<JSONObject>()
 
     private fun queueServerOp(op: JSONObject, now: Boolean = false) {
@@ -1210,7 +1141,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 applyServerState(state)
                 serverDialog = false
                 reopen()
-                loadServerNetwork()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1321,7 +1251,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = settings.lastStreamId ?: return
         // Con il server di casa si aspetta "Chi guarda?": niente canale che parte dietro.
         if (playing != null || profilesPending || profilePicker != null) return
-        if (vpnBlocked) return
         val ch = live?.items?.firstOrNull { it.streamId == id || id in it.alternates } ?: return
         val cat = settings.lastCategoryId ?: ALL_ID
         playChannel(ch, channelsFor(cat).takeIf { l -> l.any { it.streamId == ch.streamId } } ?: live!!.items)
@@ -1331,7 +1260,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var speedJob: Job? = null
 
     fun playChannel(ch: Channel, playlist: List<Channel>) {
-        if (vpnBlocked) return
         val c = client ?: return
         savePosition()
         cancelCountdown()
@@ -1408,7 +1336,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun localUrl(key: String): String? = downloads.localFile(key)?.let { Uri.fromFile(it).toString() }
 
     fun playMovie(m: Movie, fromStart: Boolean = false) {
-        if (vpnBlocked) return
         val local = localUrl(m.key)
         val c = client
         if (local == null && c == null) return
@@ -1477,7 +1404,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playEpisode(s: Series, ep: Episode, episodes: List<Episode>, fromStart: Boolean = false) {
-        if (vpnBlocked) return
         val url = localUrl(ep.key) ?: client?.episodeUrl(ep.id, ep.extension) ?: return
         savePosition()
         cancelCountdown()
@@ -1588,7 +1514,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Apre un contenuto scaricato; funziona anche senza connessione. */
     fun playDownload(d: Downloads.Item) {
-        if (vpnBlocked) return
         if (d.state != Downloads.State.Done) return
         if (!d.isEpisode) {
             playMovie(Movie(d.movieId ?: 0, d.title, d.image, null, d.extension, null, 0.0, 0))

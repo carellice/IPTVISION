@@ -39,16 +39,12 @@ class XtreamClient(val account: XtreamAccount) {
     companion object {
         const val USER_AGENT = "IPTVISION/1.0"
 
-        /** "Solo con la VPN" senza VPN: passa solo ciò che questo filtro accetta (le verifiche della VPN), il resto fallisce. */
-        @Volatile var vpnGate: ((okhttp3.HttpUrl) -> Boolean)? = null
-
         val http: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
-                if (vpnGate?.invoke(chain.request().url) == false) throw java.io.IOException("VPN non attiva")
                 chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build()) }
             .build()
 

@@ -10,7 +10,7 @@ public static class SpeedTest
     /// <summary>Senza server di casa si misura Internet di questo PC.</summary>
     private const string InternetUrl = "https://speed.cloudflare.com/__down?bytes=50000000";
     private static readonly TimeSpan TestTime = TimeSpan.FromMilliseconds(1500);
-    private static readonly HttpClient Http = new(new VpnGate.Handler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(6) };
+    private static readonly HttpClient Http = new(new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(6) };
 
     /// <summary>Mb/s di un download, contati dal primo byte e per al massimo 1,5 secondi; null se non riesce.</summary>
     public static async Task<double?> DownloadAsync(string url, string? token = null)

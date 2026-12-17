@@ -301,7 +301,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _pendingOps.Clear();
             RestoreOwnAccount();
             _restoredPassword = null;
-            ServerNetwork = null;
         }
         ResetSession();
     }
@@ -687,7 +686,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void PlayChannel(Channel? ch)
     {
-        if (ch == null || _client == null || IsVpnBlocked) return;
+        if (ch == null || _client == null) return;
         if (ch == CurrentChannel && Player.IsActive && !IsVod)
         {
             MediaStarted?.Invoke(ch);
