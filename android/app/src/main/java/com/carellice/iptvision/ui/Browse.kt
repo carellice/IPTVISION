@@ -533,7 +533,7 @@ fun Poster(
     title: String, meta: String, url: String?, initials: String, progress: Float, badge: String? = null,
     modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
-    Column(modifier.tvClickable(focusScale = 1.06f, background = Color.Transparent, focusedBackground = C.Surface, onLongClick = onLongClick, onClick = onClick).padding(4.dp)) {
+    Column(modifier.tvClickable(focusScale = 1f, background = Color.Transparent, focusedBackground = C.Surface, onLongClick = onLongClick, onClick = onClick).padding(4.dp)) {
         Box {
             Artwork(url, initials, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(skinCorners(10.dp)), fontSize = 22)
             if (progress > 0f && progress < 1f) ProgressLine(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))

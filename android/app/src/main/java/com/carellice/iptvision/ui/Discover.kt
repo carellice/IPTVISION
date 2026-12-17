@@ -456,7 +456,7 @@ private fun PosterTile(vm: AppViewModel, t: Title, known: Tmdb.Card?, lookup: Bo
     val tm = rememberTmdb(vm, t.kind, t.name, t.year, known, lookup)
     val p = vm.progressOf(t)
     val (back, opened) = returnFocus(t)
-    Column(Modifier.width(if (wide) 154.dp else 112.dp).then(back).tvClickable(shape = RoundedCornerShape(8.dp), focusScale = 1.08f, background = Color.Transparent, focusedBackground = Color.Transparent, onLongClick = onLong) { opened(); vm.openTitle(t) }) {
+    Column(Modifier.width(if (wide) 154.dp else 112.dp).then(back).tvClickable(shape = RoundedCornerShape(8.dp), focusScale = 1f, background = Color.Transparent, focusedBackground = Color.Transparent, onLongClick = onLong) { opened(); vm.openTitle(t) }) {
         Box {
             Artwork(t.poster ?: Tmdb.img(tm?.poster), t.initials, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(skinCorners(8.dp)), fontSize = 20)
             if (p > 0f && p < 1f) ProgressLine(p, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
@@ -476,7 +476,7 @@ private fun SeeAllTile(captions: Boolean, restore: Boolean, onClick: () -> Unit)
     // Alta come le locandine della riga (titolo sotto compreso): così ▲ ▼ escono dalla riga anche da qui.
     Column(
         Modifier.width(if (wide) 154.dp else 112.dp).focusRequester(me)
-            .tvClickable(shape = RoundedCornerShape(8.dp), focusScale = 1.08f, background = Color.Transparent, focusedBackground = Color.Transparent, onClick = onClick),
+            .tvClickable(shape = RoundedCornerShape(8.dp), focusScale = 1f, background = Color.Transparent, focusedBackground = Color.Transparent, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(C.Surface), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
