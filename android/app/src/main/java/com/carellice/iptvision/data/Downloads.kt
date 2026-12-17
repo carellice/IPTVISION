@@ -288,7 +288,7 @@ class Downloads private constructor(context: Context) {
             if (queued > 0) "$queued in coda" else null,
         ).joinToString(" · ").ifEmpty { "D Vision" }
         return NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(com.carellice.iptvision.R.drawable.ic_notify)
             .setContentTitle(item?.title ?: "Download")
             .setContentText(text)
             .setProgress(100, ((item?.progress ?: 0f) * 100).toInt(), item == null || item.total <= 0)
