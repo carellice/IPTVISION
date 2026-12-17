@@ -62,7 +62,7 @@ object ServerApi {
     }
 
     val deviceName: String
-        get() = "IPTVISION Android · ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(80)
+        get() = "D Vision Android · ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(80)
 
     suspend fun login(url: String, username: String, password: String, register: Boolean, invite: String): ServerLogin {
         val body = JSONObject().put("username", username).put("password", password).put("device", deviceName)
@@ -164,7 +164,7 @@ object ServerApi {
                 if (resp.code == 401 && token != null) throw ServerException("Sessione del server scaduta: ricollega il server dalle impostazioni.")
                 // Le risposte che sono un elenco arrivano dentro "list".
                 val o = try { if (text.trimStart().startsWith("[")) JSONObject().put("list", JSONArray(text)) else JSONObject(text.ifEmpty { "{}" }) } catch (_: Exception) {
-                    throw ServerException("A questo indirizzo non risponde IPTVISION. Controlla indirizzo e porta.")
+                    throw ServerException("A questo indirizzo non risponde D Vision. Controlla indirizzo e porta.")
                 }
                 if (!resp.isSuccessful) throw ServerException(o.optString("error").ifEmpty { "Errore del server (${resp.code})." })
                 o

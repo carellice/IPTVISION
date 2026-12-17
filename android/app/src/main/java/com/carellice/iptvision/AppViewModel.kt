@@ -1186,7 +1186,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 token = login.token
                 val own = if (settings.homeServer == null) settings.account else null
                 if (!login.hasXtream) {
-                    if (own == null) throw ServerException("Questo account non ha ancora un account IPTV: aggiungilo da IPTVISION nel browser, poi riprova.")
+                    if (own == null) throw ServerException("Questo account non ha ancora un account IPTV: aggiungilo da D Vision nel browser, poi riprova.")
                     ServerApi.sendXtream(url, login.token, own)
                 }
                 val mine = positions.toJson().put("favorites", JSONArray(favorites.toList()))
@@ -1621,7 +1621,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val u = update ?: return
         if (updateProgress != null) return
         if (!UpdateService.canInstall(ctx)) {
-            updateMessage = "Consenti a IPTVISION di installare app, poi premi di nuovo Aggiorna."
+            updateMessage = "Consenti a D Vision di installare app, poi premi di nuovo Aggiorna."
             UpdateService.openInstallPermission(ctx)
             return
         }

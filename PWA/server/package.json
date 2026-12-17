@@ -3,7 +3,7 @@
   "version": "2.41.1",
   "private": true,
   "type": "module",
-  "description": "Server di IPTVISION PWA: account, preferiti e posizioni in SQLite, liste e guida dal provider IPTV, flussi per il browser e per le app IPTVISION in modalità server.",
+  "description": "Server di D Vision PWA: account, preferiti e posizioni in SQLite, liste e guida dal provider IPTV, flussi per il browser e per le app D Vision in modalità server.",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/main.ts",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",

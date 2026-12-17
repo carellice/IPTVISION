@@ -21,7 +21,7 @@ export function Login() {
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <img src="/logo.png" alt="" style={{ width: 52, height: 52, borderRadius: 12 }} />
           <div style={{ marginLeft: 14 }}>
-            <div style={{ color: 'var(--text)', fontSize: 28, lineHeight: '36px', fontWeight: 700 }}>IPTVISION</div>
+            <div style={{ color: 'var(--text)', fontSize: 28, lineHeight: '36px', fontWeight: 700 }}>D Vision</div>
             <div style={{ color: 'var(--text2)', fontSize: 14, lineHeight: '20px' }}>Accedi al tuo account Xtream Codes</div>
           </div>
         </div>
@@ -42,7 +42,7 @@ export function Login() {
           : <ActionButton text="Accedi" icon="login" primary onClick={go} style={{ width: '100%' }} />}
         {adding && !app.loginBusy && <ActionButton text="Annulla" icon="arrow_back" onClick={back} style={{ width: '100%' }} />}
         <div style={{ color: 'var(--text3)', fontSize: 12, lineHeight: '16px' }}>
-          Se incolli il link M3U completo, nome utente e password si compilano da soli. IPTVISION è solo un lettore e non contiene canali.
+          Se incolli il link M3U completo, nome utente e password si compilano da soli. D Vision è solo un lettore e non contiene canali.
         </div>
       </div>
     </div>

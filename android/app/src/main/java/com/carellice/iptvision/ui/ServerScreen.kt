@@ -64,7 +64,7 @@ fun VpnBlockScreen(vm: AppViewModel) {
             Icon(Icons.Default.VpnLock, null, tint = C.Danger, modifier = Modifier.size(48.dp))
             Text(if (vm.vpnChecking) "Controllo la VPN…" else "VPN non attiva", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Con \"Solo con la VPN\" acceso, IPTVISION si usa solo con la VPN attiva. Accendila e tocca Riprova, oppure spegni l'opzione nelle Impostazioni.",
+                "Con \"Solo con la VPN\" acceso, D Vision si usa solo con la VPN attiva. Accendila e tocca Riprova, oppure spegni l'opzione nelle Impostazioni.",
                 color = C.Text2, fontSize = 14.sp, textAlign = TextAlign.Center,
             )
             ActionButton("Riprova", Icons.Default.Refresh, primary = true, modifier = Modifier.focusRequester(focus)) { vm.checkVpn() }
@@ -95,7 +95,7 @@ fun ServerDialog(vm: AppViewModel) {
         ) {
             Text("Server di casa", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Collega l'app a IPTVISION sul tuo server CasaOS: canali, film e serie passeranno da lì, " +
+                "Collega l'app a D Vision sul tuo server CasaOS: canali, film e serie passeranno da lì, " +
                     "e preferiti e Continua a guardare saranno gli stessi su ogni dispositivo.",
                 color = C.Text2, fontSize = 13.sp,
             )
@@ -112,7 +112,7 @@ fun ServerDialog(vm: AppViewModel) {
             else ActionButton("Collega il server", Icons.Default.Dns, primary = true, modifier = Modifier.fillMaxWidth()) { connect() }
             Text(
                 "Dentro casa basta l'indirizzo IP del server con la porta (http://…). Fuori casa usa l'indirizzo Tailscale (https://…ts.net). " +
-                    "Lo trovi anche in IPTVISION nel browser, in Impostazioni → Server di casa.",
+                    "Lo trovi anche in D Vision nel browser, in Impostazioni → Server di casa.",
                 color = C.Text3, fontSize = 12.sp,
             )
         }

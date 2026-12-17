@@ -180,7 +180,7 @@ public sealed partial class MainViewModel
             if (!login.HasXtream)
             {
                 if (ownPassword == null)
-                    throw new ServerException("Questo account non ha ancora un account IPTV: aggiungilo da IPTVISION nel browser, poi riprova.");
+                    throw new ServerException("Questo account non ha ancora un account IPTV: aggiungilo da D Vision nel browser, poi riprova.");
                 await ServerApi.SendXtreamAsync(url, token, new XtreamAccount(_settings.Server!, _settings.Username!, ownPassword));
             }
             var mine = _positions.ToServerJson();

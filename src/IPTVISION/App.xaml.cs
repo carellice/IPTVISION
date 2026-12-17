@@ -28,7 +28,7 @@ public partial class App : Application
         }
         if (!isFirst)
         {
-            NativeMethods.ActivateExistingWindow("IPTVISION");
+            NativeMethods.ActivateExistingWindow("D Vision");
             Shutdown();
             return;
         }
@@ -52,7 +52,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Write("Avvio fallito", ex);
-            MessageBox.Show($"IPTVISION non è riuscito ad avviarsi:\n\n{ex.Message}", "IPTVISION", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"D Vision non è riuscito ad avviarsi:\n\n{ex.Message}", "D Vision", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

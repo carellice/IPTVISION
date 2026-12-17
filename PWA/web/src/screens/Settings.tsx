@@ -96,7 +96,7 @@ export function SettingsSection() {
         <Info label="Accesso" value={app.username} />
         <div style={{ padding: '6px 0' }}><NetworkStatus detail /></div>
         <Text>
-          Per guardare dalle app IPTVISION di Android o Windows passando da questo server, apri nelle loro
+          Per guardare dalle app D Vision di Android o Windows passando da questo server, apri nelle loro
           impostazioni "Server di casa" e scrivi <b style={{ color: 'var(--text)' }}>{address}</b> (oppure l'indirizzo IP del server
           con la porta), poi accedi con questo stesso account.
         </Text>
@@ -152,7 +152,7 @@ export function SettingsSection() {
         </Group>
         <div style={{ height: 8 }} />
         <div style={{ color: 'var(--text3)', fontSize: 12 }}>
-          IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
+          D Vision è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
         </div>
         <div style={{ height: 24 }} />
       </div>

@@ -1,7 +1,7 @@
 {
-  "name": "IPTVISION",
-  "short_name": "IPTVISION",
-  "description": "Lettore IPTV (Xtream Codes) nel browser, con account per ogni persona di casa. Fa anche da server per le app IPTVISION di Android, Windows e TV: lo streaming passa da qui.",
+  "name": "D Vision",
+  "short_name": "D Vision",
+  "description": "Lettore IPTV (Xtream Codes) nel browser, con account per ogni persona di casa. Fa anche da server per le app D Vision di Android, Windows e TV: lo streaming passa da qui.",
   "lang": "it",
   "start_url": "/",
   "scope": "/",

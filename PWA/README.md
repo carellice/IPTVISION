@@ -1,17 +1,17 @@
-# IPTVISION nel browser e server di casa (CasaOS)
+# D Vision nel browser e server di casa (CasaOS)
 
-La versione web di IPTVISION, con le stesse schermate dell'app Android, da installare sul proprio
+La versione web di D Vision, con le stesse schermate dell'app Android, da installare sul proprio
 server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker). Fa due cose:
 
-- **IPTVISION nel browser**: dal telefono, dal tablet o dal PC, anche installata come app.
+- **D Vision nel browser**: dal telefono, dal tablet o dal PC, anche installata come app.
   Ogni persona di casa ha il suo account, con il suo account IPTV, i suoi preferiti e il suo
   "Continua a guardare".
-- **Server di casa per le app IPTVISION** di Android e Windows: collegate al
+- **Server di casa per le app D Vision** di Android e Windows: collegate al
   server dalle loro impostazioni, liste, guida TV e preferiti passano da casa, mentre canali, film, serie e download arrivano dal provider direttamente sul dispositivo.
   L'account IPTV si inserisce solo sul server (i dispositivi ricevono l'indirizzo del flusso dal
   provider, quindi lo vedono passare). Preferiti e posizioni di ripresa sono gli stessi ovunque.
 
-> IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
+> D Vision è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
 
 ## Installazione
 
@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/carellice/IPTVISION/main/PWA/casaos
 
 Lo script fa qualche domanda (cartella dei dati, porta, fuso orario, codice invito, come aprirla
 dal telefono), prepara l'immagine Docker sul server (la prima volta qualche minuto, su un
-Raspberry Pi anche 10-15) e mostra gli indirizzi da usare. IPTVISION compare tra le app della
+Raspberry Pi anche 10-15) e mostra gli indirizzi da usare. D Vision compare tra le app della
 dashboard di CasaOS. La porta predefinita è **8765**.
 
 Rilanciando lo stesso comando si aggiorna mantenendo dati e impostazioni.
@@ -32,26 +32,26 @@ Rilanciando lo stesso comando si aggiorna mantenendo dati e impostazioni.
 
 | Modo | Indirizzo | Per |
 |---|---|---|
-| Rete di casa | `http://IP-del-server:8765` | app IPTVISION di Android, Windows e TV; IPTVISION nel browser come sito |
+| Rete di casa | `http://IP-del-server:8765` | app D Vision di Android, Windows e TV; D Vision nel browser come sito |
 | Tailscale (consigliato) | `https://server.tailnet.ts.net` (lo stampa l'installer) | anche fuori casa; il browser del telefono la installa come app |
 
 Il browser installa una web app solo in HTTPS: per averla come app sul telefono serve Tailscale
 (installalo prima dall'App Store di CasaOS e attiva *HTTPS Certificates* nella pagina DNS del
-pannello Tailscale). Senza HTTPS IPTVISION funziona lo stesso, come sito.
+pannello Tailscale). Senza HTTPS D Vision funziona lo stesso, come sito.
 
 Se hai già un reverse proxy o un Cloudflare Tunnel con HTTPS, scegli "Solo rete di casa" e punta
 il proxy a `http://IP-del-server:8765`.
 
 ## Account
 
-- Apri IPTVISION e tocca **Creane uno**. Se all'installazione hai lasciato il codice invito,
+- Apri D Vision e tocca **Creane uno**. Se all'installazione hai lasciato il codice invito,
   serve anche quello (è in `/var/lib/casaos/apps/iptvision/.env`, riga `INVITE_CODE`).
 - Al primo accesso inserisci il tuo account IPTV (server o link M3U, utente, password): viene
   controllato e salvato sul server. Il browser e le app non ricevono mai la password IPTV.
 - In **Altro → Server di casa** vedi i dispositivi collegati al tuo account (browser e app) e puoi
   scollegarli.
 
-## App IPTVISION collegate al server di casa
+## App D Vision collegate al server di casa
 
 Su Android e Windows, in **Impostazioni → Server di casa → Collega il server**
 (oppure, alla prima apertura, **Usa il server di casa**):
@@ -85,7 +85,7 @@ Le app native si aggiornano come sempre (release su GitHub): il server non serve
 
 ## Differenze dall'app Android
 
-| App Android | IPTVISION nel browser |
+| App Android | D Vision nel browser |
 |---|---|
 | ExoPlayer legge TS, HLS, MKV, AC3… | il server converte con ffmpeg: video copiato, audio in AAC (TS per la diretta, MP4 a frammenti per film ed episodi); i file MP4 già leggibili passano così come sono |
 | Canali MPEG-2 del digitale terrestre | il browser non li decodifica: il server li ricodifica in H.264 (pesa sul processore del server) |

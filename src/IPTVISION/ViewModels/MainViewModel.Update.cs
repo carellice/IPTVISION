@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
             else
             {
                 UpdateStatus = $"Versione {Version}: è la più recente";
-                if (userInitiated) ShowToast("IPTVISION è aggiornato");
+                if (userInitiated) ShowToast("D Vision è aggiornato");
             }
         }
         catch (Exception ex)
@@ -106,7 +106,7 @@ public sealed partial class MainViewModel
         try
         {
             var setup = await UpdateService.DownloadAsync(info, progress, _updateCts.Token);
-            UpdateStatus = "Installazione: IPTVISION si riaprirà da solo";
+            UpdateStatus = "Installazione: D Vision si riaprirà da solo";
             SaveCurrentPosition();
             UpdateService.LaunchInstaller(setup);
             Application.Current.Shutdown();

@@ -183,7 +183,7 @@ $Notes
 ---
 **Windows:** scarica ``IPTVISION-Setup-$version.exe`` e avvialo (non servono permessi di amministratore).
 **Android e Android TV:** scarica ``IPTVISION-$version.apk`` sul dispositivo e aprilo (consenti l'installazione da origini sconosciute).
-Chi ha già IPTVISION riceve l'aggiornamento direttamente dall'app (Impostazioni → Aggiornamenti).
+Chi ha già D Vision riceve l'aggiornamento direttamente dall'app (Impostazioni → Aggiornamenti).
 "@
 [IO.File]::WriteAllText($notesFile, $body, $Utf8)
 
@@ -191,15 +191,15 @@ Chi ha già IPTVISION riceve l'aggiornamento direttamente dall'app (Impostazioni
 Step "Commit e tag $tag"
 Run git @('add', '-A')
 Run git @('commit', '-m', "Release $tag")
-Run git @('tag', '-a', $tag, '-m', "IPTVISION $version")
+Run git @('tag', '-a', $tag, '-m', "D Vision $version")
 Run git @('push', 'origin', $branch)
 Run git @('push', 'origin', $tag)
 
 # ---------- Release GitHub ----------
 Step 'Pubblicazione release su GitHub'
-Run gh @('release', 'create', $tag, $setup, $apk, '--title', "IPTVISION $version", '--notes-file', $notesFile, '--latest')
+Run gh @('release', 'create', $tag, $setup, $apk, '--title', "D Vision $version", '--notes-file', $notesFile, '--latest')
 Remove-Item $notesFile -ErrorAction SilentlyContinue
 
 $url = (gh release view $tag --json url -q .url)
-Write-Host "`nFatto: IPTVISION $version pubblicato" -ForegroundColor Green
+Write-Host "`nFatto: D Vision $version pubblicato" -ForegroundColor Green
 Write-Host $url

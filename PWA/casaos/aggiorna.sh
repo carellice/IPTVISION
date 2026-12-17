@@ -77,7 +77,7 @@ main() {
   for dir in "/var/lib/casaos/apps/$APP" "/opt/$APP"; do
     [ -f "$dir/.env" ] && { APP_DIR="$dir"; break; }
   done
-  [ -n "$APP_DIR" ] || fail "IPTVISION non è installata qui: usa prima installa.sh"
+  [ -n "$APP_DIR" ] || fail "D Vision non è installata qui: usa prima installa.sh"
   ENV_FILE="$APP_DIR/.env"
   # shellcheck disable=SC1090
   set -a; . "$ENV_FILE"; set +a
@@ -97,10 +97,10 @@ main() {
   latest=$(curl -fsSL --max-time 30 "https://raw.githubusercontent.com/$REPO/$ref/PWA/server/package.json" | json_version) \
     || fail "Non riesco a leggere l'ultima versione da GitHub. Controlla la connessione."
   [ -n "$latest" ] || fail "Versione su GitHub non trovata."
-  info "Installata: ${installed:-IPTVISION non risponde} · ultima: $latest"
+  info "Installata: ${installed:-D Vision non risponde} · ultima: $latest"
 
   if [ "$installed" = "$latest" ] && [ "$mode" != force ]; then
-    ok "IPTVISION è già aggiornata"
+    ok "D Vision è già aggiornata"
     return 0
   fi
   if [ "$mode" = check ]; then
@@ -108,7 +108,7 @@ main() {
     return 0
   fi
 
-  step "Scarico IPTVISION $latest"
+  step "Scarico D Vision $latest"
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
   curl -fsSL --max-time 300 "https://codeload.github.com/$REPO/tar.gz/$ref" | tar -xz -C "$WORK" \
@@ -124,7 +124,7 @@ main() {
   local log="$WORK/build.log"
   if ! docker build --pull --network host -t "$NEW_IMAGE" "$src" >"$log" 2>&1; then
     tail -n 25 "$log" | sed 's/^/    /'
-    fail "Build non riuscita: IPTVISION resta alla versione ${installed:-di prima}."
+    fail "Build non riuscita: D Vision resta alla versione ${installed:-di prima}."
   fi
   ok "Immagine pronta"
 
@@ -141,7 +141,7 @@ main() {
     fi
   fi
 
-  step "Avvio IPTVISION $version"
+  step "Avvio D Vision $version"
   local had_old=0
   if docker image inspect "$IMAGE" >/dev/null 2>&1; then
     docker tag "$IMAGE" "$OLD_IMAGE"
@@ -158,9 +158,9 @@ main() {
       recreate || true
       docker rmi "$OLD_IMAGE" >/dev/null 2>&1 || true
     fi
-    fail "IPTVISION $version non risponde. Log con: docker logs $APP"
+    fail "D Vision $version non risponde. Log con: docker logs $APP"
   fi
-  ok "IPTVISION $version è in funzione"
+  ok "D Vision $version è in funzione"
 
   # Pulizia: la vecchia immagine e la cache della build occupano spazio sulla scheda SD.
   docker rmi "$OLD_IMAGE" >/dev/null 2>&1 || true

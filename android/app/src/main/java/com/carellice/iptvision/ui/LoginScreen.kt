@@ -69,7 +69,7 @@ fun LoginScreen(vm: AppViewModel) {
                 Image(painterResource(R.drawable.logo), null, Modifier.size(52.dp).clip(skinCorners(12.dp)))
                 HSpace(14.dp)
                 Column {
-                    Text("IPTVISION", color = C.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("D Vision", color = C.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text("Accedi al tuo account Xtream Codes", color = C.Text2, fontSize = 14.sp)
                 }
             }
@@ -91,7 +91,7 @@ fun LoginScreen(vm: AppViewModel) {
             if (!adding) ActionButton("Usa il server di casa", Icons.Default.Dns, modifier = Modifier.fillMaxWidth()) { vm.serverError = null; vm.serverDialog = true }
             Text(
                 "Se incolli il link M3U completo, nome utente e password si compilano da soli. " +
-                    "IPTVISION è solo un lettore e non contiene canali.",
+                    "D Vision è solo un lettore e non contiene canali.",
                 color = C.Text3, fontSize = 12.sp,
             )
         }

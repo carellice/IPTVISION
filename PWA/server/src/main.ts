@@ -118,7 +118,7 @@ async function wrongPassword(): Promise<never> {
 /** The IPTV account of the current PWA account, or a clear message for the screens. */
 function requireXtream(): data.XtreamAccount {
   const a = data.xtreamAccount()
-  if (!a) throw new HttpError(409, 'Account IPTV non impostato: aggiungilo da IPTVISION nel browser.')
+  if (!a) throw new HttpError(409, 'Account IPTV non impostato: aggiungilo da D Vision nel browser.')
   return a
 }
 
@@ -208,7 +208,7 @@ route('POST', '/api/login', async (req, res) => {
  */
 route('POST', '/api/device/login', async (req, res) => {
   const b = await readJson<Credentials & { register?: boolean }>(req)
-  const device = String(b.device ?? '').trim() || 'App IPTVISION'
+  const device = String(b.device ?? '').trim() || 'App D Vision'
   const user = b.register
     ? accountCall(() => accounts.register(String(b.username ?? ''), String(b.password ?? ''), String(b.invite ?? '')))
     : accounts.login(String(b.username ?? ''), String(b.password ?? ''))
@@ -553,4 +553,4 @@ server.on('error', (e) => {
   console.error(`Impossibile avviare il server sulla porta ${PORT}:`, (e as Error).message)
   process.exit(1)
 })
-server.listen(PORT, () => console.log(`IPTVISION ${VERSION} su http://0.0.0.0:${PORT}`))
+server.listen(PORT, () => console.log(`D Vision ${VERSION} su http://0.0.0.0:${PORT}`))

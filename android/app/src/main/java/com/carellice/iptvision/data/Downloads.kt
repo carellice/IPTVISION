@@ -286,7 +286,7 @@ class Downloads private constructor(context: Context) {
         val text = item?.error ?: listOfNotNull(
             if (item != null && item.total > 0) "${(item.progress * 100).toInt()}%" else null,
             if (queued > 0) "$queued in coda" else null,
-        ).joinToString(" · ").ifEmpty { "IPTVISION" }
+        ).joinToString(" · ").ifEmpty { "D Vision" }
         return NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(item?.title ?: "Download")

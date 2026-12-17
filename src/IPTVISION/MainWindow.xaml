@@ -10,7 +10,7 @@
         xmlns:conv="clr-namespace:IPTVISION.Converters"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="IPTVISION"
+        Title="D Vision"
         Width="1280" Height="760" MinWidth="880" MinHeight="540"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}"
@@ -80,7 +80,7 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                 <Image Source="pack://application:,,,/Assets/logo.png" Width="18" Height="18"
                        RenderOptions.BitmapScalingMode="HighQuality" />
-                <TextBlock Text="IPTVISION" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold" FontSize="13"
+                <TextBlock Text="D Vision" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold" FontSize="13"
                            Margin="10,0,0,0" VerticalAlignment="Center" />
                 <TextBlock Text="•" Foreground="{StaticResource TextTertiaryBrush}" Margin="10,0" VerticalAlignment="Center"
                            Visibility="{Binding NowPlayingTitle, Converter={StaticResource NullToVis}}" />
@@ -136,7 +136,7 @@
                     <StackPanel>
                         <Image Source="pack://application:,,,/Assets/logo.png" Width="60" Height="60"
                                RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Left" />
-                        <TextBlock Text="Benvenuto in IPTVISION" FontFamily="{StaticResource DisplayFont}" FontSize="24"
+                        <TextBlock Text="Benvenuto in D Vision" FontFamily="{StaticResource DisplayFont}" FontSize="24"
                                    FontWeight="SemiBold" Margin="0,20,0,4" />
                         <StackPanel Visibility="{Binding IsServerLogin, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                             <TextBlock Text="Accedi con il tuo account Xtream Codes per vedere i canali in diretta."
@@ -179,7 +179,7 @@
 
                         <!-- Server di casa: IPTVISION su CasaOS fa da server, l'account IPTV resta lì. -->
                         <StackPanel Visibility="{Binding IsServerLogin, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Collegati a IPTVISION sul tuo server CasaOS: canali, film e serie passano da lì e preferiti e Continua a guardare sono gli stessi su ogni dispositivo."
+                            <TextBlock Text="Collegati a D Vision sul tuo server CasaOS: canali, film e serie passano da lì e preferiti e Continua a guardare sono gli stessi su ogni dispositivo."
                                        Foreground="{StaticResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,26" />
 
                             <TextBlock Text="INDIRIZZO DEL SERVER DI CASA" Style="{StaticResource FieldLabel}" />
@@ -1150,7 +1150,7 @@
                                                 </WrapPanel>
                                             </StackPanel>
                                             <StackPanel Visibility="{Binding IsHomeServer, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                                                <TextBlock Text="Spento: il programma si collega direttamente al provider IPTV. Collegato a IPTVISION su CasaOS, liste, preferiti e Continua a guardare passano dal server di casa."
+                                                <TextBlock Text="Spento: il programma si collega direttamente al provider IPTV. Collegato a D Vision su CasaOS, liste, preferiti e Continua a guardare passano dal server di casa."
                                                            Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" />
                                                 <TextBlock Text="INDIRIZZO" Style="{StaticResource FieldLabel}" />
                                                 <TextBox Style="{StaticResource InputBox}" Tag="http://192.168.1.10:8765"
@@ -1353,7 +1353,7 @@
                                     </StackPanel>
 
                                     <TextBlock Foreground="{StaticResource TextTertiaryBrush}" FontSize="11.5" Margin="2,14,0,0">
-                                        <Run Text="IPTVISION" /><Run Text=" " /><Run Text="{Binding Version, Mode=OneWay}" /><Run Text=" · motore libVLC · " /><Hyperlink
+                                        <Run Text="D Vision" /><Run Text=" " /><Run Text="{Binding Version, Mode=OneWay}" /><Run Text=" · motore libVLC · " /><Hyperlink
                                             NavigateUri="{Binding RepositoryUrl, Mode=OneWay}" RequestNavigate="Hyperlink_RequestNavigate"
                                             Foreground="{StaticResource TextSecondaryBrush}">GitHub</Hyperlink>
                                     </TextBlock>
@@ -2542,7 +2542,7 @@
             <Grid Margin="64,36,64,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="pack://application:,,,/Assets/logo.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Text="IPTVISION" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="Bold" Margin="16,0,0,0"
+                    <TextBlock Text="D Vision" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="Bold" Margin="16,0,0,0"
                                VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2830,7 +2830,7 @@
                 <TextBlock Text="&#xE705;" Style="{StaticResource Icon}" FontSize="44" HorizontalAlignment="Center" Foreground="#FF5D6C" />
                 <TextBlock Text="VPN non attiva" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,8" />
                 <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="13.5" TextWrapping="Wrap" TextAlignment="Center"
-                           Text="Con &quot;Solo con la VPN&quot; acceso IPTVISION si usa solo con la VPN attiva e intanto non si collega né alla lista né al server. Accendi la VPN e premi Riprova, oppure spegni l'opzione nelle Impostazioni." />
+                           Text="Con &quot;Solo con la VPN&quot; acceso D Vision si usa solo con la VPN attiva e intanto non si collega né alla lista né al server. Accendi la VPN e premi Riprova, oppure spegni l'opzione nelle Impostazioni." />
                 <TextBlock Text="Controllo la VPN…" Foreground="{StaticResource TextTertiaryBrush}" FontSize="12" HorizontalAlignment="Center" Margin="0,10,0,0"
                            Visibility="{Binding IsVpnChecking, Converter={StaticResource BoolToVis}}" />
                 <Button Style="{StaticResource PrimaryButton}" Content="Riprova" Command="{Binding CheckVpnCommand}" Margin="0,18,0,0" HorizontalAlignment="Stretch" />

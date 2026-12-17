@@ -87,7 +87,7 @@ function Pivot({ wide }: { wide: boolean }) {
   return (
     <div className="safe" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: `${wide ? 14 : 10}px ${pad}px 0` }}>
-        <div style={{ flex: 1, color: 'var(--text)', fontSize: 14, lineHeight: '20px', fontWeight: 600, letterSpacing: 1 }}>IPTVISION</div>
+        <div style={{ flex: 1, color: 'var(--text)', fontSize: 14, lineHeight: '20px', fontWeight: 600, letterSpacing: 1 }}>D Vision</div>
         {wide && <MetroClock />}
         <NetworkStatus />
       </div>
@@ -193,7 +193,7 @@ function SideNav() {
     <div style={{ width: 220, flexShrink: 0, height: '100%', background: 'var(--panel)', padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', padding: '8px 0 18px 6px' }}>
         <img src="/logo.png" alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
-        <div style={{ marginLeft: 10, color: 'var(--text)', fontWeight: 700, fontSize: 19, lineHeight: '24px' }}>IPTVISION</div>
+        <div style={{ marginLeft: 10, color: 'var(--text)', fontWeight: 700, fontSize: 19, lineHeight: '24px' }}>D Vision</div>
       </div>
       {sectionList().map((s) => {
         const selected = app.section === s

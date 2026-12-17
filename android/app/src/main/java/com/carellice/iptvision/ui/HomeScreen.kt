@@ -304,7 +304,7 @@ private fun Pivot(vm: AppViewModel, wide: Boolean, onVoiceSearch: () -> Unit) {
     val step = { d: Int -> vm.section = sections[(i + d + sections.size) % sections.size] }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (wide) 14.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("IPTVISION", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text("D Vision", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             if (wide) {
                 val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(15_000) } }
                 Text(SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(now)), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.Light)
@@ -447,7 +447,7 @@ private fun SideNav(vm: AppViewModel, compact: Boolean, rail: Boolean = false, h
                     Icon(Icons.Default.Menu, if (open) "Chiudi menu" else "Apri menu", tint = C.Text, modifier = Modifier.size(24.dp))
                 }
                 HSpace(10.dp)
-                Text("IPTVISION", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, softWrap = false, modifier = fade)
+                Text("D Vision", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, softWrap = false, modifier = fade)
             }
             vm.sections.forEach { s ->
                 val selected = vm.section == s

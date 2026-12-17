@@ -10,7 +10,7 @@
   #define SourceDir "..\dist\IPTVISION"
 #endif
 
-#define AppName "IPTVISION"
+#define AppName "D Vision"
 #define AppExe "IPTVISION.exe"
 #define AppUrl "https://github.com/carellice/IPTVISION"
 
@@ -25,7 +25,8 @@ AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
-DefaultDirName={localappdata}\Programs\{#AppName}
+; la cartella resta IPTVISION: gli aggiornamenti si installano sopra quella di prima
+DefaultDirName={localappdata}\Programs\IPTVISION
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -86,6 +87,11 @@ begin
   end;
   Result := True;
 end;
+
+[InstallDelete]
+; Collegamenti col vecchio nome IPTVISION, sostituiti da quelli di D Vision.
+Type: files; Name: "{autoprograms}\IPTVISION.lnk"
+Type: files; Name: "{autodesktop}\IPTVISION.lnk"
 
 [UninstallDelete]
 ; Solo la cache scaricabile di nuovo; account, preferiti e posizioni restano in %APPDATA%\IPTVISION.

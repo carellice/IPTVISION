@@ -59,7 +59,7 @@ cat <<'EOF'
   | |___ | |_| | ___) | / ___ \ | |___
    \____| \___/ |____/ /_/   \_\ \____|
 
-  CasaOS App Converter · installazione di IPTVISION
+  CasaOS App Converter · installazione di D Vision
 EOF
 printf "${R}\n"
 info "Ti guido passo passo. Premi Invio per accettare il valore tra parentesi."
@@ -77,10 +77,10 @@ fi
 ok "Docker pronto ($(docker --version | sed 's/Docker version //; s/,.*//'))"
 if [ -d "$CASAOS_APPS" ] || systemctl list-units --type=service 2>/dev/null | grep -q casaos; then
   CASAOS=1
-  ok "CasaOS trovato: IPTVISION comparirà tra le app della dashboard"
+  ok "CasaOS trovato: D Vision comparirà tra le app della dashboard"
 else
   CASAOS=0
-  warn "CasaOS non trovato: installo IPTVISION come normale container Docker"
+  warn "CasaOS non trovato: installo D Vision come normale container Docker"
 fi
 
 ARCH=$(uname -m)
@@ -100,7 +100,7 @@ if [ -f "$ENV_FILE" ]; then
   set -a; . "$ENV_FILE"; set +a
   # La porta di prima: serve a ritrovare il collegamento Tailscale anche se ora la porta cambia.
   PREV_PORT="${PORT:-}"
-  step "IPTVISION è già installata"
+  step "D Vision è già installata"
   info "Dati in: ${DATA_DIR:-?}"
   if ask_yes "Aggiorno all'ultima versione mantenendo dati e impostazioni?" s; then
     UPDATE=1
@@ -111,13 +111,13 @@ fi
 
 # --- codice sorgente ---------------------------------------------------------------------------
 
-step "Scarico IPTVISION"
+step "Scarico D Vision"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo "")"
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../Dockerfile" ] && [ -d "$SCRIPT_DIR/../web" ]; then
   SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
   ok "Uso il codice di questa cartella: $SRC"
 else
-  command -v curl >/dev/null || fail "Serve curl per scaricare IPTVISION."
+  command -v curl >/dev/null || fail "Serve curl per scaricare D Vision."
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
   curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar -xz -C "$WORK" \
@@ -179,7 +179,7 @@ if [ "$UPDATE" = 0 ]; then
 
   default_port="${PORT:-8765}"
   while true; do
-    ask "Porta per aprire IPTVISION nel browser" "$default_port"
+    ask "Porta per aprire D Vision nel browser" "$default_port"
     PORT="$REPLY"
     [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || { warn "Scrivi un numero tra 1 e 65535."; continue; }
     if docker ps --format '{{.Names}}' | grep -qx "$APP"; then break; fi
@@ -200,8 +200,8 @@ if [ "$UPDATE" = 0 ]; then
   [ "$INVITE_CODE" = "-" ] && INVITE_CODE=""
   [[ "$INVITE_CODE" =~ ^[A-Za-z0-9._-]*$ ]] || { warn "Uso solo lettere e numeri: codice impostato a $default_invite"; INVITE_CODE="$default_invite"; }
 
-  step "Come vuoi aprire IPTVISION dal telefono?"
-  info "Le app IPTVISION di Android, Windows e TV si collegano sempre anche con http://$LAN_IP:<porta> dentro casa."
+  step "Come vuoi aprire D Vision dal telefono?"
+  info "Le app D Vision di Android, Windows e TV si collegano sempre anche con http://$LAN_IP:<porta> dentro casa."
   info "Per installare la versione web come app sul telefono serve HTTPS."
   echo
   has_tailscale=0
@@ -218,14 +218,14 @@ if [ "$UPDATE" = 0 ]; then
   done
   if [ "$MODE" = tailscale ] && [ "$has_tailscale" = 0 ]; then
     warn "Tailscale non è attivo qui: installalo dall'App Store di CasaOS e rilancia questo script."
-    warn "Intanto IPTVISION funziona nella rete di casa (opzione 2)."
+    warn "Intanto D Vision funziona nella rete di casa (opzione 2)."
     MODE=http
   fi
 fi
 
 # --- build -------------------------------------------------------------------------------------
 
-step "Preparo IPTVISION (la prima volta servono alcuni minuti)"
+step "Preparo D Vision (la prima volta servono alcuni minuti)"
 BUILD_LOG="$(mktemp)"
 # --network host: la build usa la rete e il DNS del server. Sulla rete interna di Docker il DNS
 # può non rispondere (per esempio con Tailscale, che imposta 100.100.100.100) e npm non scarica nulla.
@@ -250,7 +250,7 @@ ok "Immagine $IMAGE pronta"
 
 # --- avvio -------------------------------------------------------------------------------------
 
-step "Avvio IPTVISION"
+step "Avvio D Vision"
 mkdir -p "$APP_DIR" "$DATA_DIR"
 umask 077
 cat > "$ENV_FILE" <<EOF
@@ -305,14 +305,14 @@ x-casaos:
   # Text values stay in double quotes: a ": " or a leading "-", "[", "*"... in an app's description
   # would otherwise break the YAML ("mapping values are not allowed in this context").
   title:
-    en_us: "IPTVISION"
-    it_it: "IPTVISION"
+    en_us: "D Vision"
+    it_it: "D Vision"
   tagline:
     en_us: "Live TV, movies and series from your home server"
     it_it: "TV in diretta, film e serie dal tuo server di casa"
   description:
-    en_us: "IPTV player (Xtream Codes) in the browser, with an account for each person at home. It also serves the IPTVISION apps for Android, Windows and TV: streams go through it."
-    it_it: "Lettore IPTV (Xtream Codes) nel browser, con account per ogni persona di casa. Fa anche da server per le app IPTVISION di Android, Windows e TV: lo streaming passa da qui."
+    en_us: "IPTV player (Xtream Codes) in the browser, with an account for each person at home. It also serves the D Vision apps for Android, Windows and TV: streams go through it."
+    it_it: "Lettore IPTV (Xtream Codes) nel browser, con account per ogni persona di casa. Fa anche da server per le app D Vision di Android, Windows e TV: lo streaming passa da qui."
   port_map: "$PORT"
   scheme: http
   index: /
@@ -322,13 +322,13 @@ EOF
 # Fa comparire subito l'app nella dashboard di CasaOS.
 [ "$CASAOS" = 1 ] && systemctl restart casaos-app-management.service >/dev/null 2>&1 || true
 
-printf "    Attendo che IPTVISION risponda"
+printf "    Attendo che D Vision risponda"
 for _ in $(seq 1 60); do
-  if curl -fs "http://127.0.0.1:$PORT/api/session" >/dev/null 2>&1; then printf "\n"; ok "IPTVISION è in funzione"; break; fi
+  if curl -fs "http://127.0.0.1:$PORT/api/session" >/dev/null 2>&1; then printf "\n"; ok "D Vision è in funzione"; break; fi
   printf "."
   sleep 2
 done
-curl -fs "http://127.0.0.1:$PORT/api/session" >/dev/null 2>&1 || { printf "\n"; fail "IPTVISION non risponde. Guarda i log con: docker logs $APP"; }
+curl -fs "http://127.0.0.1:$PORT/api/session" >/dev/null 2>&1 || { printf "\n"; fail "D Vision non risponde. Guarda i log con: docker logs $APP"; }
 
 # --- HTTPS -------------------------------------------------------------------------------------
 
@@ -351,8 +351,8 @@ if [ "$MODE" = tailscale ]; then
     if [ -n "$TS_NAME" ]; then
       URL_PHONE="https://$TS_NAME"
       [ "$TS_PORT" = 443 ] || URL_PHONE="$URL_PHONE:$TS_PORT"
-      ok "IPTVISION è su $URL_PHONE (solo per i dispositivi del tuo Tailscale)"
-      [ "$TS_PORT" = 443 ] || info "La porta 443 è già usata da un'altra app: IPTVISION usa la $TS_PORT."
+      ok "D Vision è su $URL_PHONE (solo per i dispositivi del tuo Tailscale)"
+      [ "$TS_PORT" = 443 ] || info "La porta 443 è già usata da un'altra app: D Vision usa la $TS_PORT."
     else
       warn "Collegato sulla porta $TS_PORT, ma non trovo il nome del server: guarda con  ${TS[*]} serve status"
     fi
@@ -387,7 +387,7 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ]; then
   elif ask_yes "Controllo ogni notte se c'è una versione nuova e la installo da solo?" s; then
     cat > /etc/systemd/system/iptvision-aggiorna.service <<'EOF'
 [Unit]
-Description=Aggiorna IPTVISION all'ultima versione
+Description=Aggiorna D Vision all'ultima versione
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -399,7 +399,7 @@ Nice=10
 EOF
     cat > /etc/systemd/system/iptvision-aggiorna.timer <<'EOF'
 [Unit]
-Description=Controlla ogni notte se c'è una nuova versione di IPTVISION
+Description=Controlla ogni notte se c'è una nuova versione di D Vision
 
 [Timer]
 OnCalendar=*-*-* 04:00
@@ -411,7 +411,7 @@ WantedBy=timers.target
 EOF
     systemctl daemon-reload
     systemctl enable --now iptvision-aggiorna.timer >/dev/null 2>&1 && AUTO_UPDATE=1
-    [ "$AUTO_UPDATE" = 1 ] && ok "Ogni notte verso le 4 IPTVISION si aggiorna da sola" || warn "Timer non attivato: aggiorna a mano con sudo iptvision-aggiorna"
+    [ "$AUTO_UPDATE" = 1 ] && ok "Ogni notte verso le 4 D Vision si aggiorna da sola" || warn "Timer non attivato: aggiorna a mano con sudo iptvision-aggiorna"
   fi
 else
   warn "systemd non trovato: aggiorna a mano con sudo iptvision-aggiorna"
@@ -421,20 +421,20 @@ fi
 
 step "Fatto!"
 echo
-info "${B}Apri IPTVISION:${R}"
+info "${B}Apri D Vision:${R}"
 info "  dal computer di casa:  http://$LAN_IP:$PORT"
 info "  dal telefono:          ${B}$URL_PHONE${R}"
 echo
 if [ "$MODE" = http ]; then
   info "Se hai un reverse proxy o un Cloudflare Tunnel con HTTPS, puntalo a http://$LAN_IP:$PORT"
-  [ -z "$INVITE_CODE" ] && warn "Chi raggiunge IPTVISION può crearsi un account: non renderla pubblica su Internet."
+  [ -z "$INVITE_CODE" ] && warn "Chi raggiunge D Vision può crearsi un account: non renderla pubblica su Internet."
   echo
 fi
-info "${B}Crea il tuo account:${R} apri IPTVISION e tocca \"Creane uno\"."
+info "${B}Crea il tuo account:${R} apri D Vision e tocca \"Creane uno\"."
 [ -n "$INVITE_CODE" ] && info "Codice invito: ${B}$INVITE_CODE${R} (lo trovi anche in $ENV_FILE)"
 info "Poi inserisci il tuo account IPTV (Xtream Codes): resta sul server, i dispositivi non lo vedono mai."
 echo
-info "${B}App IPTVISION (Android e Windows):${R}"
+info "${B}App D Vision (Android e Windows):${R}"
 info "  Impostazioni → Server di casa → indirizzo ${B}http://$LAN_IP:$PORT${R}"
 [ "$URL_PHONE" != "http://$LAN_IP:$PORT" ] && info "  fuori casa, con Tailscale: $URL_PHONE"
 info "  poi accedi con lo stesso account: canali, film e serie passano da questo server."
@@ -444,7 +444,7 @@ info "  Android (Chrome): menu ⋮ → Installa app"
 info "  iPhone (Safari):  Condividi → Aggiungi alla schermata Home"
 echo
 if [ "$AUTO_UPDATE" = 1 ]; then
-  info "IPTVISION si aggiorna da sola ogni notte. Per farlo subito: sudo iptvision-aggiorna"
+  info "D Vision si aggiorna da sola ogni notte. Per farlo subito: sudo iptvision-aggiorna"
   info "${D}Ultimi aggiornamenti: journalctl -u iptvision-aggiorna · Per spegnerli: systemctl disable --now iptvision-aggiorna.timer${R}"
 else
   info "Per aggiornare in futuro: sudo iptvision-aggiorna"

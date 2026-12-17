@@ -28,7 +28,7 @@ public static class ServerApi
         Timeout = TimeSpan.FromSeconds(30),
     };
 
-    public static string DeviceName => $"IPTVISION Windows · {Environment.MachineName}";
+    public static string DeviceName => $"D Vision Windows · {Environment.MachineName}";
 
     /// <summary>"192.168.1.10" → "http://192.168.1.10:8765"; con https o con la porta resta com'è, senza "/" finale.</summary>
     public static string NormalizeUrl(string input)
@@ -138,7 +138,7 @@ public static class ServerApi
     }
 
     private static async Task<JsonObject> CallAsync(string url, HttpMethod method, string path, string? token, JsonObject? body) =>
-        await SendAsync(url, method, path, token, body) as JsonObject ?? throw new ServerException("A questo indirizzo non risponde IPTVISION. Controlla indirizzo e porta.");
+        await SendAsync(url, method, path, token, body) as JsonObject ?? throw new ServerException("A questo indirizzo non risponde D Vision. Controlla indirizzo e porta.");
 
     private static async Task<JsonNode?> SendAsync(string url, HttpMethod method, string path, string? token, JsonObject? body)
     {
@@ -155,7 +155,7 @@ public static class ServerApi
                 throw new ServerException("Sessione del server scaduta: ricollega il server dalle impostazioni.");
             JsonNode o;
             try { o = JsonNode.Parse(text.Length == 0 ? "{}" : text) ?? throw new FormatException(); }
-            catch (Exception) { throw new ServerException("A questo indirizzo non risponde IPTVISION. Controlla indirizzo e porta."); }
+            catch (Exception) { throw new ServerException("A questo indirizzo non risponde D Vision. Controlla indirizzo e porta."); }
             if (!resp.IsSuccessStatusCode) throw new ServerException((o as JsonObject)?["error"] is JsonValue e && (string?)e is { Length: > 0 } msg ? msg : $"Errore del server ({code}).");
             return o;
         }

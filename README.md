@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="src/IPTVISION/Assets/logo.png" width="96" alt="Logo IPTVISION" />
+<img src="src/IPTVISION/Assets/logo.png" width="96" alt="Logo D Vision" />
 
-# IPTVISION
+# D Vision
 
 **Lettore IPTV per Windows, Android e Android TV: leggero e veloce, pensato per guardare la TV dal PC, dal telefono o dal divano.**
 
@@ -16,25 +16,25 @@ TV in diretta, film e serie da un account Xtream Codes, con guida TV, ricerca vo
 
 ### [⬇ Scarica l'ultima versione](https://github.com/carellice/IPTVISION/releases/latest)
 
-<img src="docs/screenshots/principale.png" alt="Finestra principale di IPTVISION" />
+<img src="docs/screenshots/principale.png" alt="Finestra principale di D Vision" />
 
 </div>
 
 ---
 
-## Perché IPTVISION
+## Perché D Vision
 
-Molti guardano i canali del digitale terrestre in streaming perché non hanno l'antenna collegata alla TV. IPTVISION serve proprio a questo: apri il programma e il canale riparte da dov'eri rimasto. Cambi canale con le frecce e la riproduzione si riprende da sola se la connessione salta.
+Molti guardano i canali del digitale terrestre in streaming perché non hanno l'antenna collegata alla TV. D Vision serve proprio a questo: apri il programma e il canale riparte da dov'eri rimasto. Cambi canale con le frecce e la riproduzione si riprende da sola se la connessione salta.
 
 - **Fluido:** motore video libVLC con decodifica hardware. Mentre guarda, il programma usa circa l'1–2% della CPU.
-- **Affidabile:** se un flusso si blocca o si interrompe, IPTVISION lo riapre in automatico, aspettando un po' di più a ogni tentativo.
+- **Affidabile:** se un flusso si blocca o si interrompe, D Vision lo riapre in automatico, aspettando un po' di più a ogni tentativo.
 - **Semplice:** inserisci server, utente e password, oppure incolla il link M3U, e la lista è pronta.
 
-> IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
+> D Vision è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.
 
-## IPTVISION nel browser e server di casa (CasaOS)
+## D Vision nel browser e server di casa (CasaOS)
 
-IPTVISION si può installare anche sul proprio server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker):
+D Vision si può installare anche sul proprio server di casa (CasaOS, Raspberry Pi o qualsiasi Linux con Docker):
 
 - dal telefono o dal PC si usa **nel browser**, uguale all'app Android, con un account per ogni persona di casa;
 - le app di Android e Windows si collegano al server da **Impostazioni → Server di casa**: l'account IPTV resta sul server e preferiti e "Continua a guardare" sono gli stessi su ogni dispositivo. Dentro casa basta l'indirizzo IP del server, fuori casa si usa Tailscale;
@@ -55,7 +55,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - Cambi canale con le frecce, con PagSu/PagGiù o digitando il numero. Backspace torna al canale visto prima.
 - Le righe tipiche dei canali 576i/1080i del digitale vengono tolte in automatico (deinterlacciamento).
 - La lista canali è salvata sul PC: anche se il server è lento all'avvio, la visione parte subito.
-- Se un canale è pubblicato in più qualità ("Rai 1 FHD", "Rai 1 HD", "Rai 1 4K"...) compare una volta sola, "Rai 1". Se il flusso si blocca e parte la riconnessione, IPTVISION passa da solo a un'altra qualità dello stesso canale.
+- Se un canale è pubblicato in più qualità ("Rai 1 FHD", "Rai 1 HD", "Rai 1 4K"...) compare una volta sola, "Rai 1". Se il flusso si blocca e parte la riconnessione, D Vision passa da solo a un'altra qualità dello stesso canale.
 - Con **Un canale per tutte le qualità** (Impostazioni → TV in diretta, accesa di base) la qualità si sceglie anche a mano nel player, dal menu di audio e sottotitoli. Spenta, ogni qualità ("Rai 1 FHD", "Rai 1 HD"...) resta un canale a sé.
 
 ### 🎬 Film e serie TV
@@ -65,7 +65,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Alla fine di un episodio parte il successivo dopo 10 secondi, e puoi annullarlo.
 - Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Qualità automatica** accesa (Impostazioni → Riproduzione) quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
 - **Continua a guardare** si aggiorna ogni volta che apri film e serie: con il server di casa arrivano subito anche i titoli lasciati a metà sugli altri dispositivi.
-- **Mi sento fortunato** (il pulsante 🎲 accanto a "Cosa guardo?", nella ricerca): scegli film o serie e da che anno in poi, e IPTVISION ne estrae uno a caso, prima tra quelli che non hai mai visto. **Un altro** rifà l'estrazione.
+- **Mi sento fortunato** (il pulsante 🎲 accanto a "Cosa guardo?", nella ricerca): scegli film o serie e da che anno in poi, e D Vision ne estrae uno a caso, prima tra quelli che non hai mai visto. **Un altro** rifà l'estrazione.
 
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.
@@ -95,7 +95,7 @@ Su Windows la ricerca è una pagina a sé su tutta la finestra (**Ctrl+F** o cli
 <img src="docs/screenshots/ricerca.png" alt="Ricerca unica" />
 
 ### 🛋️ Modalità TV
-Un'interfaccia a schermo intero, ispirata a Steam Big Picture, da usare dal divano. La attivi con **Ctrl+T** o dalle Impostazioni, dove puoi anche far partire IPTVISION direttamente così.
+Un'interfaccia a schermo intero, ispirata a Steam Big Picture, da usare dal divano. La attivi con **Ctrl+T** o dalle Impostazioni, dove puoi anche far partire D Vision direttamente così.
 
 - Riquadri grandi, orologio e una legenda dei comandi sempre visibile.
 - Si usa con le sole **frecce, Invio ed Esc**, quindi anche con un telecomando per PC.
@@ -115,13 +115,13 @@ Un'interfaccia a schermo intero, ispirata a Steam Big Picture, da usare dal diva
 | Start | Menu | Torna alla visione |
 
 ### 🔄 Aggiornamenti automatici
-All'avvio IPTVISION controlla se è uscita una nuova versione. Se c'è, la trovi in **Impostazioni → Aggiornamenti**: un clic la scarica e la installa, e il programma si riapre da solo. Account, preferiti e posizioni di visione restano dove sono.
+All'avvio D Vision controlla se è uscita una nuova versione. Se c'è, la trovi in **Impostazioni → Aggiornamenti**: un clic la scarica e la installa, e il programma si riapre da solo. Account, preferiti e posizioni di visione restano dove sono.
 
 ## Installazione
 
 1. Scarica `IPTVISION-Setup-x.y.z.exe` dalle [release](https://github.com/carellice/IPTVISION/releases/latest).
 2. Avvialo. Non servono permessi di amministratore e non bisogna installare .NET.
-3. Apri IPTVISION e inserisci i dati del tuo account Xtream Codes, oppure incolla il link M3U completo.
+3. Apri D Vision e inserisci i dati del tuo account Xtream Codes, oppure incolla il link M3U completo.
 
 Il programma si installa in `%LOCALAPPDATA%\Programs\IPTVISION` e funziona su Windows 10 e 11 a 64 bit.
 
@@ -179,7 +179,7 @@ Anche l'app Android si aggiorna da sola: **Impostazioni → Aggiornamenti** scar
 - Posizioni di ripresa ed episodi visti: `%APPDATA%\IPTVISION\positions.json`
 - Cache di canali, film, serie, guida TV e loghi, e il log: `%LOCALAPPDATA%\IPTVISION\`
 - Film ed episodi scaricati: `Video\IPTVISION` (l'elenco in `%APPDATA%\IPTVISION\downloads.json`); su Android nella cartella privata dell'app, che si svuota disinstallandola
-- IPTVISION non raccoglie statistiche. Si collega solo al tuo server IPTV e a GitHub, per controllare se ci sono aggiornamenti.
+- D Vision non raccoglie statistiche. Si collega solo al tuo server IPTV e a GitHub, per controllare se ci sono aggiornamenti.
 
 ## Sviluppo
 

@@ -41,9 +41,9 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {}
-  try { data = event.data ? event.data.json() : {} } catch { data = { title: 'IPTVISION', body: event.data ? event.data.text() : '' } }
+  try { data = event.data ? event.data.json() : {} } catch { data = { title: 'D Vision', body: event.data ? event.data.text() : '' } }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'IPTVISION', {
+    self.registration.showNotification(data.title || 'D Vision', {
       body: data.body || '',
       icon: '/icon-192.png',
       badge: '/badge.png',

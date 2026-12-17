@@ -272,7 +272,7 @@ fun SettingsSection(vm: AppViewModel) {
         Info("Versione", UpdateService.currentVersion)
         val u = vm.update
         if (u != null) {
-            Text("Disponibile IPTVISION ${u.version}", color = C.Accent2, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Text("Disponibile D Vision ${u.version}", color = C.Accent2, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             if (u.notes.isNotBlank()) Text(u.notes.substringBefore("\n---").take(800), color = C.Text2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
         vm.updateProgress?.let { p ->
@@ -289,7 +289,7 @@ fun SettingsSection(vm: AppViewModel) {
         }
         VSpace(8.dp)
         Text(
-            "IPTVISION è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.",
+            "D Vision è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.",
             color = C.Text3, fontSize = 12.sp,
         )
         VSpace(24.dp)

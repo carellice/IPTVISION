@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>IPTVISION</AssemblyName>
     <RootNamespace>IPTVISION</RootNamespace>
-    <Product>IPTVISION</Product>
+    <Product>D Vision</Product>
     <Version>1.53.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\iptvision.ico</ApplicationIcon>

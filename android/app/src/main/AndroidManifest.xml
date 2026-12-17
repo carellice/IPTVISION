@@ -28,7 +28,7 @@
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="IPTVISION"
+        android:label="D Vision"
         android:supportsRtl="false"
         android:theme="@style/Theme.IPTVISION"
         android:usesCleartextTraffic="true">
