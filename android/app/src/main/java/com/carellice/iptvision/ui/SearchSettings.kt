@@ -279,6 +279,11 @@ fun SettingsSection(vm: AppViewModel) {
             ActionButton("Aggiorna liste e guida", Icons.Default.Refresh) { vm.refreshAll() }
             ActionButton("Svuota cache", Icons.Default.Delete) { vm.clearCache() }
         }
+        if (vm.client != null) {
+            ActionButton("Ricarica tutto dalla playlist", Icons.Default.Refresh, modifier = Modifier.padding(vertical = 6.dp)) { vm.reloadEverything() }
+            Text("Riscarica film, serie e canali live, senza la copia salvata. Utile se una sezione resta vuota.", color = C.Text3, fontSize = 12.sp)
+        }
+        vm.reload?.let { (step, p) -> ReloadDialog(step, p) }
         }
         VSpace(8.dp)
         Text(
@@ -429,5 +434,24 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
             checked = checked, onCheckedChange = null,
             colors = SwitchDefaults.colors(checkedTrackColor = C.Accent, uncheckedTrackColor = C.SurfaceHover),
         )
+    }
+}
+
+/** Ricarica completa: non si chiude (né col tasto Indietro né toccando fuori) finché non ha finito. */
+@Composable
+private fun ReloadDialog(step: String, progress: Float) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Column(
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Panel).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Ricarico tutto dalla playlist", color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(step, color = C.Text2, fontSize = 14.sp)
+            LinearProgressIndicator(progress = { progress }, color = C.Accent, trackColor = C.StrokeStrong, modifier = Modifier.fillMaxWidth())
+            Text("${(progress * 100).toInt()}% · aspetta la fine, non chiudere l'app", color = C.Text3, fontSize = 12.sp)
+        }
     }
 }

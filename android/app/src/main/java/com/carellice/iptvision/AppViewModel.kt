@@ -559,6 +559,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadEpg(c, force = true) }
     }
 
+    // ---------- Ricarica completa ----------
+
+    /** Ricarica completa in corso: passo ("Film · 12 MB") e avanzamento 0..1; null quando non c'è. */
+    var reload by mutableStateOf<Pair<String, Float>?>(null); private set
+
+    private class ReloadStep(val label: String, val action: String, val kind: String, val weight: Float)
+
+    /**
+     * Riscarica dalla playlist canali, film e serie, uno dopo l'altro, senza usare la cache: per quando
+     * una sezione resta vuota (su Android TV a volte i film non arrivavano). Timeout lunghi: le liste grandi
+     * su un televisore lento ci mettono più del solito.
+     */
+    fun reloadEverything() {
+        val c = client ?: return
+        if (reload != null) return
+        refreshJob?.cancel()
+        reload = "Preparazione…" to 0f
+        val key = c.account.key
+        val steps = listOf(
+            ReloadStep("Categorie dei canali", "get_live_categories", "live_cats", 0.02f),
+            ReloadStep("Canali", "get_live_streams", "live", 0.2f),
+            ReloadStep("Categorie dei film", "get_vod_categories", "vod_cats", 0.02f),
+            ReloadStep("Film", "get_vod_streams", "vod", 0.36f),
+            ReloadStep("Categorie delle serie", "get_series_categories", "series_cats", 0.02f),
+            ReloadStep("Serie TV", "get_series", "series", 0.36f),
+        )
+        refreshJob = viewModelScope.launch {
+            try {
+                var done = 0f
+                for (s in steps) {
+                    reload = s.label to done
+                    downloadList(c, s.action, s.kind, 300) { read, total ->
+                        reload = if (total > 0) s.label to done + s.weight * (read.toFloat() / total).coerceIn(0f, 1f)
+                        else "${s.label} · ${read / 1_048_576} MB" to done
+                    }
+                    done += s.weight
+                }
+                reload = "Preparazione delle liste…" to done
+                fun cats(kind: String) = file("${kind}_cats", key).takeIf { it.exists() }?.let(XtreamClient::parseCategories) ?: emptyList()
+                val m = withContext(Dispatchers.IO) {
+                    XtreamClient.compact(file("vod", key), XtreamClient.MOVIE_FIELDS)
+                    library(cats("vod"), XtreamClient.parseMovies(file("vod", key)), Movie::categoryId)
+                }
+                val s = withContext(Dispatchers.IO) {
+                    XtreamClient.compact(file("series", key), XtreamClient.SERIES_FIELDS)
+                    library(cats("series"), XtreamClient.parseSeries(file("series", key)), Series::categoryId)
+                }
+                val l = withContext(Dispatchers.IO) { loadLive(key) }
+                if (client !== c) return@launch
+                staleKinds -= setOf("vod", "series")
+                if (l != null) live = l
+                movies = m
+                series = s
+                reload = "Fatto" to 1f
+                notice = "Caricati ${l?.items?.size ?: 0} canali, ${m.items.size} film e ${s.items.size} serie"
+                launch { loadEpg(c, force = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Ricarica completa fallita", e)
+                error = (e as? XtreamException)?.message ?: "Ricarica non riuscita: controlla la connessione e riprova."
+            } finally { reload = null }
+        }
+    }
+
     fun clearCache() {
         cacheDir.listFiles()?.forEach { it.delete() }
         refreshAll()
@@ -624,7 +689,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ensureMovies(refresh: Boolean = false) {
         val c = client ?: return
-        if ((movies != null && !refresh) || moviesLoading) return
+        if ((movies != null && !refresh) || moviesLoading || reload != null) return
         if (refresh) staleKinds += "vod"
         moviesLoading = true
         viewModelScope.launch {
@@ -642,7 +707,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ensureSeries(refresh: Boolean = false) {
         val c = client ?: return
-        if ((series != null && !refresh) || seriesLoading) return
+        if ((series != null && !refresh) || seriesLoading || reload != null) return
         if (refresh) staleKinds += "series"
         seriesLoading = true
         viewModelScope.launch {
