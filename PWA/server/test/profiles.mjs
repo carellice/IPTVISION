@@ -23,7 +23,7 @@ try {
   let [s,u]=await call('/api/device/login','POST',{username:'mario',password:'secret12',register:true,device:'test'})
   const t=u.token
   let [,p]=await call('/api/profiles','GET',null,t); assert(p.profiles.length===1&&p.current===0,'main profile only')
-  await call('/api/ops','POST',{ops:[{op:'favorite',streamId:5,on:true},{op:'myList',key:'m:1',on:true}]},t)
+  await call('/api/ops','POST',{ops:[{op:'hideAdult',on:false},{op:'favorite',streamId:5,on:true},{op:'myList',key:'m:1',on:true}]},t)
   ;[s,p]=await call('/api/profiles','POST',{name:'Bimbi',pin:'1234'},t); assert(s===200&&p.profiles.length===2&&p.profiles[1].hasPin&&p.profiles[1].pinLength===4,'add with pin')
   ;[s]=await call('/api/profiles','POST',{name:'x',pin:'12'},t); assert(s===400,'bad pin rejected')
   ;[s]=await call('/api/profiles','POST',{name:'x',pin:'12345'},t); assert(s===400,'pin over 4 digits rejected')
