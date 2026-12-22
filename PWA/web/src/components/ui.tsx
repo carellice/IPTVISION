@@ -3,8 +3,6 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { uiIcons } from '../lib/icons.gen.ts'
 import { spring, tween } from './motion.ts'
-import { useSkin } from '../lib/skin.ts'
-import { sectionTitle } from '../lib/library.ts'
 
 // The components of ui/Components.kt and the Material 3 pieces the app uses, hand built.
 
@@ -123,7 +121,7 @@ export function ProgressLine({ progress, style, color = 'var(--accent)', height 
 
 export function Pill({ text, selected, icon, onClick, style }: { text: string; selected: boolean; icon?: IconName; onClick: () => void; style?: CSSProperties }) {
   return (
-    <Clickable onClick={onClick} radius={999} background={selected ? 'var(--accent)' : 'var(--surface)'}
+    <Clickable onClick={onClick} radius={999} background={selected ? 'var(--text)' : 'var(--surfaceHover)'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 16px', flexShrink: 0, ...style }}>
       {icon && <Icon name={icon} size={18} color={selected ? 'var(--onAccent)' : 'var(--text2)'} />}
       <span style={{ color: selected ? 'var(--onAccent)' : 'var(--text)', fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap' }}>{text}</span>
@@ -135,10 +133,10 @@ export function ActionButton({ text, icon, primary, onClick, style, disabled }: 
   text: string; icon?: IconName | null; primary?: boolean; onClick: () => void; style?: CSSProperties; disabled?: boolean
 }) {
   return (
-    <Clickable onClick={onClick} radius={10} background={primary ? 'var(--accent)' : 'var(--surface)'} disabled={disabled}
+    <Clickable onClick={onClick} radius={999} background={primary ? 'var(--text)' : '#80766266'} disabled={disabled}
       style={{ display: 'inline-flex', alignItems: 'center', justifyContent: style?.width ? 'center' : undefined, gap: 8, padding: '12px 18px', ...style }}>
-      {icon && <Icon name={icon} size={20} color={primary ? 'var(--onAccent)' : 'var(--btnText, #fff)'} />}
-      <span style={{ color: primary ? 'var(--onAccent)' : 'var(--btnText, #fff)', fontWeight: 600, fontSize: 15 }}>{text}</span>
+      {icon && <Icon name={icon} size={20} color={primary ? '#000' : 'var(--text)'} />}
+      <span style={{ color: primary ? '#000' : 'var(--text)', fontWeight: 500, fontSize: 16 }}>{text}</span>
     </Clickable>
   )
 }
@@ -170,11 +168,9 @@ export function Empty({ text, style }: { text: string; style?: CSSProperties }) 
 }
 
 export function SectionTitle({ title, subtitle, style }: { title: string; subtitle?: string | null; style?: CSSProperties }) {
-  // Modern UI: the pivot header above already names the section, only the subtitle stays.
-  const pivot = useSkin() === 'metro' && Object.values(sectionTitle).includes(title)
   return (
     <div style={style}>
-      {!pivot && <div className="ellipsis" style={{ color: 'var(--text)', fontSize: 26, fontWeight: 700 }}>{title}</div>}
+      <div className="ellipsis" style={{ color: 'var(--text)', fontSize: 24, lineHeight: '31px', fontWeight: 500 }}>{title}</div>
       {subtitle != null && <div style={{ color: 'var(--text2)', fontSize: 13 }}>{subtitle}</div>}
     </div>
   )
@@ -317,7 +313,7 @@ export function AlertDialog({ open, title, text, confirm, confirmColor = 'var(--
 }) {
   return (
     <Dialog open={open} onDismiss={onDismiss} width={360}>
-      <div style={{ background: 'var(--panel)', borderRadius: 28, padding: 24 }}>
+      <div style={{ background: 'var(--panel)', borderRadius: 12, padding: 24 }}>
         <div style={{ color: 'var(--text)', fontSize: 24, lineHeight: '32px' }}>{title}</div>
         {text && <div style={{ color: 'var(--text2)', fontSize: 14, lineHeight: '20px', marginTop: 16 }}>{text}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 24 }}>
@@ -350,7 +346,7 @@ export function Menu({ open, anchor, onDismiss, children }: { open: boolean; anc
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1, transition: tween(120) }} exit={{ opacity: 0, transition: tween(75) }}
               onClick={(e) => e.stopPropagation()}
-              style={{ position: 'fixed', right, top, transformOrigin: 'top right', background: 'var(--panel)', borderRadius: 4, padding: '8px 0',
+              style={{ position: 'fixed', right, top, transformOrigin: 'top right', background: 'var(--surfaceHover)', borderRadius: 12, padding: '8px 0',
                 minWidth: 200, boxShadow: '0 3px 8px rgba(0,0,0,0.5)', maxHeight: `calc(100% - ${top + 8}px)`, overflowY: 'auto' }}>
               {children}
             </motion.div>

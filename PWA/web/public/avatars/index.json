@@ -1,0 +1,1013 @@
+[
+ {
+  "name": "D Vision Esclusivi",
+  "avatars": [
+   {
+    "id": "d-vision-esclusivi/alieno",
+    "name": "Zio Zorg"
+   },
+   {
+    "id": "d-vision-esclusivi/astronauta",
+    "name": "Luna Park"
+   },
+   {
+    "id": "d-vision-esclusivi/cowboy",
+    "name": "Baffo Bill"
+   },
+   {
+    "id": "d-vision-esclusivi/cuoco",
+    "name": "Chef Soffritto"
+   },
+   {
+    "id": "d-vision-esclusivi/detective",
+    "name": "Ispettor Lentini"
+   },
+   {
+    "id": "d-vision-esclusivi/fantasma",
+    "name": "Lenzuolino"
+   },
+   {
+    "id": "d-vision-esclusivi/mummia",
+    "name": "Tutankarton"
+   },
+   {
+    "id": "d-vision-esclusivi/ninja",
+    "name": "Zitto Zitto"
+   },
+   {
+    "id": "d-vision-esclusivi/pilota",
+    "name": "Gino Turbo"
+   },
+   {
+    "id": "d-vision-esclusivi/pirata",
+    "name": "Capitan Gambacorta"
+   },
+   {
+    "id": "d-vision-esclusivi/regina",
+    "name": "Regina Margherita"
+   },
+   {
+    "id": "d-vision-esclusivi/robot",
+    "name": "Bip Bop"
+   },
+   {
+    "id": "d-vision-esclusivi/strega",
+    "name": "Strega Comanda Color"
+   },
+   {
+    "id": "d-vision-esclusivi/supereroina",
+    "name": "Super Pina"
+   },
+   {
+    "id": "d-vision-esclusivi/vampiro",
+    "name": "Conte Dentini"
+   },
+   {
+    "id": "d-vision-esclusivi/zombie",
+    "name": "Zombino"
+   }
+  ]
+ },
+ {
+  "name": "Avengers: Endgame",
+  "avatars": [
+   {
+    "id": "avengers-endgame/ant-man",
+    "name": "Ant-Man"
+   },
+   {
+    "id": "avengers-endgame/bruce-banner-hulk",
+    "name": "Bruce Banner (Hulk)"
+   },
+   {
+    "id": "avengers-endgame/captain-america",
+    "name": "Captain America"
+   },
+   {
+    "id": "avengers-endgame/captain-marvel",
+    "name": "Captain Marvel"
+   },
+   {
+    "id": "avengers-endgame/nebula",
+    "name": "Nebula"
+   },
+   {
+    "id": "avengers-endgame/occhio-di-falco",
+    "name": "Occhio di Falco"
+   },
+   {
+    "id": "avengers-endgame/okoye",
+    "name": "Okoye"
+   },
+   {
+    "id": "avengers-endgame/rocket-raccoon",
+    "name": "Rocket Raccoon"
+   },
+   {
+    "id": "avengers-endgame/thanos",
+    "name": "Thanos"
+   },
+   {
+    "id": "avengers-endgame/thor",
+    "name": "Thor"
+   },
+   {
+    "id": "avengers-endgame/tony-stark-iron-man",
+    "name": "Tony Stark (Iron Man)"
+   },
+   {
+    "id": "avengers-endgame/tony-stark-iron-man-2",
+    "name": "Tony Stark (Iron Man) 2"
+   },
+   {
+    "id": "avengers-endgame/vedova-nera",
+    "name": "Vedova Nera"
+   },
+   {
+    "id": "avengers-endgame/war-machine",
+    "name": "War Machine"
+   }
+  ]
+ },
+ {
+  "name": "Avengers: Infinity War",
+  "avatars": [
+   {
+    "id": "avengers-infinity-war/black-panther",
+    "name": "Black Panther"
+   },
+   {
+    "id": "avengers-infinity-war/bucky-barnes",
+    "name": "Bucky Barnes"
+   },
+   {
+    "id": "avengers-infinity-war/captain-america",
+    "name": "Captain America"
+   },
+   {
+    "id": "avengers-infinity-war/captain-america-2",
+    "name": "Captain America 2"
+   },
+   {
+    "id": "avengers-infinity-war/doctor-strange",
+    "name": "Doctor Strange"
+   },
+   {
+    "id": "avengers-infinity-war/doctor-strange-2",
+    "name": "Doctor Strange 2"
+   },
+   {
+    "id": "avengers-infinity-war/drax",
+    "name": "Drax"
+   },
+   {
+    "id": "avengers-infinity-war/drax-2",
+    "name": "Drax 2"
+   },
+   {
+    "id": "avengers-infinity-war/falcon",
+    "name": "Falcon"
+   },
+   {
+    "id": "avengers-infinity-war/gamora",
+    "name": "Gamora"
+   },
+   {
+    "id": "avengers-infinity-war/hulk",
+    "name": "Hulk"
+   },
+   {
+    "id": "avengers-infinity-war/loki",
+    "name": "Loki"
+   },
+   {
+    "id": "avengers-infinity-war/mantis",
+    "name": "Mantis"
+   },
+   {
+    "id": "avengers-infinity-war/nebula",
+    "name": "Nebula"
+   },
+   {
+    "id": "avengers-infinity-war/occhio-di-falco",
+    "name": "Occhio di Falco"
+   },
+   {
+    "id": "avengers-infinity-war/okoye",
+    "name": "Okoye"
+   },
+   {
+    "id": "avengers-infinity-war/shuri",
+    "name": "Shuri"
+   },
+   {
+    "id": "avengers-infinity-war/spider-man",
+    "name": "Spider-Man"
+   },
+   {
+    "id": "avengers-infinity-war/star-lord",
+    "name": "Star-Lord"
+   },
+   {
+    "id": "avengers-infinity-war/thanos",
+    "name": "Thanos"
+   },
+   {
+    "id": "avengers-infinity-war/thor",
+    "name": "Thor"
+   },
+   {
+    "id": "avengers-infinity-war/tony-stark-iron-man",
+    "name": "Tony Stark (Iron Man)"
+   },
+   {
+    "id": "avengers-infinity-war/tony-stark-iron-man-2",
+    "name": "Tony Stark (Iron Man) 2"
+   },
+   {
+    "id": "avengers-infinity-war/vedova-nera",
+    "name": "Vedova Nera"
+   },
+   {
+    "id": "avengers-infinity-war/vedova-nera-2",
+    "name": "Vedova Nera 2"
+   },
+   {
+    "id": "avengers-infinity-war/visione",
+    "name": "Visione"
+   },
+   {
+    "id": "avengers-infinity-war/wanda-maximoff",
+    "name": "Wanda Maximoff"
+   },
+   {
+    "id": "avengers-infinity-war/wanda-maximoff-2",
+    "name": "Wanda Maximoff 2"
+   },
+   {
+    "id": "avengers-infinity-war/war-machine",
+    "name": "War Machine"
+   }
+  ]
+ },
+ {
+  "name": "Batman",
+  "avatars": [
+   {
+    "id": "batman/batman",
+    "name": "Batman"
+   }
+  ]
+ },
+ {
+  "name": "Breaking Bad",
+  "avatars": [
+   {
+    "id": "breaking-bad/badger",
+    "name": "Badger"
+   },
+   {
+    "id": "breaking-bad/gus-fring",
+    "name": "Gus Fring"
+   },
+   {
+    "id": "breaking-bad/hank-schrader",
+    "name": "Hank Schrader"
+   },
+   {
+    "id": "breaking-bad/hector-salamanca",
+    "name": "Hector Salamanca"
+   },
+   {
+    "id": "breaking-bad/huell-babineaux",
+    "name": "Huell Babineaux"
+   },
+   {
+    "id": "breaking-bad/jane-margolis",
+    "name": "Jane Margolis"
+   },
+   {
+    "id": "breaking-bad/jesse-pinkman",
+    "name": "Jesse Pinkman"
+   },
+   {
+    "id": "breaking-bad/jesse-pinkman-2",
+    "name": "Jesse Pinkman 2"
+   },
+   {
+    "id": "breaking-bad/jesse-pinkman-3",
+    "name": "Jesse Pinkman 3"
+   },
+   {
+    "id": "breaking-bad/jesse-pinkman-4",
+    "name": "Jesse Pinkman 4"
+   },
+   {
+    "id": "breaking-bad/lydia-rodarte-quayle",
+    "name": "Lydia Rodarte-Quayle"
+   },
+   {
+    "id": "breaking-bad/marie-schrader",
+    "name": "Marie Schrader"
+   },
+   {
+    "id": "breaking-bad/mike-ehrmantraut",
+    "name": "Mike Ehrmantraut"
+   },
+   {
+    "id": "breaking-bad/patrick-kuby",
+    "name": "Patrick Kuby"
+   },
+   {
+    "id": "breaking-bad/saul-goodman",
+    "name": "Saul Goodman"
+   },
+   {
+    "id": "breaking-bad/skinny-pete",
+    "name": "Skinny Pete"
+   },
+   {
+    "id": "breaking-bad/skyler-white",
+    "name": "Skyler White"
+   },
+   {
+    "id": "breaking-bad/steven-gomez",
+    "name": "Steven Gomez"
+   },
+   {
+    "id": "breaking-bad/todd-alquist",
+    "name": "Todd Alquist"
+   },
+   {
+    "id": "breaking-bad/walter-white",
+    "name": "Walter White"
+   },
+   {
+    "id": "breaking-bad/walter-white-2",
+    "name": "Walter White 2"
+   },
+   {
+    "id": "breaking-bad/walter-white-3",
+    "name": "Walter White 3"
+   },
+   {
+    "id": "breaking-bad/walter-white-4",
+    "name": "Walter White 4"
+   },
+   {
+    "id": "breaking-bad/walter-white-jr",
+    "name": "Walter White Jr"
+   }
+  ]
+ },
+ {
+  "name": "Captain America: The Winter Soldier",
+  "avatars": [
+   {
+    "id": "captain-america-the-winter-soldier/vedova-nera",
+    "name": "Vedova Nera"
+   }
+  ]
+ },
+ {
+  "name": "Deadpool & Wolverine",
+  "avatars": [
+   {
+    "id": "deadpool-wolverine/deadpool",
+    "name": "Deadpool"
+   },
+   {
+    "id": "deadpool-wolverine/wolverine",
+    "name": "Wolverine"
+   }
+  ]
+ },
+ {
+  "name": "Dexter",
+  "avatars": [
+   {
+    "id": "dexter/dexter-morgan",
+    "name": "Dexter Morgan"
+   },
+   {
+    "id": "dexter/dexter-morgan-2",
+    "name": "Dexter Morgan 2"
+   }
+  ]
+ },
+ {
+  "name": "Doctor Strange",
+  "avatars": [
+   {
+    "id": "doctor-strange/doctor-strange",
+    "name": "Doctor Strange"
+   }
+  ]
+ },
+ {
+  "name": "Dr. House",
+  "avatars": [
+   {
+    "id": "dr-house/gregory-house",
+    "name": "Gregory House"
+   },
+   {
+    "id": "dr-house/gregory-house-2",
+    "name": "Gregory House 2"
+   }
+  ]
+ },
+ {
+  "name": "Dragon Ball Super",
+  "avatars": [
+   {
+    "id": "dragon-ball-super/goku",
+    "name": "Goku"
+   },
+   {
+    "id": "dragon-ball-super/goku-2",
+    "name": "Goku 2"
+   }
+  ]
+ },
+ {
+  "name": "Dragon Ball Z",
+  "avatars": [
+   {
+    "id": "dragon-ball-z/gohan",
+    "name": "Gohan"
+   }
+  ]
+ },
+ {
+  "name": "Dune",
+  "avatars": [
+   {
+    "id": "dune/chani",
+    "name": "Chani"
+   },
+   {
+    "id": "dune/lady-jessica",
+    "name": "Lady Jessica"
+   },
+   {
+    "id": "dune/leto-atreides",
+    "name": "Leto Atreides"
+   },
+   {
+    "id": "dune/paul-atreides",
+    "name": "Paul Atreides"
+   },
+   {
+    "id": "dune/stilgar",
+    "name": "Stilgar"
+   }
+  ]
+ },
+ {
+  "name": "Harry Potter",
+  "avatars": [
+   {
+    "id": "harry-potter/harry-potter",
+    "name": "Harry Potter"
+   },
+   {
+    "id": "harry-potter/harry-potter-2",
+    "name": "Harry Potter 2"
+   },
+   {
+    "id": "harry-potter/hermione-granger",
+    "name": "Hermione Granger"
+   },
+   {
+    "id": "harry-potter/hermione-granger-2",
+    "name": "Hermione Granger 2"
+   }
+  ]
+ },
+ {
+  "name": "Il Cavaliere Oscuro",
+  "avatars": [
+   {
+    "id": "il-cavaliere-oscuro/joker",
+    "name": "Joker"
+   },
+   {
+    "id": "il-cavaliere-oscuro/joker-2",
+    "name": "Joker 2"
+   }
+  ]
+ },
+ {
+  "name": "Il Signore degli Anelli",
+  "avatars": [
+   {
+    "id": "il-signore-degli-anelli/aragorn",
+    "name": "Aragorn"
+   },
+   {
+    "id": "il-signore-degli-anelli/aragorn-2",
+    "name": "Aragorn 2"
+   },
+   {
+    "id": "il-signore-degli-anelli/arwen",
+    "name": "Arwen"
+   },
+   {
+    "id": "il-signore-degli-anelli/boromir",
+    "name": "Boromir"
+   },
+   {
+    "id": "il-signore-degli-anelli/frodo-baggins",
+    "name": "Frodo Baggins"
+   },
+   {
+    "id": "il-signore-degli-anelli/galadriel",
+    "name": "Galadriel"
+   },
+   {
+    "id": "il-signore-degli-anelli/gandalf",
+    "name": "Gandalf"
+   },
+   {
+    "id": "il-signore-degli-anelli/gandalf-2",
+    "name": "Gandalf 2"
+   },
+   {
+    "id": "il-signore-degli-anelli/legolas",
+    "name": "Legolas"
+   }
+  ]
+ },
+ {
+  "name": "Il Trono di Spade",
+  "avatars": [
+   {
+    "id": "il-trono-di-spade/jon-snow",
+    "name": "Jon Snow"
+   }
+  ]
+ },
+ {
+  "name": "John Wick",
+  "avatars": [
+   {
+    "id": "john-wick/john-wick",
+    "name": "John Wick"
+   },
+   {
+    "id": "john-wick/john-wick-2",
+    "name": "John Wick 2"
+   },
+   {
+    "id": "john-wick/john-wick-3",
+    "name": "John Wick 3"
+   }
+  ]
+ },
+ {
+  "name": "Joker",
+  "avatars": [
+   {
+    "id": "joker/arthur-fleck-joker",
+    "name": "Arthur Fleck (Joker)"
+   },
+   {
+    "id": "joker/arthur-fleck-joker-2",
+    "name": "Arthur Fleck (Joker) 2"
+   }
+  ]
+ },
+ {
+  "name": "Loki",
+  "avatars": [
+   {
+    "id": "loki/loki",
+    "name": "Loki"
+   }
+  ]
+ },
+ {
+  "name": "Lucifer",
+  "avatars": [
+   {
+    "id": "lucifer/lucifer-morningstar",
+    "name": "Lucifer Morningstar"
+   },
+   {
+    "id": "lucifer/lucifer-morningstar-2",
+    "name": "Lucifer Morningstar 2"
+   }
+  ]
+ },
+ {
+  "name": "Matrix",
+  "avatars": [
+   {
+    "id": "matrix/neo",
+    "name": "Neo"
+   }
+  ]
+ },
+ {
+  "name": "Peaky Blinders",
+  "avatars": [
+   {
+    "id": "peaky-blinders/arthur-shelby",
+    "name": "Arthur Shelby"
+   },
+   {
+    "id": "peaky-blinders/john-shelby",
+    "name": "John Shelby"
+   },
+   {
+    "id": "peaky-blinders/thomas-shelby",
+    "name": "Thomas Shelby"
+   }
+  ]
+ },
+ {
+  "name": "Pirati dei Caraibi",
+  "avatars": [
+   {
+    "id": "pirati-dei-caraibi/elizabeth-swann",
+    "name": "Elizabeth Swann"
+   },
+   {
+    "id": "pirati-dei-caraibi/hector-barbossa",
+    "name": "Hector Barbossa"
+   },
+   {
+    "id": "pirati-dei-caraibi/jack-sparrow",
+    "name": "Jack Sparrow"
+   },
+   {
+    "id": "pirati-dei-caraibi/jack-sparrow-2",
+    "name": "Jack Sparrow 2"
+   },
+   {
+    "id": "pirati-dei-caraibi/jack-sparrow-3",
+    "name": "Jack Sparrow 3"
+   },
+   {
+    "id": "pirati-dei-caraibi/will-turner",
+    "name": "Will Turner"
+   }
+  ]
+ },
+ {
+  "name": "Prison Break",
+  "avatars": [
+   {
+    "id": "prison-break/alexander-mahone",
+    "name": "Alexander Mahone"
+   },
+   {
+    "id": "prison-break/brad-bellick",
+    "name": "Brad Bellick"
+   },
+   {
+    "id": "prison-break/donald-self",
+    "name": "Donald Self"
+   },
+   {
+    "id": "prison-break/fernando-sucre",
+    "name": "Fernando Sucre"
+   },
+   {
+    "id": "prison-break/gretchen-morgan",
+    "name": "Gretchen Morgan"
+   },
+   {
+    "id": "prison-break/lincoln-burrows",
+    "name": "Lincoln Burrows"
+   },
+   {
+    "id": "prison-break/lincoln-burrows-2",
+    "name": "Lincoln Burrows 2"
+   },
+   {
+    "id": "prison-break/michael-scofield",
+    "name": "Michael Scofield"
+   },
+   {
+    "id": "prison-break/michael-scofield-2",
+    "name": "Michael Scofield 2"
+   },
+   {
+    "id": "prison-break/michael-scofield-3",
+    "name": "Michael Scofield 3"
+   },
+   {
+    "id": "prison-break/roland-glenn",
+    "name": "Roland Glenn"
+   },
+   {
+    "id": "prison-break/sara-tancredi",
+    "name": "Sara Tancredi"
+   },
+   {
+    "id": "prison-break/t-bag",
+    "name": "T-Bag"
+   },
+   {
+    "id": "prison-break/t-bag-2",
+    "name": "T-Bag 2"
+   },
+   {
+    "id": "prison-break/wyatt-mathewson",
+    "name": "Wyatt Mathewson"
+   }
+  ]
+ },
+ {
+  "name": "Spider-Man: No Way Home",
+  "avatars": [
+   {
+    "id": "spider-man-no-way-home/spider-man-andrew-garfield",
+    "name": "Spider-Man (Andrew Garfield)"
+   },
+   {
+    "id": "spider-man-no-way-home/spider-man-tobey-maguire",
+    "name": "Spider-Man (Tobey Maguire)"
+   },
+   {
+    "id": "spider-man-no-way-home/spider-man-tom-holland",
+    "name": "Spider-Man (Tom Holland)"
+   }
+  ]
+ },
+ {
+  "name": "Star Wars",
+  "avatars": [
+   {
+    "id": "star-wars/anakin-skywalker-darth-vader",
+    "name": "Anakin Skywalker - Darth Vader"
+   },
+   {
+    "id": "star-wars/c-3po",
+    "name": "C-3PO"
+   },
+   {
+    "id": "star-wars/capitano-phasma",
+    "name": "Capitano Phasma"
+   },
+   {
+    "id": "star-wars/chewbacca",
+    "name": "Chewbacca"
+   },
+   {
+    "id": "star-wars/conte-dooku",
+    "name": "Conte Dooku"
+   },
+   {
+    "id": "star-wars/darth-maul",
+    "name": "Darth Maul"
+   },
+   {
+    "id": "star-wars/darth-vader",
+    "name": "Darth Vader"
+   },
+   {
+    "id": "star-wars/darth-vader-2",
+    "name": "Darth Vader 2"
+   },
+   {
+    "id": "star-wars/din-djarin-the-mandalorian",
+    "name": "Din Djarin (The Mandalorian)"
+   },
+   {
+    "id": "star-wars/finn",
+    "name": "Finn"
+   },
+   {
+    "id": "star-wars/generale-grievous",
+    "name": "Generale Grievous"
+   },
+   {
+    "id": "star-wars/grogu",
+    "name": "Grogu"
+   },
+   {
+    "id": "star-wars/han-solo",
+    "name": "Han Solo"
+   },
+   {
+    "id": "star-wars/imperatore-palpatine",
+    "name": "Imperatore Palpatine"
+   },
+   {
+    "id": "star-wars/imperatore-palpatine-2",
+    "name": "Imperatore Palpatine 2"
+   },
+   {
+    "id": "star-wars/kylo-ren",
+    "name": "Kylo Ren"
+   },
+   {
+    "id": "star-wars/luke-skywalker",
+    "name": "Luke Skywalker"
+   },
+   {
+    "id": "star-wars/obi-wan-kenobi",
+    "name": "Obi-Wan Kenobi"
+   },
+   {
+    "id": "star-wars/obi-wan-kenobi-2",
+    "name": "Obi-Wan Kenobi 2"
+   },
+   {
+    "id": "star-wars/poe-dameron",
+    "name": "Poe Dameron"
+   },
+   {
+    "id": "star-wars/principessa-leia",
+    "name": "Principessa Leia"
+   },
+   {
+    "id": "star-wars/rey",
+    "name": "Rey"
+   },
+   {
+    "id": "star-wars/yoda",
+    "name": "Yoda"
+   }
+  ]
+ },
+ {
+  "name": "Stranger Things",
+  "avatars": [
+   {
+    "id": "stranger-things/dustin-henderson",
+    "name": "Dustin Henderson"
+   },
+   {
+    "id": "stranger-things/dustin-henderson-2",
+    "name": "Dustin Henderson 2"
+   },
+   {
+    "id": "stranger-things/erica-sinclair",
+    "name": "Erica Sinclair"
+   },
+   {
+    "id": "stranger-things/lucas-sinclair",
+    "name": "Lucas Sinclair"
+   },
+   {
+    "id": "stranger-things/lucas-sinclair-2",
+    "name": "Lucas Sinclair 2"
+   },
+   {
+    "id": "stranger-things/max-mayfield",
+    "name": "Max Mayfield"
+   },
+   {
+    "id": "stranger-things/max-mayfield-2",
+    "name": "Max Mayfield 2"
+   },
+   {
+    "id": "stranger-things/mike-wheeler",
+    "name": "Mike Wheeler"
+   },
+   {
+    "id": "stranger-things/mike-wheeler-2",
+    "name": "Mike Wheeler 2"
+   },
+   {
+    "id": "stranger-things/undici",
+    "name": "Undici"
+   },
+   {
+    "id": "stranger-things/undici-2",
+    "name": "Undici 2"
+   },
+   {
+    "id": "stranger-things/undici-3",
+    "name": "Undici 3"
+   },
+   {
+    "id": "stranger-things/will-byers",
+    "name": "Will Byers"
+   },
+   {
+    "id": "stranger-things/will-byers-2",
+    "name": "Will Byers 2"
+   }
+  ]
+ },
+ {
+  "name": "The Avengers",
+  "avatars": [
+   {
+    "id": "the-avengers/vedova-nera",
+    "name": "Vedova Nera"
+   }
+  ]
+ },
+ {
+  "name": "The Mandalorian",
+  "avatars": [
+   {
+    "id": "the-mandalorian/din-djarin-the-mandalorian",
+    "name": "Din Djarin (The Mandalorian)"
+   },
+   {
+    "id": "the-mandalorian/grogu",
+    "name": "Grogu"
+   }
+  ]
+ },
+ {
+  "name": "The Walking Dead",
+  "avatars": [
+   {
+    "id": "the-walking-dead/daryl-dixon",
+    "name": "Daryl Dixon"
+   },
+   {
+    "id": "the-walking-dead/daryl-dixon-2",
+    "name": "Daryl Dixon 2"
+   },
+   {
+    "id": "the-walking-dead/rick-grimes",
+    "name": "Rick Grimes"
+   }
+  ]
+ },
+ {
+  "name": "The Witcher",
+  "avatars": [
+   {
+    "id": "the-witcher/geralt-di-rivia",
+    "name": "Geralt di Rivia"
+   },
+   {
+    "id": "the-witcher/geralt-di-rivia-2",
+    "name": "Geralt di Rivia 2"
+   },
+   {
+    "id": "the-witcher/geralt-di-rivia-3",
+    "name": "Geralt di Rivia 3"
+   }
+  ]
+ },
+ {
+  "name": "Thor: Ragnarok",
+  "avatars": [
+   {
+    "id": "thor-ragnarok/gran-maestro",
+    "name": "Gran Maestro"
+   },
+   {
+    "id": "thor-ragnarok/heimdall",
+    "name": "Heimdall"
+   },
+   {
+    "id": "thor-ragnarok/hela",
+    "name": "Hela"
+   },
+   {
+    "id": "thor-ragnarok/hulk",
+    "name": "Hulk"
+   },
+   {
+    "id": "thor-ragnarok/loki",
+    "name": "Loki"
+   },
+   {
+    "id": "thor-ragnarok/thor",
+    "name": "Thor"
+   },
+   {
+    "id": "thor-ragnarok/valchiria",
+    "name": "Valchiria"
+   }
+  ]
+ },
+ {
+  "name": "Vikings",
+  "avatars": [
+   {
+    "id": "vikings/ragnar-lothbrok",
+    "name": "Ragnar Lothbrok"
+   },
+   {
+    "id": "vikings/ragnar-lothbrok-2",
+    "name": "Ragnar Lothbrok 2"
+   },
+   {
+    "id": "vikings/ragnar-lothbrok-3",
+    "name": "Ragnar Lothbrok 3"
+   }
+  ]
+ },
+ {
+  "name": "Wolverine",
+  "avatars": [
+   {
+    "id": "wolverine/wolverine",
+    "name": "Wolverine"
+   }
+  ]
+ }
+]

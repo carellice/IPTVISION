@@ -31,7 +31,7 @@ export type Playing =
 
 /** With a TMDB key films and series become one screen, "Film e serie". */
 // Films and series always on one page like streaming apps (as on Android); TMDB only adds trends and artwork.
-export const sectionList = (): Section[] => ['Live', 'Discover', 'MyList', 'Search', 'Settings']
+export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'New', 'MyList']
 
 // --- per device settings (SharedPreferences "settings" of the phone) ---------------------------------
 
@@ -92,7 +92,7 @@ export const app = {
   settings: loadSettings(''),
 
   stack: [{ kind: 'Home' }] as Screen[],
-  section: 'Live' as Section,
+  section: 'Discover' as Section,
   open: {} as Partial<Record<Section, string | null>>,
   lastCategory: {} as Partial<Record<Section, string>>,
 
@@ -189,7 +189,7 @@ function depth(): number {
   if (app.quizOpen) d++
   d += app.stack.length - 1
   if (screen().kind === 'Home' && app.open[app.section] != null) d++
-  if (screen().kind === 'Home' && app.section !== 'Live') d++
+  if (screen().kind === 'Home' && app.section !== 'Discover') d++
   return d
 }
 
@@ -238,7 +238,7 @@ export function back(): boolean {
     return true
   }
   if (screen().kind === 'Home' && app.open[app.section] != null) { closeCategory(app.section); return true }
-  if (screen().kind === 'Home' && app.section !== 'Live') { setSection('Live'); return true }
+  if (screen().kind === 'Home' && app.section !== 'Discover') { setSection('Discover'); return true }
   return false
 }
 
@@ -246,9 +246,9 @@ export function setSection(s: Section) {
   app.section = s
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
-  if (s === 'Discover' || s === 'MyList') { ensureMovies(); ensureSeries() }
+  if (s === 'Discover' || s === 'New' || s === 'MyList') { ensureMovies(); ensureSeries() }
   // Films and series: "Continua a guardare" with the positions just saved by the other devices.
-  if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'MyList') void flush().then(pull)
+  if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'New' || s === 'MyList') void flush().then(pull)
   emit()
 }
 
@@ -279,12 +279,12 @@ export function closeCategory(s: Section) {
 export const sortOf = (s: Section): ListSort => app.settings.sorts[s] ?? 'Default'
 export const setSort = (s: Section, v: ListSort) => updateSettings({ sorts: { ...app.settings.sorts, [s]: v } })
 /** Without a choice: grid for films and series, list for channels. */
-export const isGrid = (s: Section) => app.settings.grids[s] ?? s !== 'Live'
+export const isGrid = (s: Section) => app.settings.grids[s] ?? true
 export const setGrid = (s: Section, v: boolean) => updateSettings({ grids: { ...app.settings.grids, [s]: v } })
 
 // --- session and account ---------------------------------------------------------------------------
 
-export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number }
+export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number; avatar?: string }
 type ProfilesView = { current: number; profiles: Profile[] }
 
 export async function loadProfiles(): Promise<ProfilesView> {
@@ -296,14 +296,20 @@ export async function loadProfiles(): Promise<ProfilesView> {
 }
 
 /** Switches this browser to another profile; throws with the message to show (e.g. "PIN sbagliato"). */
-export async function switchProfile(id: number, pin = '') {
+export async function switchProfile(id: number, pin = '', stay = false) {
   await flush()
   const r = await api<ProfilesView & { state: UserState }>(`/api/profiles/${id}/use`, { method: 'POST', json: { pin } })
   app.profiles = r.profiles
   app.profile = r.current
-  app.choosingProfile = false
+  if (!stay) app.choosingProfile = false
   app.revision = -1
   applyState(r.state)
+  emit()
+}
+
+/** Picture of a profile ("" for the letter), on every device of the account. */
+export async function setAvatar(id: number, avatar: string) {
+  app.profiles = (await api<ProfilesView>(`/api/profiles/${id}/avatar`, { method: 'POST', json: { avatar } })).profiles
   emit()
 }
 
@@ -349,6 +355,7 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   const hideChanged = app.hideAdult !== s.hideAdult
   app.revision = s.revision
   app.xtream = s.xtream
+  if (s.profiles) app.profiles = s.profiles
   app.hideAdult = s.hideAdult
   app.favorites = new Set(s.favorites)
   app.myList = s.myList ?? {}
@@ -445,9 +452,9 @@ async function openAccount(autoPlay: boolean) {
     if (autoPlay) autoPlayLast()
     loadEpg(false)
   }
-  // Films and series already saved: read now, so their section is ready when opened.
-  cacheGet(cacheKey('movies')).then((c) => { if (c) ensureMovies() })
-  cacheGet(cacheKey('series')).then((c) => { if (c) ensureSeries() })
+  // The home opens on films and series: both are needed at once.
+  ensureMovies()
+  ensureSeries()
   app.status = cached ? null : 'Caricamento canali…'
   emit()
   try {
@@ -858,8 +865,8 @@ export const search = (q: string, scope: SearchScope) => searchLib(q, scope, app
 
 export function openCategoryHit(c: CategoryHit) {
   if (c.section !== 'Live') {
-    setSection('Discover')
-    openCategory('Discover', `${c.section === 'Movies' ? 'm' : 's'}:${c.id}`)
+    setSection(c.section)
+    openCategory(c.section, c.id)
     return
   }
   app.section = c.section
@@ -1091,6 +1098,16 @@ export function openSeries(s: Series) {
     .then((info) => { app.seriesInfo = info })
     .catch(() => { toast('Impossibile caricare gli episodi.', true) })
     .finally(() => { app.seriesInfoLoading = false; emit() })
+}
+
+/** Starts a series at once, from the episode it was left at. */
+export async function playSeries(s: Series) {
+  try {
+    const { episodes } = await api<SeriesInfo>(`/api/series/${s.seriesId}`)
+    const ep = resumeEpisode(episodes, s.seriesId)
+    if (ep) playEpisode(s, ep, episodes)
+    else toast('Nessun episodio.')
+  } catch { toast('Impossibile caricare gli episodi.', true) }
 }
 
 /** The episode to resume from: the last opened if not finished, else the next one. */

@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import './styles.css'
+import './netflix.css'
 import { applySkin } from './lib/skin.ts'
 
 applySkin()

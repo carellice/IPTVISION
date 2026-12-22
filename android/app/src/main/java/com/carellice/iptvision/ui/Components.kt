@@ -2,14 +2,6 @@ package com.carellice.iptvision.ui
 
 import android.content.pm.PackageManager
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,8 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,7 +32,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,6 +93,9 @@ object Skin {
     /** Dueffe chiaro: avorio, inchiostro scuro e oro più profondo (calcolato in IptvTheme). */
     var light by mutableStateOf(false)
 
+    /** Sopra la palette Dueffe, le forme di Netflix: angoli piccoli, superfici piatte, pulsanti avorio. */
+    var netflix by mutableStateOf(false)
+
     fun set(skin: String) {
         skeuo = skin == "skeuo"
         metro = skin == "metro"
@@ -153,10 +145,12 @@ object Dueffe {
         variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)),
     )
     val Display = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700, 800).map { font(R.font.bricolage, it) })
-    val Body = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700).map { font(R.font.inter, it) })
+    val Body = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700, 900).map { font(R.font.inter, it) })
 
     /** Raggi del design system: tasti 18, card 20, pillole tonde. */
     fun corners(shape: Shape): Shape = when (shape) {
+        // Forme di Netflix: gli angoli restano quelli chiesti.
+        shape.takeIf { Skin.netflix } -> shape
         RoundedCornerShape(10.dp), RoundedCornerShape(14.dp) -> RoundedCornerShape(18.dp)
         RoundedCornerShape(12.dp) -> RoundedCornerShape(20.dp)
         else -> shape
@@ -201,7 +195,7 @@ object Nothing {
 }
 
 /** Angoli arrotondati, o vivi nello stile Modern UI. */
-fun skinCorners(r: Dp): Shape = if (Skin.metro) RectangleShape else if (Skin.dueffe) RoundedCornerShape(r * 1.5f) else RoundedCornerShape(r)
+fun skinCorners(r: Dp): Shape = if (Skin.metro) RectangleShape else if (Skin.dueffe && !Skin.netflix) RoundedCornerShape(r * 1.5f) else RoundedCornerShape(r)
 
 /** Materiali dello stile skeuomorfico: lino, pelle, metallo spazzolato, plastica blu lucida, bordi in rilievo. */
 object Skeuo {
@@ -231,20 +225,13 @@ object Skeuo {
  */
 @Composable
 fun Modifier.material(color: Color): Modifier = when {
-    Skin.dueffe && color == C.Bg -> with(Dueffe) { background(color).aurora() }
+    Skin.dueffe && !Skin.netflix && color == C.Bg -> with(Dueffe) { background(color).aurora() }
     Skin.nothing && color == C.Bg -> with(Nothing) { background(color).dots() }
     !Skin.skeuo -> background(color)
     color == C.Bg -> background(color).background(Skeuo.texture(R.drawable.skeuo_linen))
     color == C.Panel -> background(color).background(Skeuo.texture(R.drawable.skeuo_leather))
     else -> background(color)
 }
-
-/** Barra di navigazione: metallo spazzolato con un filo di luce sul bordo. */
-@Composable
-fun Modifier.metalBar(): Modifier = if (!Skin.skeuo) background(C.Panel) else this
-    .background(Color(0xFF40444C))
-    .background(Skeuo.texture(R.drawable.skeuo_metal))
-    .drawBehind { drawLine(Color(0x59FFFFFF), Offset(0f, 0f), Offset(size.width, 0f), 2f) }
 
 private fun appColors(): ColorScheme = (if (Skin.light) androidx.compose.material3.lightColorScheme() else darkColorScheme()).copy(
     primary = C.Accent,
@@ -316,8 +303,8 @@ fun Modifier.tvClickable(
     val ndAlpha by animateFloatAsState(if (Skin.nothing && pressed) 0.6f else 1f, androidx.compose.animation.core.tween(180), label = "press")
     val fill = if (focused) focusedBackground else background
     // Dueffe: l'oro è un gradiente, le superfici sono card calde con un filo di bordo; il focus è oro.
-    val dfGold = Skin.dueffe && fill == C.Accent
-    val dfCard = Skin.dueffe && fill.alpha > 0.5f && !dfGold
+    val dfGold = Skin.dueffe && !Skin.netflix && fill == C.Accent
+    val dfCard = Skin.dueffe && !Skin.netflix && fill.alpha > 0.5f && !dfGold
     val skeuo = Skin.skeuo && fill.alpha > 0.3f
     val gloss = skeuo && fill == C.Accent
     return this
@@ -388,113 +375,11 @@ fun Modifier.dpadLeavable(): Modifier {
     }
 }
 
-/**
- * Griglie col telecomando: ▲ e ▼ li gestisce la griglia, per indice. La ricerca del focus di Compose
- * cercava il riquadro sotto solo tra quelli già pronti: se la riga dopo non lo era ancora, o col riquadro
- * ingrandito, il focus finiva a destra o tornava su. Uso: [rememberGridFocus], [dpadGrid] sulla griglia
- * e [gridItem] su ogni riquadro.
- */
-class GridFocus {
-    private val requesters = HashMap<Int, FocusRequester>()
-    var focused = -1
-    // Il riquadro chiesto e non ancora raggiunto: i tasti premuti in fretta partono da lì, non vanno persi.
-    var pending = -1
-    var started = false
-    fun requester(i: Int) = requesters.getOrPut(i) { FocusRequester() }
-}
-
-@Composable
-fun rememberGridFocus(key: Any?) = remember(key) { GridFocus() }
-
-/** Il riquadro [i]; con [initial] prende il focus all'apertura, una volta sola e non a ogni ritorno in vista. */
-@Composable
-fun Modifier.gridItem(g: GridFocus, i: Int, initial: Boolean): Modifier {
-    if (initial && !g.started) LaunchedEffect(Unit) {
-        delay(80)
-        g.started = true
-        runCatching { g.requester(i).requestFocus() }
-    }
-    return focusRequester(g.requester(i)).onFocusChanged {
-        if (it.isFocused) {
-            g.focused = i
-            if (g.pending == i) g.pending = -1
-        }
-    }
-}
-
-/**
- * Torna in cima a un elenco scorso a lungo ([index] è il primo elemento in vista): sul telefono un tasto
- * fluttuante in basso a destra; sulla TV il tasto Indietro, che poi dà il focus al primo elemento ([top]).
- */
-@Composable
-fun androidx.compose.foundation.layout.BoxScope.BackToTop(
-    vm: com.carellice.iptvision.AppViewModel, index: () -> Int, top: FocusRequester, scroll: suspend () -> Unit,
-) {
-    val far by remember { androidx.compose.runtime.derivedStateOf { index() >= 15 } }
-    val scope = rememberCoroutineScope()
-    val doScroll by androidx.compose.runtime.rememberUpdatedState(scroll)
-    val go = remember { { scope.launch { doScroll(); if (vm.isTv) { delay(80); runCatching { top.requestFocus() } } }; Unit } }
-    if (vm.isTv) androidx.compose.runtime.DisposableEffect(far) {
-        if (far) vm.backToTop = go
-        onDispose { if (vm.backToTop === go) vm.backToTop = null }
-    } else androidx.compose.animation.AnimatedVisibility(
-        far, Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
-        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
-    ) {
-        Box(
-            Modifier.size(52.dp).shadow(6.dp, CircleShape).tvClickable(shape = CircleShape, background = C.Accent, focusedBackground = C.Accent, onClick = go),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.KeyboardArrowUp, "Torna in cima", tint = Color.White, modifier = Modifier.size(30.dp)) }
-    }
-}
-
 /** Riporta la lista in cima quando si tocca di nuovo nel menu la sezione aperta (non alla prima composizione). */
 @Composable
 fun ScrollTopEffect(vm: com.carellice.iptvision.AppViewModel, scroll: suspend () -> Unit) {
     val first = remember { vm.scrollTop }
     LaunchedEffect(vm.scrollTop) { if (vm.scrollTop != first) scroll() }
-}
-
-/** Tenendo premuto, le ripetizioni passano al massimo una ogni [gapMs] millisecondi, il tempo di scorrere. */
-@Composable
-fun Modifier.dpadGrid(state: LazyGridState, g: GridFocus, count: Int, gapMs: Long = 120): Modifier {
-    val scope = rememberCoroutineScope()
-    var last by remember { mutableLongStateOf(0L) }
-    return onPreviewKeyEvent { e ->
-        if (e.type != KeyEventType.KeyDown || (e.key != Key.DirectionDown && e.key != Key.DirectionUp)) return@onPreviewKeyEvent false
-        val items = state.layoutInfo.visibleItemsInfo
-        val from = if (g.pending in 0 until count) g.pending else g.focused
-        if (from !in 0 until count || items.isEmpty()) return@onPreviewKeyEvent false
-        val now = e.nativeKeyEvent.eventTime
-        if (e.nativeKeyEvent.repeatCount > 0 && now - last < gapMs) return@onPreviewKeyEvent true
-        last = now
-        val cols = items.maxOf { it.column } + 1
-        val down = e.key == Key.DirectionDown
-        var to = if (down) from + cols else from - cols
-        // Dalla prima riga si sale al resto della schermata; dall'ultima non si va oltre.
-        if (to < 0) return@onPreviewKeyEvent false
-        if (to >= count) {
-            if (from / cols == (count - 1) / cols) return@onPreviewKeyEvent true
-            to = count - 1
-        }
-        g.pending = to
-        scope.launch {
-            if (state.layoutInfo.visibleItemsInfo.none { it.index == to }) {
-                // La riga non è ancora pronta: si scorre di una riga, o direttamente fin lì se è lontana.
-                val step = items.first().size.height + state.layoutInfo.mainAxisItemSpacing
-                state.scrollBy(if (down) step.toFloat() else -step.toFloat())
-                if (state.layoutInfo.visibleItemsInfo.none { it.index == to }) state.scrollToItem(to)
-            }
-            repeat(3) {
-                if (g.pending != to) return@launch // raggiunto, o già superato da un altro tasto
-                runCatching { g.requester(to).requestFocus() }
-                withFrameNanos { }
-            }
-            if (g.pending == to) g.pending = -1
-        }
-        true
-    }
 }
 
 /**
@@ -586,8 +471,8 @@ fun Pill(text: String, selected: Boolean, icon: ImageVector? = null, modifier: M
     Row(
         modifier
             .tvClickable(
-                shape = RoundedCornerShape(50),
-                background = if (selected) C.Accent else C.Surface,
+                shape = RoundedCornerShape(if (Skin.netflix) 12.dp else 50.dp),
+                background = if (selected) (if (Skin.netflix) C.Text else C.Accent) else C.Surface,
                 focusedBackground = if (selected) C.Accent else C.SurfacePressed,
                 onFocus = onFocus,
                 onClick = onClick,
@@ -607,14 +492,14 @@ fun ActionButton(text: String, icon: ImageVector?, primary: Boolean = false, mod
     Row(
         modifier
             .tvClickable(
-                shape = RoundedCornerShape(10.dp),
-                background = if (primary) C.Accent else C.Surface,
+                shape = RoundedCornerShape(if (Skin.netflix) 4.dp else 10.dp),
+                background = if (primary) (if (Skin.netflix) C.Text else C.Accent) else if (Skin.netflix) C.SurfaceHover else C.Surface,
                 focusedBackground = if (primary) (if (Skin.dueffe) C.Accent else Color(0xFF5A90FF)) else C.SurfacePressed,
                 onClick = onClick,
             )
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = if (Skin.netflix) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         val on = if (primary) C.OnAccent else if (Skin.dueffe || Skin.nothing) C.Text else Color.White
         if (icon != null) Icon(icon, null, tint = on, modifier = Modifier.size(20.dp))
@@ -684,9 +569,9 @@ fun SectionTitle(title: String, subtitle: String? = null, modifier: Modifier = M
                 modifier = Modifier.padding(top = 4.dp))
             return@Column
         }
-        if (!(Skin.metro && com.carellice.iptvision.Section.entries.any { it.title == title })) Text(
+        if (!((Skin.metro || Skin.netflix) && com.carellice.iptvision.Section.entries.any { it.title == title })) Text(
             title, color = C.Text, fontSize = if (Skin.dueffe) 30.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontFamily = if (Skin.dueffe) Dueffe.Display else null, letterSpacing = if (Skin.dueffe) (-0.3).sp else TextUnit.Unspecified,
+            fontFamily = if (Skin.dueffe && !Skin.netflix) Dueffe.Display else null, letterSpacing = if (Skin.dueffe) (-0.3).sp else TextUnit.Unspecified,
         )
         if (subtitle != null) Text(subtitle, color = C.Text2, fontSize = 13.sp)
     }

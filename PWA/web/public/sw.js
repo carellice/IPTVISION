@@ -25,7 +25,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(() => caches.match('/')))
     return
   }
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/images/') || FILES.includes(url.pathname)) {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/images/') || /^\/avatars\/.*\.jpg$/.test(url.pathname) || FILES.includes(url.pathname)) {
     // Hashed assets and images never change: cache first.
     event.respondWith(
       caches.match(request).then((hit) => hit || fetch(request).then((response) => {

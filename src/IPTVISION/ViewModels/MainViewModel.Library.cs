@@ -112,15 +112,13 @@ public sealed partial class MainViewModel
         var client = _client;
         IsRefreshing = true;
         IsLibraryLoading = _movies.Count == 0;
-        UpdateDiscoverBusy();
         try
         {
             var cache = await Task.Run(() => CacheService.LoadLibrary<VodData>("vod", client.Account.Key));
-            if (cache != null && _movies.Count == 0) { PopulateMovies(cache.Categories, cache.Items); DiscoverChanged(); }
+            if (cache != null && _movies.Count == 0) { PopulateMovies(cache.Categories, cache.Items); CatalogChanged(); }
             if (cache != null && !force && DateTimeOffset.Now - cache.SavedAt < LibraryMaxAge) return;
             IsLibraryLoading = _movies.Count == 0;
-            UpdateDiscoverBusy();
-
+    
             var cats = await client.GetVodCategoriesAsync(CancellationToken.None);
             var items = await client.GetVodStreamsAsync(CancellationToken.None);
             if (client != _client) return;
@@ -129,7 +127,7 @@ public sealed partial class MainViewModel
             var oldIds = _movies.Select(m => m.StreamId).ToHashSet();
             var news = oldIds.Count == 0 ? 0 : items.Select(i => i.StreamId).Distinct().Count(id => !oldIds.Contains(id));
             PopulateMovies(cats, items);
-            DiscoverChanged();
+            CatalogChanged();
             if (news > 0) ShowToast(news == 1 ? "1 film nuovo" : $"{news} film nuovi");
             else if (force) ShowToast("Film aggiornati: nessun titolo nuovo");
         }
@@ -142,8 +140,7 @@ public sealed partial class MainViewModel
         {
             IsLibraryLoading = false;
             IsRefreshing = false;
-            UpdateDiscoverBusy();
-        }
+            }
     }
 
     private async Task LoadSeriesAsync(bool force)
@@ -155,10 +152,9 @@ public sealed partial class MainViewModel
         try
         {
             var cache = await Task.Run(() => CacheService.LoadLibrary<SeriesData>("series", client.Account.Key));
-            if (cache != null && _series.Count == 0) { PopulateSeries(cache.Categories, cache.Items); DiscoverChanged(); }
+            if (cache != null && _series.Count == 0) { PopulateSeries(cache.Categories, cache.Items); CatalogChanged(); }
             if (cache != null && !force && DateTimeOffset.Now - cache.SavedAt < LibraryMaxAge) return;
-            UpdateDiscoverBusy();
-
+    
             var cats = await client.GetSeriesCategoriesAsync(CancellationToken.None);
             var items = await client.GetSeriesAsync(CancellationToken.None);
             if (client != _client) return;
@@ -167,7 +163,7 @@ public sealed partial class MainViewModel
             var oldIds = _series.Select(s => s.SeriesId).ToHashSet();
             var news = oldIds.Count == 0 ? 0 : items.Select(i => i.SeriesId).Distinct().Count(id => !oldIds.Contains(id));
             PopulateSeries(cats, items);
-            DiscoverChanged();
+            CatalogChanged();
             if (news > 0) ShowToast(news == 1 ? "1 serie nuova" : $"{news} serie nuove");
             else if (force) ShowToast("Serie aggiornate: nessun titolo nuovo");
         }
@@ -180,17 +176,7 @@ public sealed partial class MainViewModel
         {
             IsLibraryLoading = false;
             IsRefreshing = false;
-            UpdateDiscoverBusy();
-        }
-    }
-
-    /// <summary>Film e serie già scaricati: si leggono subito in sottofondo, così la sezione è pronta quando la apri.</summary>
-    private void PrewarmCatalog()
-    {
-        if (_client == null) return;
-        var key = _client.Account.Key;
-        if (System.IO.File.Exists(System.IO.Path.Combine(AppPaths.Cache, $"vod_{key}.json"))) _ = EnsureMoviesAsync();
-        if (System.IO.File.Exists(System.IO.Path.Combine(AppPaths.Cache, $"series_{key}.json"))) _ = EnsureSeriesAsync();
+            }
     }
 
     private void PopulateMovies(List<Category> cats, List<VodData> items)
@@ -272,6 +258,7 @@ public sealed partial class MainViewModel
             ApplyFilter();
             if (Categories.FirstOrDefault(c => c.IsContinue) is { Count: 0 }) RebuildCategories();
         }
+        NotifyBrowse();
         ShowToast($"{item.ItemName} tolto da Continua a guardare");
     }
 
@@ -303,6 +290,7 @@ public sealed partial class MainViewModel
         else foreach (var k in MyListKeys(item)) _positions.SetMyList(k, false);
         _positions.Save(force: true);
         AfterMyListChanged();
+        NotifyBrowse();
         if (OpenSeries != null) OnPropertyChanged(nameof(OpenSeriesInMyList));
         ShowToast(on ? $"{item.ItemName} aggiunto alla mia lista" : $"{item.ItemName} tolto dalla mia lista");
     }
@@ -423,30 +411,16 @@ public sealed partial class MainViewModel
             return;
         }
         VisibleEpisodes = info.Episodes.Where(e => e.Season == value.Number).ToList();
-        OnEpisodesShown();
     }
 
     [RelayCommand]
     private void CloseSeries()
     {
-        // Aperta da "Film e serie" e senza niente in riproduzione: si torna alle locandine, non al player vuoto.
-        var back = _seriesFromDiscover && !Player.IsActive;
-        var quiz = _quizReturn;
         OpenSeries = null;
-        if (quiz) IsQuizOpen = true;
-        else if (back) OpenDiscover();
     }
 
     /// <summary>La serie aperta viene dai consigli di "Cosa guardo?": chiudendola il dialogo riappare com'era.</summary>
     private bool _quizReturn;
-
-    /// <summary>Il film in riproduzione è partito da una locandina di "Film e serie".</summary>
-    private bool _vodFromDiscover;
-
-    /// <summary>La serie aperta viene da una locandina di "Film e serie".</summary>
-    private bool _seriesFromDiscover;
-
-    partial void OnOpenSeriesChanged(Series? value) { if (value == null) _seriesFromDiscover = _quizReturn = false; }
 
     // ---------- Riproduzione on demand ----------
 
@@ -592,7 +566,6 @@ public sealed partial class MainViewModel
     private void EnterVod()
     {
         LeaveVod();
-        _vodFromDiscover = false;
         if (CurrentChannel != null) CurrentChannel.IsPlaying = false;
         IsVod = true;
         PositionMs = DurationMs = 0;
@@ -688,15 +661,13 @@ public sealed partial class MainViewModel
         if (!IsVod || !Player.IsActive) return;
         var target = Math.Max(0, Player.Time + deltaMs);
         SeekTo(target);
-        var sign = deltaMs < 0 ? "−" : "+";
-        ShowToast($"{sign}{Math.Abs(deltaMs) / 1000} s  ·  {TextHelpers.FormatTime(target)}");
     }
 
     [RelayCommand]
     private void SkipBack() => SeekBy(-10_000);
 
     [RelayCommand]
-    private void SkipForward() => SeekBy(30_000);
+    private void SkipForward() => SeekBy(10_000);
 
     /// <summary>Ferma il film o l'episodio: la posizione resta salvata per riprendere da lì.</summary>
     [RelayCommand]
@@ -709,10 +680,8 @@ public sealed partial class MainViewModel
         NowPlayingTitle = NowPlayingSubtitle = null;
         if (mode != LibraryMode.Live) RefreshContinueCount();
         ShowToast("Riproduzione interrotta");
-        if (IsTvMode) ShowTvBrowser();
-        // Film partito da "Film e serie": si torna alle locandine, non al player vuoto.
-        else if (_vodFromDiscover && OpenSeries == null) OpenDiscover();
-        _vodFromDiscover = false;
+        IsWatching = false;
+        NotifyBrowse();
     }
 
     [RelayCommand]
@@ -764,6 +733,7 @@ public sealed partial class MainViewModel
             CurrentMovie.Progress = 1;
             ShowToast("Film terminato");
             if (Mode == LibraryMode.Movies) RefreshContinueCount();
+            StopWatching();
         }
         if (CurrentEpisode is { } ep)
         {
@@ -778,6 +748,7 @@ public sealed partial class MainViewModel
             else
             {
                 ShowToast("Hai finito la serie");
+                StopWatching();
             }
         }
         UpdatePlayGlyph();

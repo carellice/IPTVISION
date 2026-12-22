@@ -56,11 +56,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SettingsService.Save(_settings); };
 
         InitLibrary();
-        InitTv();
         InitUpdates();
         InitDownloads();
         InitServer();
         InitDiscover();
+        // Prima della vista: quando parte qualcosa il video è già in primo piano.
+        MediaStarted += _ => IsWatching = true;
     }
 
     public PlayerService Player { get; }
@@ -93,7 +94,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string? _toast;
     [ObservableProperty] private string? _numberEntry;
-    [ObservableProperty] private bool _isSettingsOpen;
 
     [ObservableProperty] private int _volume;
     [ObservableProperty] private bool _isMuted;
@@ -192,6 +192,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _client = new XtreamClient(new XtreamAccount(_settings.Server!, _settings.Username!, password));
         IsLoggedIn = true;
+        EnsureCatalog();
 
         var cache = await Task.Run(() => CacheService.Load(_client.Account.Key));
         if (cache is { Channels.Count: > 0 })
@@ -200,7 +201,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ListInfo = $"Aggiornata {FormatAge(cache.SavedAt)}";
             AutoPlay();
             _ = LoadEpgAsync(force: false);
-            PrewarmCatalog();
             await RefreshAsync(userInitiated: false);
         }
         else
@@ -269,12 +269,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (chans.Count == 0)
             {
                 // Account solo on-demand: si parte direttamente dai film.
-                Mode = LibraryMode.Movies;
+                Go(Section.Home);
                 return;
             }
-            var first = _all.FirstOrDefault();
-            if (first != null) PlayChannel(first);
             _ = LoadEpgAsync(force: false);
+            Go(Section.Home);
         }
         catch (XtreamException ex)
         {
@@ -329,7 +328,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.ProtectedPassword = null;
         _settings.LastStreamId = null;
         SettingsService.Save(_settings);
-        IsSettingsOpen = false;
+        IsWatching = false;
+        CloseDetail();
+        Section = Section.Home;
         AccountInfo = null;
         IsLoggedIn = false;
     }
@@ -345,6 +346,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Impostazioni → App: canali e guida, qualunque sezione sia aperta.</summary>
     [RelayCommand]
     private Task RefreshLists() => RefreshAsync(userInitiated: true);
+
+    /// <summary>Canali, guida, film e serie insieme.</summary>
+    public void RefreshAll()
+    {
+        _ = RefreshAsync(userInitiated: true);
+        _ = ReloadMoviesAsync();
+        _ = ReloadSeriesAsync();
+    }
 
     private async Task<bool> RefreshAsync(bool userInitiated)
     {
@@ -418,16 +427,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SearchText = "";
         _suspendFilter = false;
         OpenSeries = null;
-        IsSettingsOpen = false;
-        IsDownloadsOpen = false;
-        // "TV" dal pannello: si lasciano "Film e serie" e "La mia lista".
-        if (value == LibraryMode.Live) { ShowDiscover = false; _myListOpen = false; }
         OnPropertyChanged(nameof(IsLiveMode));
         OnPropertyChanged(nameof(IsMoviesMode));
         OnPropertyChanged(nameof(IsSeriesMode));
-        OnPropertyChanged(nameof(IsDiscoverMode));
-        OnPropertyChanged(nameof(IsMyListMode));
-        OnPropertyChanged(nameof(ShowKindSwitch));
         OnPropertyChanged(nameof(FooterInfo));
         LoadBrowsePrefs();
         RebuildCategories();
@@ -473,7 +475,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedCategory = wanted == null ? null : Categories.FirstOrDefault(c => c.Id == wanted);
         _suspendFilter = false;
         UpdateViewFlags();
-        OnCategoriesRebuilt();
     }
 
     private void AddLibraryCategories(List<Category> cats, IEnumerable<string?> ids, int total, int inProgress, int inMyList)
@@ -546,6 +547,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ApplyFilter();
         }
         UpdateAllEpg();
+        NotifyBrowse();
     }
 
     partial void OnSelectedCategoryChanged(CategoryItem? value)
@@ -553,6 +555,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!_suspendFilter) _modeCategory[Mode] = value?.Id;
         ApplyFilter();
         UpdateViewFlags();
+        NotifyBrowse();
     }
 
     [RelayCommand]
@@ -582,7 +585,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsSingleChannelList));
             ScheduleSave();
             ReapplyHidden();
-            if (IsTvMode && Mode == LibraryMode.Live) ShowTvCategories(0);
         }
     }
 
@@ -678,6 +680,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (fav != null) fav.Count = _all.Count(c => c.IsFavorite);
             if (SelectedCategory?.IsFavorites == true || IsSingleChannelList) ApplyFilter();
         }
+        NotifyBrowse();
         ShowToast(ch.IsFavorite ? $"{ch.Name} aggiunto ai preferiti" : $"{ch.Name} rimosso dai preferiti");
     }
 
@@ -720,7 +723,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void Zap(int dir)
     {
         if (IsVod) return;
-        var list = CurrentChannel != null && VisibleChannels.Contains(CurrentChannel) ? VisibleChannels : (IReadOnlyList<Channel>)_all;
+        var list = CurrentChannel == null ? _all
+            : Playlist?.Contains(CurrentChannel) == true ? Playlist
+            : VisibleChannels.Contains(CurrentChannel) ? VisibleChannels : _all;
         if (list.Count == 0) return;
         var idx = CurrentChannel == null ? -1 : IndexOf(list, CurrentChannel);
         var next = idx < 0 ? (dir > 0 ? 0 : list.Count - 1) : (idx + dir + list.Count) % list.Count;
@@ -865,11 +870,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Programmi in onda ricalcolati (ogni 30 secondi, o alla fine del caricamento della guida).</summary>
+    public event Action? EpgChanged;
+
     private void UpdateAllEpg()
     {
         var now = DateTimeOffset.Now;
         foreach (var ch in _all) UpdateChannelEpg(ch, now);
         UpdateCurrentEpg();
+        EpgChanged?.Invoke();
     }
 
     private void UpdateChannelEpg(Channel ch, DateTimeOffset now)
@@ -891,9 +900,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // ---------- Impostazioni ----------
-
-    [RelayCommand]
-    private void ToggleSettings() => IsSettingsOpen = !IsSettingsOpen;
 
     /// <summary>Nasconde le categorie con "XXX" nel nome, con tutto il loro contenuto (anche da Tutti e dalla ricerca).</summary>
     public bool HideAdult
@@ -930,7 +936,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildCategories();
         ApplyFilter();
         if (!string.IsNullOrWhiteSpace(SearchText)) RunSearch();
-        RefreshTvItems();
     }
 
     public bool UseHls

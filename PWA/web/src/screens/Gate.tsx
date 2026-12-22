@@ -31,8 +31,8 @@ export function Gate({ onIn }: { onIn: (username: string) => void }) {
   }
 
   return (
-    <div className="safe scroll" style={{ height: '100%', background: 'linear-gradient(to bottom, #0F1830, var(--bg))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ maxWidth: 520, width: '100%', padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="safe scroll" style={{ height: '100%', background: 'radial-gradient(2012px at 50% -54dvh, #6f5518cc 19%, #38290c66 60%, transparent), var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ maxWidth: 450, width: '100%', margin: 'auto', padding: 'clamp(24px, 5vw, 48px)', borderRadius: 8, background: 'rgba(0,0,0,.7)', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <img src="/logo.png" alt="" style={{ width: 52, height: 52, borderRadius: 12 }} />
           <div style={{ marginLeft: 14 }}>

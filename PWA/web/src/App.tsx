@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import { ToastHost, Loading } from './components/ui.tsx'
 import { api, authEvents } from './lib/api.ts'
 import { app, screen, start, useApp } from './lib/app.ts'
@@ -44,9 +45,12 @@ export function App() {
   return (
     <div className="app" style={{ background: 'var(--bg)' }}>
       {s.kind === 'Login' && <Login />}
-      {s.kind === 'Home' && <Home />}
-      {s.kind === 'MovieDetail' && <MovieDetail movie={s.movie} />}
-      {s.kind === 'SeriesDetail' && <SeriesDetail series={s.series} />}
+      {/* The card of a title opens over the page it comes from. */}
+      {(s.kind === 'Home' || s.kind === 'MovieDetail' || s.kind === 'SeriesDetail') && <Home />}
+      <AnimatePresence>
+        {s.kind === 'MovieDetail' && <MovieDetail key={s.movie.key} movie={s.movie} />}
+        {s.kind === 'SeriesDetail' && <SeriesDetail key={s.series.key} series={s.series} />}
+      </AnimatePresence>
       {s.kind === 'Player' && <Player />}
       <QuizDialog />
       <ProfilePicker />

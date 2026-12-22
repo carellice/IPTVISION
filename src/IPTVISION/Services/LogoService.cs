@@ -15,6 +15,22 @@ public sealed class LogoService
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(14);
     private readonly SemaphoreSlim _gate = new(6);
     private readonly ConcurrentDictionary<string, Task<ImageSource?>> _memory = new();
+    /// <summary>Le immagini grandi delle pagine restano solo finché qualcuno le mostra: poi tornano dal disco.</summary>
+    private readonly ConcurrentDictionary<string, WeakReference<ImageSource>> _big = new();
+
+    public ImageSource? Cached(string url, int width) => _big.TryGetValue($"{width}|{url}", out var w) && w.TryGetTarget(out var img) ? img : null;
+
+    /// <summary>L'immagine decodificata a <paramref name="width"/> pixel, o null se non si può avere. Dal thread della grafica.</summary>
+    public async Task<ImageSource?> LoadAsync(string url, int width)
+    {
+        if (Cached(url, width) is { } ready) return ready;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _)) return null;
+        var key = $"{width}|{url}";
+        var img = await _memory.GetOrAdd(key, _ => Task.Run(() => FetchAsync(url, width)));
+        if (img != null) _big[key] = new WeakReference<ImageSource>(img);
+        _memory.TryRemove(key, out _);
+        return img;
+    }
 
     /// <summary>
     /// Host che non rispondono (bloccati dal provider Internet, spenti): dopo 3 errori di rete di fila

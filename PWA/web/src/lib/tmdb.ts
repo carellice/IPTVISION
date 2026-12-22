@@ -83,14 +83,21 @@ export type Tmdb = {
   poster: string | null
   backdrop: string | null
   vote: number
+  genres?: string[]
   keys: string[]
 }
 
 type Raw = {
   id: number; media_type?: string; title?: string; name?: string; original_title?: string; original_name?: string
-  release_date?: string; first_air_date?: string; overview?: string; poster_path?: string | null; backdrop_path?: string | null; vote_average?: number
+  release_date?: string; first_air_date?: string; overview?: string; poster_path?: string | null; backdrop_path?: string | null; vote_average?: number; genre_ids?: number[]
 }
 type Page = { results: Raw[] }
+
+const genreNames: Record<number, string> = {
+  28: 'Azione', 12: 'Avventura', 16: 'Animazione', 35: 'Commedia', 80: 'Crime', 99: 'Documentario', 18: 'Dramma', 10751: 'Famiglia', 14: 'Fantasy',
+  36: 'Storico', 27: 'Horror', 10402: 'Musica', 9648: 'Mistero', 10749: 'Romantico', 878: 'Fantascienza', 53: 'Thriller', 10752: 'Guerra', 37: 'Western',
+  10759: 'Azione', 10762: 'Bambini', 10764: 'Reality', 10765: 'Fantascienza', 10766: 'Soap', 10767: 'Talk show', 10768: 'Politico',
+}
 
 /** Same title, whatever the panel added: language prefix, quality tags, year. */
 export const matchKey = (name: string) => variantKey(name).replace(/\b(19|20)\d\d\b/g, ' ').replace(/\s+/g, ' ').trim()
@@ -104,6 +111,7 @@ function toTmdb(r: Raw, type?: Kind): Tmdb | null {
   return {
     id: r.id, type: t, title, year: date.slice(0, 4) || null, overview: r.overview ?? '',
     poster: r.poster_path ?? null, backdrop: r.backdrop_path ?? null, vote: r.vote_average ?? 0,
+    genres: (r.genre_ids ?? []).map((g) => genreNames[g]).filter(Boolean).slice(0, 3),
     keys: [...new Set([matchKey(title), matchKey(original)].filter((k) => k !== ''))],
   }
 }
@@ -187,7 +195,7 @@ function interleave<T>(lists: T[][]): T[] {
   return out
 }
 
-const ROWS = 'iptvision.tmdbRows'
+const ROWS = 'iptvision.tmdbRows2'
 const keyHash = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
 
 /** The charts change once a day: downloaded at the first open of the day, then read from the browser. */
@@ -236,4 +244,25 @@ export function useLookup(type: Kind, name: string, year: string | null, known?:
     return () => { alive = false }
   }, [type, name, year, known, enabled, key])
   return t
+}
+
+/** Artwork with the title drawn on it (the cards), the title alone and a poster without it (hero and detail), Italian first. */
+export type Art = { card: string | null; logo: string | null; bare: string | null }
+type Images = Record<'backdrops' | 'logos' | 'posters', { file_path: string; iso_639_1: string | null }[]>
+
+export function useArt(t: Tmdb | null | undefined, enabled = true): Art | null {
+  const [a, setA] = useState<Art | null>(null)
+  const type = t?.type
+  const id = t?.id
+  useEffect(() => {
+    setA(null)
+    if (!type || !id || !enabled || !key) return
+    let alive = true
+    get<Images>(`${type}/${id}/images`, { include_image_language: 'it,en,null' }).then((r) => {
+      const pick = (l: Images['logos']) => (l.find((x) => x.iso_639_1 === 'it') ?? l.find((x) => x.iso_639_1 === 'en'))?.file_path ?? null
+      if (alive) setA({ card: pick(r.backdrops), logo: pick(r.logos.filter((x) => !x.file_path.endsWith('.svg'))), bare: r.posters.find((x) => !x.iso_639_1)?.file_path ?? null })
+    }).catch(() => { if (alive) setA({ card: null, logo: null, bare: null }) })
+    return () => { alive = false }
+  }, [type, id, enabled])
+  return a
 }

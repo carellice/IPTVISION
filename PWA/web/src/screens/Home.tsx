@@ -1,228 +1,137 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Clickable, Icon, type IconName, useWide } from '../components/ui.tsx'
-import { tween } from '../components/motion.ts'
-import { app, sectionList, setSection, useApp } from '../lib/app.ts'
+import { PreviewHost, useOutside } from '../components/cards.tsx'
+import { Icon, type IconName, toast, useWide } from '../components/ui.tsx'
+import { app, back, chooseProfile, sectionList, setQuery, setSection, switchProfile, useApp } from '../lib/app.ts'
 import { type Section, sectionTitle } from '../lib/library.ts'
-import { useSkin } from '../lib/skin.ts'
-import { LiveSection, MoviesSection, SeriesSection } from './Browse.tsx'
+import { LiveSection } from './Browse.tsx'
+import { DiscoverSection, KindSection, MyListSection, NewSection } from './Discover.tsx'
+import { Avatar, manageProfiles } from './Profiles.tsx'
 import { SearchSection } from './Search.tsx'
-import { DiscoverSection, MyListSection, resetDiscoverScroll } from './Discover.tsx'
-import { SettingsSection } from './Settings.tsx'
+import { SettingsSection, logout } from './Settings.tsx'
 
-/** From the menu "Film e serie" starts again from the top; the section already open goes back to the top of its list. */
+// The frame of the app: header over the page (transparent on the top of it, then black), or the bar at the bottom on the phone.
+
+/** The section already open goes back to its top, or out of the category open in it. */
 const pick = (s: Section) => {
-  if (s === app.section) {
-    document.querySelectorAll<HTMLElement>('[data-content], [data-content] *').forEach((el) => { if (el.scrollTop > 0) el.scrollTo({ top: 0 }) })
-    return
-  }
-  if (s === 'Discover') resetDiscoverScroll()
-  setSection(s)
+  if (s !== app.section) { setSection(s); return }
+  if (app.open[s]) { back(); return }
+  document.querySelector<HTMLElement>('[data-page]')?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-const icons: Record<Section, IconName> = { Live: 'tv', Movies: 'movie', Series: 'view_module', Discover: 'theaters', MyList: 'bookmark', Search: 'search', Settings: 'settings' }
-
-/** HomeScreen.kt: bottom bar on the phone, side menu with the clock from 720 px. */
 export function Home() {
   useApp()
   const wide = useWide()
-  const skin = useSkin()
-  const metro = skin === 'metro'
-  // Modern UI: pivot on wide screens, bottom bar on the phone like the other skins.
-  if (metro && wide) return <Pivot wide={wide} />
-  if (wide) {
-    return (
-      <div className="safe" style={{ display: 'flex', height: '100%' }}>
-        <SideNav />
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: '20px 24px 0 8px' }}>
-          <Content />
-        </div>
-      </div>
-    )
-  }
+  const [solid, setSolid] = useState(false)
+  useEffect(() => { setSolid((document.querySelector('[data-page]')?.scrollTop ?? 0) > 0) }, [app.section, app.open[app.section]])
   return (
-    <div className="status-pad" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 14px 0' }}>
-        <Content />
-      </div>
-      {skin === 'dueffe' ? <DueffeNavBar /> : <NavBar metro={metro} />}
+    <div className="nx nx-shell" onScrollCapture={(e) => { const t = e.target as HTMLElement; if (t.hasAttribute('data-page')) setSolid(t.scrollTop > 0) }}>
+      {wide ? <Header solid={solid} /> : <PhoneHeader solid={solid} />}
+      <Content />
+      {!wide && <BottomBar />}
+      {wide && <PreviewHost />}
+      {app.status && <div role="status" style={{ position: 'absolute', left: 'var(--pad)', bottom: wide ? 16 : 74, zIndex: 25, padding: '8px 14px', borderRadius: 8, background: 'var(--surfaceHover)', color: 'var(--soft)', fontSize: 13 }}>{app.status}</div>}
     </div>
   )
 }
 
 function Content() {
+  switch (app.section) {
+    case 'Live': return <LiveSection />
+    case 'Movies': return <KindSection kind="movie" />
+    case 'Series': return <KindSection kind="tv" />
+    case 'New': return <NewSection />
+    case 'MyList': return <MyListSection />
+    case 'Search': return <SearchSection />
+    case 'Settings': return <SettingsSection />
+    default: return <DiscoverSection />
+  }
+}
+
+const Logo = () => <button type="button" className="nx-logo" onClick={() => pick('Discover')} aria-label="D Vision, home">D Vision</button>
+
+function Header({ solid }: { solid: boolean }) {
   return (
-    <>
-      {app.status && <div style={{ color: 'var(--text2)', fontSize: 13, lineHeight: '18px', paddingBottom: 6 }}>{app.status}</div>}
-      <div data-content style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {app.section === 'Live' && <LiveSection />}
-        {app.section === 'Movies' && <MoviesSection />}
-        {app.section === 'Series' && <SeriesSection />}
-        {app.section === 'Discover' && <DiscoverSection />}
-        {app.section === 'MyList' && <MyListSection />}
-        {app.section === 'Search' && <SearchSection />}
-        {app.section === 'Settings' && <SettingsSection />}
-      </div>
-    </>
+    <header className={'nx-head' + (solid ? ' solid' : '')}>
+      <Logo />
+      <nav className="nx-tabs">
+        {sectionList().map((s) => <button type="button" key={s} className={'nx-tab' + (app.section === s ? ' on' : '')} aria-current={app.section === s ? 'page' : undefined} onClick={() => pick(s)}>{sectionTitle[s]}</button>)}
+      </nav>
+      <div className="nx-tools"><SearchBox /><Account /></div>
+    </header>
   )
 }
 
-const pivotLabel: Record<Section, string> = { Live: 'tv', Movies: 'film', Series: 'serie', Discover: 'film e serie', MyList: 'la mia lista', Search: 'cerca', Settings: 'impostazioni' }
-
-/**
- * Modern UI (Windows Phone pivot): app name in small caps, the sections as big lowercase headers
- * with the current one first and in white, the page sliding in from the right. A horizontal swipe on
- * the headers moves to the next or previous section.
- */
-function Pivot({ wide }: { wide: boolean }) {
-  const sections = sectionList()
-  const i = sections.indexOf(app.section)
-  const ordered = [...sections.slice(i), ...sections.slice(0, i)]
-  const [dir, setDir] = useState(1)
-  const go = (s: Section) => { setDir(sections.indexOf(s) >= i ? 1 : -1); pick(s) }
-  const step = (d: number) => { setDir(d); setSection(sections[(i + d + sections.length) % sections.length]) }
-  const x0 = useRef<number | null>(null)
-  const pad = wide ? 24 : 12
+/** The lens that opens into the search field. */
+function SearchBox() {
+  const open = app.section === 'Search'
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (open) input.current?.focus() }, [open])
   return (
-    <div className="safe" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: `${wide ? 14 : 10}px ${pad}px 0` }}>
-        <div style={{ flex: 1, color: 'var(--text)', fontSize: 14, lineHeight: '20px', fontWeight: 600, letterSpacing: 1 }}>D Vision</div>
-        {wide && <MetroClock />}
-      </div>
-      <div role="tablist" style={{ display: 'flex', overflow: 'hidden', padding: `0 ${pad}px`, flexShrink: 0, touchAction: 'pan-y' }}
-        onPointerDown={(e) => { x0.current = e.clientX }}
-        onPointerUp={(e) => {
-          const dx = x0.current == null ? 0 : e.clientX - x0.current
-          x0.current = null
-          if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
-        }}
-        onKeyDown={(e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1) }}>
-        {ordered.map((s) => {
-          const selected = s === app.section
-          return (
-            <motion.div key={s} layout="position" transition={tween(300)} role="tab" aria-selected={selected} tabIndex={0}
-              onClick={() => go(s)} onKeyDown={(e) => { if (e.key === 'Enter') go(s) }}
-              style={{ flexShrink: 0, marginRight: wide ? 28 : 20, cursor: 'pointer', outline: 'none', whiteSpace: 'nowrap',
-                fontSize: wide ? 56 : 42, lineHeight: wide ? '76px' : '58px', fontWeight: 300, letterSpacing: -1,
-                color: selected ? 'var(--text)' : 'var(--text3)', transition: 'color 200ms' }}>
-              {pivotLabel[s]}
-            </motion.div>
-          )
-        })}
-      </div>
-      <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column', padding: `8px ${pad}px 0` }}>
-        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
-          <motion.div key={app.section} custom={dir}
-            variants={{ in: (d: number) => ({ x: 80 * d, opacity: 0 }), on: { x: 0, opacity: 1 }, out: (d: number) => ({ x: -80 * d, opacity: 0 }) }}
-            initial="in" animate="on" exit="out" transition={{ type: 'tween', duration: 0.28, ease: [0.1, 0.9, 0.2, 1] }}
-            style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            <Content />
-          </motion.div>
-        </AnimatePresence>
-      </div>
+    <div className={'nx-search' + (open ? ' open' : '')}>
+      <button type="button" aria-label="Cerca" title="Cerca" style={{ display: 'flex' }} onClick={() => (open ? input.current?.focus() : setSection('Search'))}><Icon name="search" /></button>
+      <input ref={input} type="search" value={app.searchQuery} tabIndex={open ? 0 : -1} placeholder="Titoli, canali, generi" aria-label="Cerca titoli, canali e generi" onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); back() } }} />
+      <button type="button" aria-label="Chiudi la ricerca" tabIndex={open ? 0 : -1} style={{ display: 'flex' }} onClick={() => { if (app.searchQuery) { setQuery(''); input.current?.focus() } else back() }}><Icon name="close" size={22} /></button>
     </div>
   )
 }
 
-function MetroClock() {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000)
-    return () => clearInterval(t)
-  }, [])
-  return <div style={{ color: 'var(--text)', fontSize: 14, lineHeight: '20px', fontWeight: 300 }}>{timeFmt.format(now)}</div>
-}
-
-/** M3 NavigationBar: 80 dp, pill indicator 64×32 in Accent, labels 11 sp. Modern UI: no pill, accent icon, lowercase labels. */
-function NavBar({ metro }: { metro: boolean }) {
+function Account() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useOutside(ref, open, () => setOpen(false))
+  const me = app.profiles.find((p) => p.id === app.profile)
+  const item = (icon: IconName, text: string, run: () => void) => <button type="button" onClick={() => { setOpen(false); run() }}><Icon name={icon} color="var(--soft)" />{text}</button>
   return (
-    <div className="nav-pad" style={{ background: 'var(--panel)', flexShrink: 0 }}>
-      <div style={{ display: 'flex', height: 80 }}>
-        {sectionList().map((s) => {
-          const selected = app.section === s
-          const label = navLabel(s)
-          return (
-            <div key={s} role="tab" aria-selected={selected} tabIndex={0} onClick={() => pick(s)}
-              onKeyDown={(e) => { if (e.key === 'Enter') pick(s) }}
-              style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer' }}>
-              <div style={{ position: 'relative', width: 64, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <motion.div initial={false} animate={{ opacity: selected && !metro ? 1 : 0, scaleX: selected ? 1 : 0.5 }} transition={tween(100)}
-                  style={{ position: 'absolute', inset: 0, borderRadius: 16, background: 'var(--accent)' }} />
-                <Icon name={icons[s]} color={selected ? (metro ? 'var(--accent)' : 'var(--onAccent)') : 'var(--text2)'} style={{ position: 'relative' }} />
-              </div>
-              <div style={{ fontSize: 11, lineHeight: '16px', fontWeight: 500, whiteSpace: 'nowrap', color: selected ? 'var(--text)' : 'var(--text2)' }}>{metro ? label.toLowerCase() : label}</div>
-            </div>
-          )
-        })}
-      </div>
+    <div ref={ref} className={'nx-account' + (open ? ' open' : '')}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true) }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false) }}>
+      <button type="button" aria-label="Account" aria-expanded={open} onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') setOpen(!open) }}>
+        <Avatar profile={me} size={32} /><Icon name="arrow_drop_down" size={20} />
+      </button>
+      {open && (
+        <div className="nx-drop">
+          {app.profiles.filter((p) => p.id !== app.profile).map((p) => (
+            <button type="button" key={p.id} onClick={() => { setOpen(false); if (p.hasPin) chooseProfile(true); else switchProfile(p.id).catch((e: Error) => toast(e.message)) }}><Avatar profile={p} size={32} /><span className="ellipsis">{p.name}</span></button>
+          ))}
+          {item('edit', 'Gestisci i profili', manageProfiles)}
+          {item('settings', 'Impostazioni', () => setSection('Settings'))}
+          <hr />
+          {item('logout', 'Esci da D Vision', logout)}
+        </div>
+      )}
     </div>
   )
 }
 
-/** Short labels: "Film e serie" would wrap on two lines. */
-const navLabel = (s: Section) => s === 'Live' ? 'TV' : s === 'Settings' ? 'Altro' : s === 'Discover' ? 'Film/serie' : s === 'MyList' ? 'Lista' : sectionTitle[s]
-
-/** Dueffe: the bar of Dueffe Home. Floating, the gold indicator stretches like a drop toward the new item (styles.css .df-nav). */
-function DueffeNavBar() {
-  const list = sectionList()
-  const i = Math.max(0, list.indexOf(app.section))
-  const prev = useRef(i)
-  const dir = i > prev.current ? 'right' : i < prev.current ? 'left' : ''
-  useEffect(() => { prev.current = i }, [i])
-  const n = list.length
+function PhoneHeader({ solid }: { solid: boolean }) {
+  const { section } = app
+  const me = app.profiles.find((p) => p.id === app.profile)
+  const kind = section === 'Movies' || section === 'Series'
   return (
-    <div className="nav-pad" style={{ flexShrink: 0 }}>
-      <div className="df-nav" role="tablist">
-        <div className={`df-nav-ind ${dir}`} style={{ left: `calc(6px + (100% - 12px) * ${i / n})`, right: `calc(6px + (100% - 12px) * ${(n - i - 1) / n})` }} />
-        {list.map((s) => (
-          <div key={s} role="tab" aria-selected={app.section === s} tabIndex={0} className={app.section === s ? 'on' : ''}
-            onClick={() => pick(s)} onKeyDown={(e) => { if (e.key === 'Enter') pick(s) }}>
-            <Icon name={icons[s]} color="currentColor" />
-            <span>{navLabel(s)}</span>
-          </div>
+    <header className={'nx-head' + (solid ? ' solid' : '')}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+        <div className="ellipsis" style={{ flex: 1, fontSize: 22, lineHeight: '30px', fontWeight: 700 }}>
+          {section === 'Discover' || kind ? (me && app.profiles.length > 1 ? `Per ${me.name}` : 'D Vision') : sectionTitle[section]}
+        </div>
+        <button type="button" aria-label="Cerca" style={{ display: 'flex' }} onClick={() => setSection('Search')}><Icon name="search" size={27} /></button>
+        <Account />
+      </div>
+      <div className="nx-chips">
+        {kind && <button type="button" className="nx-chip" aria-label="Torna alla home" style={{ padding: '0 7px' }} onClick={() => setSection('Discover')}><Icon name="close" size={18} /></button>}
+        {(['Series', 'Movies', 'Live'] as Section[]).filter((s) => !kind || s === section).map((s) => (
+          <button type="button" key={s} className={'nx-chip' + (section === s ? ' on' : '')} onClick={() => pick(s)}>{sectionTitle[s]}</button>
         ))}
       </div>
-    </div>
+    </header>
   )
 }
 
-function SideNav() {
+function BottomBar() {
+  const tabs: [Section, IconName, string][] = [['Discover', 'home', 'Home'], ['Live', 'tv', 'Canali live'], ['New', 'local_fire_department', 'Nuovi e popolari'], ['MyList', 'video_library', 'Il mio D Vision']]
+  const at: Section = app.section === 'Movies' || app.section === 'Series' ? 'Discover' : app.section
   return (
-    <div style={{ width: 220, flexShrink: 0, height: '100%', background: 'var(--panel)', padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', padding: '8px 0 18px 6px' }}>
-        <img src="/logo.png" alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
-        <div style={{ marginLeft: 10, color: 'var(--text)', fontWeight: 700, fontSize: 19, lineHeight: '24px' }}>D Vision</div>
-      </div>
-      {sectionList().map((s) => {
-        const selected = app.section === s
-        return (
-          <Clickable key={s} onClick={() => pick(s)} background={selected ? 'var(--accentSoft)' : 'transparent'}
-            style={{ display: 'flex', alignItems: 'center', padding: '12px 14px' }}>
-            <Icon name={icons[s]} size={22} color={selected ? 'var(--accent)' : 'var(--text2)'} />
-            <div style={{ marginLeft: 12, color: selected ? 'var(--text)' : 'var(--text2)', fontWeight: selected ? 600 : 400 }}>{sectionTitle[s]}</div>
-          </Clickable>
-        )
-      })}
-      <div style={{ flex: 1 }} />
-      <Clock />
-    </div>
-  )
-}
-
-const timeFmt = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' })
-const dateFmt = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
-
-export function Clock() {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000)
-    return () => clearInterval(t)
-  }, [])
-  const date = dateFmt.format(now)
-  return (
-    <div style={{ padding: 6 }}>
-      <div style={{ color: 'var(--text)', fontSize: 24, lineHeight: '32px', fontWeight: 700 }}>{timeFmt.format(now)}</div>
-      <div style={{ color: 'var(--text2)', fontSize: 12, lineHeight: '16px' }}>{date[0].toUpperCase() + date.slice(1)}</div>
-    </div>
+    <nav className="nx-bar">
+      {tabs.map(([s, icon, text]) => <button type="button" key={s} className={at === s ? 'on' : ''} aria-current={at === s ? 'page' : undefined} onClick={() => pick(s)}><Icon name={icon} />{text}</button>)}
+    </nav>
   )
 }

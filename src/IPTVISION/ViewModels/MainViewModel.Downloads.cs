@@ -12,8 +12,6 @@ public sealed partial class MainViewModel
 {
     public DownloadService DownloadService { get; } = new();
 
-    [ObservableProperty] private bool _isDownloadsOpen;
-
     public bool HasDownloads => DownloadService.Items.Count > 0;
     public bool HasActiveDownloads => DownloadService.Items.Any(i => i.State is DownloadState.Queued or DownloadState.Running);
 
@@ -36,19 +34,6 @@ public sealed partial class MainViewModel
         };
         // Download rimasti a metà alla chiusura: ripartono da dove erano arrivati (all'avvio, StartupAsync).
     }
-
-    partial void OnIsDownloadsOpenChanged(bool value)
-    {
-        if (value) { IsSettingsOpen = false; OnPropertyChanged(nameof(DownloadsSummary)); }
-    }
-
-    partial void OnIsSettingsOpenChanged(bool value)
-    {
-        if (value) { IsDownloadsOpen = false; RefreshSavedLists(); }
-    }
-
-    [RelayCommand]
-    private void ToggleDownloads() => IsDownloadsOpen = !IsDownloadsOpen;
 
     /// <summary>Scarica film, episodi o (per una serie) tutti gli episodi. Restituisce false se non c'è niente da scaricare.</summary>
     public void Download(object? item)

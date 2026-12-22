@@ -25,6 +25,7 @@ import com.carellice.iptvision.data.Episode
 import com.carellice.iptvision.data.Log
 import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.PositionStore
+import com.carellice.iptvision.data.AvatarGroup
 import com.carellice.iptvision.data.Profile
 import com.carellice.iptvision.data.Profiles
 import com.carellice.iptvision.data.SavedList
@@ -81,6 +82,8 @@ sealed interface Screen {
     data object Home : Screen
     data class MovieDetail(val movie: Movie) : Screen
     data class SeriesDetail(val series: Series) : Screen
+    /** Solo telefono: la scheda di un canale con la sua guida. */
+    data class ChannelDetail(val channel: Channel, val playlist: List<Channel>) : Screen
     data object Player : Screen
 }
 
@@ -108,6 +111,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             !app.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
     }
+
+    /** Telefono e tablet: pagine, schede e player come l'app di Netflix (ui/Phone*.kt). */
+    val isTouch get() = !isTv
+
+    /** La sezione da cui si parte e a cui torna Indietro. */
+    private val homeSection get() = Section.Discover
 
     val settings = Settings(app, defaultAutoPlay = isTv)
     val positions = PositionStore(File(app.filesDir, "positions.json"))
@@ -148,8 +157,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tmdbRows = null
         tmdbJob?.cancel(); tmdbJob = null
         discoverOpen = null
-        if (hasTmdb && (section == Section.Movies || section == Section.Series)) section = Section.Discover
-        else if (!hasTmdb && (section == Section.Discover || section == Section.MyList)) section = Section.Movies
     }
 
     /** Le righe di TMDB, chieste una volta per chiave. */
@@ -187,7 +194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Navigazione ----------
     val stack = mutableStateListOf<Screen>(if (settings.account != null) Screen.Home else Screen.Login)
     val screen: Screen get() = stack.last()
-    private var sectionState by mutableStateOf(Section.Live)
+    private var sectionState by mutableStateOf(homeSection)
     /** Sezione aperta. */
     var section: Section
         get() = sectionState
@@ -211,17 +218,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (stack.size > 1) {
             val top = stack.removeAt(stack.lastIndex)
             if (top == Screen.Player) leavePlayer()
+            // Da un titolo simile si torna alla scheda di prima: i suoi dati si rileggono.
+            else when (val s = stack.last()) {
+                is Screen.MovieDetail -> loadMovieInfo(s.movie)
+                is Screen.SeriesDetail -> loadSeriesInfo(s.series)
+                else -> {}
+            }
             // Dal titolo aperto dai consigli si torna all'elenco dei consigli, non da capo.
             if (top === quizReturn) { quizReturn = null; quizOpen = true }
             return true
         }
         if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { closeCategory(section); return true }
-        // TV, "Film e serie": Indietro riapre il menu a sinistra; un altro Indietro torna alla TV in diretta.
-        if (isTv && screen == Screen.Home && (section == Section.Discover || section == Section.MyList) && !menuFocused) { focusMenu++; return true }
-        if (screen == Screen.Home && section != Section.Live) {
-            section = Section.Live
-            // TV: il focus era nella sezione appena chiusa (es. Impostazioni); senza rimetterlo nel menu il telecomando non muove più niente.
-            if (isTv && !menuFocused) focusMenu++
+        if (screen == Screen.Home && section != homeSection) {
+            section = if (section == Section.Settings || section == Section.Downloads) Section.MyList else homeSection
             return true
         }
         return false
@@ -230,7 +239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** C'è qualcosa da chiudere con Indietro prima di uscire dall'app. */
     val canGoBack: Boolean
         get() = stack.size > 1 ||
-            (screen == Screen.Home && ((openCategory(section) != null && !categoryLocked(section)) || section != Section.Live))
+            (screen == Screen.Home && ((openCategory(section) != null && !categoryLocked(section)) || section != homeSection))
 
     // ---------- Stato ----------
     var status by mutableStateOf<String?>(null); private set
@@ -248,15 +257,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var seriesProgress by mutableStateOf<Pair<Long, Long>?>(null); private set
     /** Film o serie che si aggiornano in sottofondo: la lista salvata resta a schermo. */
     var catalogUpdating by mutableStateOf(0); private set
-    /** TV: il menu a sinistra ha il focus. */
-    var menuFocused = false
-    /** TV: cresce quando il menu a sinistra deve prendere il focus (e aprirsi). */
-    var focusMenu by mutableStateOf(0); private set
-    /** TV: sezione appena scelta dal menu, il focus deve passare ai contenuti (lo prende la sezione, se sa dove). */
-    var focusContent by mutableStateOf(false)
-    /** TV: ultimo tasto premuto e ultimo ◀ (il menu si apre solo se ci si va con ◀ o lo chiede l'app). */
-    var lastKeyAt = 0L
-    var lastLeftAt = 0L
     /** Messaggio breve da mostrare una volta (es. "12 film nuovi"). */
     var notice by mutableStateOf<String?>(null)
     /** Liste da riscaricare anche se la copia salvata è recente ("Aggiorna"). */
@@ -279,14 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         else -> null
     }
 
-    /** L'ultima categoria aperta per sezione: tornando all'elenco il focus riparte da lì. */
-    val lastCategory = HashMap<Section, String>()
-
-    /** L'ultimo film o serie aperto per sezione: tornando dalla scheda il focus riparte da lì, non dal primo. */
-    val lastEntry = HashMap<Section, Any>()
-
     fun openCategory(s: Section, id: String) {
-        lastCategory[s] = id
         when (s) {
             Section.Live -> { liveOpen = id; settings.lastCategoryId = id }
             Section.Movies -> moviesOpen = id
@@ -310,7 +303,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var sorts by mutableStateOf(Section.entries.associateWith { s ->
         settings.sort(s.name)?.let { v -> ListSort.entries.firstOrNull { it.name == v } } ?: ListSort.Default
     })
-    private var grids by mutableStateOf(Section.entries.associateWith { settings.isGrid(it.name) })
 
     fun sortOf(s: Section): ListSort = sorts[s] ?: ListSort.Default
     fun setSort(s: Section, value: ListSort) {
@@ -318,6 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings.setSort(s.name, value.name)
     }
 
+    private var grids by mutableStateOf(Section.entries.associateWith { settings.isGrid(it.name) })
     fun isGrid(s: Section): Boolean = grids[s] == true
     fun setGrid(s: Section, value: Boolean) {
         grids = grids + (s to value)
@@ -335,8 +328,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var settingsVersion by mutableIntStateOf(0); private set
     /** Cresce a ogni tocco nel menu sulla sezione già aperta: le liste tornano in cima. */
     var scrollTop by mutableIntStateOf(0); private set
-    /** Sulla TV, con un elenco scorso a lungo: Indietro lo riporta in cima invece di chiuderlo (vedi BackToTop). */
-    var backToTop by mutableStateOf<(() -> Unit)?>(null)
 
     /** Dal menu: apre la sezione, oppure torna in cima se è già quella aperta. */
     fun selectSection(s: Section) {
@@ -418,7 +409,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 settings.username = username
                 settings.password = password
                 stack.clear(); stack.add(Screen.Home)
-                section = Section.Live
+                section = homeSection
                 openAccount(account, autoPlay = false)
             } catch (e: XtreamException) {
                 loginError = e.message
@@ -1056,6 +1047,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         serverSyncedAt = System.currentTimeMillis()
         if (synchronized(pendingOps) { pendingOps.isNotEmpty() }) return // prima partono le nostre
         settings.homeRevision = o.optInt("revision", -1)
+        // Nomi e immagini cambiati da un altro dispositivo.
+        if (o.has("profiles")) profiles = Profiles.from(o).list
         val favs = o.optJSONArray("favorites")
         favorites = (0 until (favs?.length() ?: 0)).map { favs!!.getInt(it) }.toSet()
         settings.favorites = favorites
@@ -1073,6 +1066,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Chi guarda?": "start" all'apertura (si deve scegliere), "switch" dalle impostazioni (si può annullare). */
     var profilePicker by mutableStateOf<String?>(null); private set
     var profileError by mutableStateOf<String?>(null)
+    /** Telefono: "Gestisci i profili" apre la scelta con le matite. */
+    var managingProfiles = false
     var profileBusy by mutableStateOf(false); private set
     /** All'apertura, finché non si sa se ci sono più profili: blocca la ripresa automatica del canale. */
     // Dichiarata dopo init (che chiama loadProfiles): il valore iniziale si calcola qui, non in loadProfiles.
@@ -1144,6 +1139,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeProfile(p: Profile, pin: String, onDone: () -> Unit) = profileCall(onDone) { url, token -> ServerApi.removeProfile(url, token, p.id, pin) }
+
+    var avatars by mutableStateOf<List<AvatarGroup>?>(null); private set
+    fun avatarUrl(id: String) = "${settings.homeServer}/avatars/$id.jpg"
+
+    fun loadAvatars() {
+        if (avatars != null) return
+        val url = settings.homeServer ?: return
+        viewModelScope.launch {
+            try { avatars = ServerApi.avatars(url, settings.password ?: "") } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                profileError = (e as? ServerException)?.message ?: "Immagini non disponibili."
+            }
+        }
+    }
+
+    fun setAvatar(id: Int, avatar: String, onDone: () -> Unit) = profileCall(onDone) { url, token -> ServerApi.setAvatar(url, token, id, avatar) }
 
     private fun profileCall(onDone: () -> Unit, work: suspend (String, String) -> Profiles) {
         val url = settings.homeServer ?: return
@@ -1245,7 +1255,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         stack.add(Screen.Home)
-        section = Section.Live
+        section = homeSection
         openAccount(account, autoPlay = false)
     }
 
@@ -1391,10 +1401,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openMovie(m: Movie) {
-        vodInfo = null
         push(Screen.MovieDetail(m))
+        loadMovieInfo(m)
+    }
+
+    /** Una scheda alla volta: aprendone un'altra la richiesta di prima si annulla. */
+    private var infoJob: Job? = null
+
+    private fun loadMovieInfo(m: Movie) {
+        infoJob?.cancel()
+        vodInfo = null
         val c = client ?: return
-        viewModelScope.launch {
+        infoJob = viewModelScope.launch {
             vodInfo = try { c.vodInfo(m.streamId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         }
     }
@@ -1444,20 +1462,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSeries(s: Series) {
-        seriesInfo = null
         push(Screen.SeriesDetail(s))
+        loadSeriesInfo(s)
+    }
+
+    private fun loadSeriesInfo(s: Series) {
+        infoJob?.cancel()
+        seriesInfo = null
         val c = client ?: return
         seriesInfoLoading = true
         // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
         series?.items.orEmpty().filter { it.variantKey == s.variantKey && it.seriesId != s.seriesId && it.seriesId !in versionInfo }.forEach { o ->
             viewModelScope.launch { runCatching { c.seriesInfo(o.seriesId) }.getOrNull()?.let { versionInfo[o.seriesId] = it } }
         }
-        viewModelScope.launch {
+        infoJob = viewModelScope.launch {
             try {
                 seriesInfo = c.seriesInfo(s.seriesId)
+                seriesInfoLoading = false
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = "Impossibile caricare gli episodi."
-            } finally { seriesInfoLoading = false }
+                seriesInfoLoading = false
+            }
+        }
+    }
+
+    /** Riproduce subito la serie, dall'episodio a cui si era rimasti. */
+    fun playSeries(s: Series) {
+        val c = client ?: return
+        viewModelScope.launch {
+            val eps = try { c.seriesInfo(s.seriesId).episodes } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            val ep = resumeEpisode(eps, s.seriesId)
+            if (ep != null) playEpisode(s, ep, eps) else notice = "Episodi non disponibili."
         }
     }
 

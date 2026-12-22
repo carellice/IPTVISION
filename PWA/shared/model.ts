@@ -96,6 +96,8 @@ export type UserState = {
   /** "La mia lista": films ("m:{id}") and series ("s:{id}") with when they were added. */
   myList: Record<string, number>
   hideAdult: boolean
+  /** Profiles of the account, with the names and pictures chosen on any device. */
+  profiles?: { id: number; name: string; hasPin: boolean; pinLength?: number; avatar?: string }[]
   /** TMDB key of the account, for "Film e serie" on every device; absent if it was never set. */
   tmdbKey?: string
   /** The IPTV account is set (its password never leaves the server). */

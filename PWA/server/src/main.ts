@@ -163,7 +163,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
   const file = join(publicDir, clean)
   if (file.startsWith(publicDir) && clean && existsSync(file) && statSync(file).isFile()) {
     const immutable = clean.startsWith('assets')
-    sendFile(req, res, file, immutable ? 'public, max-age=31536000, immutable' : 'no-cache')
+    sendFile(req, res, file, immutable ? 'public, max-age=31536000, immutable' : /^avatars.*\.jpg$/.test(clean) ? 'public, max-age=604800' : 'no-cache')
     return
   }
   const index = join(publicDir, 'index.html')
@@ -249,6 +249,9 @@ route('DELETE', '/api/devices/:id', (_req, res, p, _u, user) => {
 
 // --- profiles: favorites, "Continua a guardare" and "La mia lista" of each person ---------------------
 
+/** The state with the profiles of the account, so names and pictures changed elsewhere arrive with it. */
+const stateView = (user: accounts.User) => ({ ...data.state(), profiles: profiles.profiles(user.username) })
+
 const profilesView = (user: accounts.User) => ({ current: user.profile, profiles: profiles.profiles(user.username) })
 
 route('GET', '/api/profiles', (_req, res, _p, _u, user) => json(res, 200, profilesView(user)))
@@ -282,6 +285,15 @@ route('POST', '/api/profiles/:id', async (req, res, p, _u, user) => {
   json(res, 200, profilesView(user))
 })
 
+/** Picture of any profile without a PIN, or of the one in use. */
+route('POST', '/api/profiles/:id/avatar', async (req, res, p, _u, user) => {
+  const id = Number(p[0])
+  const avatar = String((await readJson<{ avatar?: string }>(req)).avatar ?? '')
+  if (avatar && !(/^[a-z0-9-]+\/[a-z0-9-]+$/.test(avatar) && existsSync(join(publicDir, 'avatars', `${avatar}.jpg`)))) throw new HttpError(400, 'Immagine non trovata.')
+  accountCall(() => profiles.setAvatar(user.username, id, avatar, id === user.profile))
+  json(res, 200, profilesView(user))
+})
+
 route('POST', '/api/profiles/:id/delete', async (req, res, p, _u, user) => {
   const id = Number(p[0])
   if (id === user.profile) throw new HttpError(400, 'Passa a un altro profilo prima di eliminare questo.')
@@ -302,19 +314,19 @@ route('GET', '/api/speedtest/down', (_req, res, _p, url) => sendNoise(res, intPa
 // --- favorites and positions, shared by the browser and the native apps ---------------------------
 
 /** Favorites, positions, watched, last episodes; "unchanged" when the client has this revision already. */
-route('GET', '/api/state', (_req, res, _p, url) => {
+route('GET', '/api/state', (_req, res, _p, url, user) => {
   const rev = data.revision()
   if (url.searchParams.get('since') === String(rev)) {
     json(res, 200, { revision: rev, unchanged: true })
     return
   }
-  json(res, 200, data.state())
+  json(res, 200, stateView(user))
 })
 
-route('POST', '/api/ops', async (req, res) => {
+route('POST', '/api/ops', async (req, res, _p, _u, user) => {
   const { ops } = await readJson<{ ops?: Op[] }>(req)
   data.applyOps(ops ?? [])
-  json(res, 200, data.state())
+  json(res, 200, stateView(user))
 })
 
 /** The favorites and positions a native app had before connecting: added to the server's. */

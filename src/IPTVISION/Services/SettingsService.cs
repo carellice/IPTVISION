@@ -46,7 +46,6 @@ public sealed class AppSettings
     public double? WinWidth { get; set; }
     public double? WinHeight { get; set; }
     public bool WinMaximized { get; set; }
-    public bool PanelVisible { get; set; } = true;
 
     /// <summary>Indirizzo del server di casa (IPTVISION su CasaOS); null = il programma parla direttamente col provider.</summary>
     public string? HomeServer { get; set; }

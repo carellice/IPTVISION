@@ -328,7 +328,8 @@ export class PlayerController {
     if (this.userPaused) { this.lastProgressAt = Date.now(); return }
     const buffered = video.buffered.length ? video.buffered.end(video.buffered.length - 1) * 1000 : 0
     const starved = this.isLive && pos > buffered + 3000
-    if (!video.paused && pos !== this.lastPos && !starved) {
+    // readyState: before the first data the position is 0, not yet a progress.
+    if (!video.paused && video.readyState > 2 && pos !== this.lastPos && !starved) {
       this.lastPos = pos
       this.lastProgressAt = Date.now()
       if (this.videoFrozen(video)) {

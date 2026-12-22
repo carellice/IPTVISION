@@ -1,39 +1,81 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../lib/api.ts'
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import type { Channel, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
-import { clock, episodeLabel, episodeTitle, formatTime } from '../../../shared/text.ts'
-import { ActionButton, Artwork, Badge, Clickable, Icon, type IconName, ProgressLine, Spinner } from '../components/ui.tsx'
-import { spring } from '../components/motion.ts'
+import { episodeDuration, episodeLabel, episodeTitle, formatTime } from '../../../shared/text.ts'
+import { ChannelLogo, Pic } from '../components/cards.tsx'
+import { Clickable, Icon, type IconName, Spinner } from '../components/ui.tsx'
+import { api } from '../lib/api.ts'
 import {
-  addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, playChannel, playChannelNumber, playEpisodeOffset, player, setLiveQuality, toggleFavorite, useApp, zap,
+  addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, playChannel, playChannelNumber, playEpisode, playEpisodeOffset, player, progress, setLiveQuality,
+  toggleFavorite, useApp, zap,
 } from '../lib/app.ts'
+import { hasTmdb, img, useLookup } from '../lib/tmdb.ts'
 
-// ui/PlayerScreen.kt: full screen video, info and controls overlays that hide by themselves,
-// the channel list on the left, audio tracks and the next episode card.
+// Full screen video with the controls of the streaming players: the bar with the time left, everything on one line under it,
+// the panels (episodes or channels, audio, speed) above their button, "Stai guardando" when it stays in pause.
 
-type Overlay = 'None' | 'Info' | 'Controls'
+type Pop = 'next' | 'list' | 'audio' | 'speed' | null
+const VOLUME = 'iptvision.volume'
+
+/** Outline controls, drawn for this screen: the icon font has only the filled ones. */
+const ten = '<text x="12" y="15.4" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" stroke="none">10</text>'
+const speaker = '<path d="M1.2 8.4h4.5L11.2 3.6v16.8l-5.5-4.8H1.2z"/>'
+const glyphs: Partial<Record<IconName, string>> = {
+  play_arrow: '<path fill="currentColor" d="M5 3.6v16.8L20 12z"/>',
+  pause: '<path stroke="none" fill="currentColor" d="M3.8 2.7h6.5v18.6H3.8zM13.7 2.7h6.5v18.6h-6.5z"/>',
+  replay_10: '<path d="M3 7.2A10 10 0 1 0 8 2.9M2.6 1.4v5.8h5.8"/>' + ten,
+  forward_10: '<path d="M21 7.2A10 10 0 1 1 16 2.9M21.4 1.4v5.8h-5.8"/>' + ten,
+  volume_up: speaker + '<path d="M14 8.8a4.6 4.6 0 0 1 0 6.4M17 6.2a8.4 8.4 0 0 1 0 11.6M20 3.6a12 12 0 0 1 0 16.8"/>',
+  volume_off: speaker + '<path d="M14.6 8.6l6.8 6.8M21.4 8.6l-6.8 6.8"/>',
+  skip_next: '<path d="M2.8 3.8v16.4L16.6 12zM20.9 2.8v18.4"/>',
+  video_library: '<path d="M1.2 12h14.6v8.6H1.2zM5 8.4V8h14.6v8.4h-.4M8.6 4.4V4h14.2v8.6h-.4"/>',
+  subtitles: '<path d="M1.6 3.4h20.8v14.4h-4.2v3.6l-4.4-3.6H1.6zM5 8.6h6M13 8.6h6M5 12.6h3.4M10.4 12.6H19"/>',
+  speed: '<path d="M5.2 20.4a10.6 10.6 0 1 1 13.6 0M12 13.6l4.8-4.8"/>',
+  fullscreen: '<path d="M1.2 8.4V3.6h6M16.8 3.6h6v4.8M22.8 15.6v4.8h-6M7.2 20.4h-6v-4.8"/>',
+  fullscreen_exit: '<path d="M7.2 3.6v4.8h-6M22.8 8.4h-6V3.6M16.8 20.4v-4.8h6M1.2 15.6h6v4.8"/>',
+  arrow_back: '<path d="M21.4 12H3.4M10.6 4.4L3 12l7.6 7.6"/>',
+  info_outline: '<circle cx="12" cy="12" r="10"/><path d="M12 10.6v6.6M12 6.4v2.2"/>',
+  keyboard_arrow_up: '<path d="M3.6 16.4L12 8l8.4 8.4"/>',
+  keyboard_arrow_down: '<path d="M3.6 7.6L12 16l8.4-8.4"/>',
+  list: '<path d="M1.6 5h20.8M1.6 12h20.8M1.6 19h20.8"/>',
+}
+const Glyph = ({ name }: { name: IconName }) => glyphs[name]
+  ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden dangerouslySetInnerHTML={{ __html: glyphs[name] }} />
+  : <Icon name={name} />
+
+const coarse = () => matchMedia('(pointer: coarse)').matches
 
 export function Player() {
   useApp()
   const p = app.playing
   const video = useRef<HTMLVideoElement>(null)
-  const root = useRef<HTMLDivElement>(null)
-  const [overlay, setOverlay] = useState<Overlay>('Info')
-  const [interaction, setInteraction] = useState(0)
-  const [panel, setPanel] = useState(false)
-  const [tracks, setTracks] = useState(false)
+  const [ui, setUi] = useState(true)
+  const [touched, setTouched] = useState(0)
+  const [pop, setPop] = useState<Pop>(null)
   const [info, setInfo] = useState(false)
   const [digits, setDigits] = useState('')
+  const [flash, setFlash] = useState<{ n: number; icon: IconName } | null>(null)
   const [full, setFull] = useState(!!document.fullscreenElement)
+  const [volume, setVolume] = useState(() => Math.min(1, Math.max(0, Number(localStorage.getItem(VOLUME) ?? 1) || 0)))
+  const [speed, setSpeed] = useState(1)
+  const overPop = useRef(false)
   const live = p?.kind === 'Live'
+  const paused = player.state === 'Paused'
 
-  const show = useCallback((o: Overlay) => { setOverlay(o); setInteraction((n) => n + 1) }, [])
+  const show = useCallback(() => { setUi(true); setTouched((n) => n + 1) }, [])
+  const hide = useCallback(() => { setUi(false); setPop(null) }, [])
+  const blink = useCallback((icon: IconName) => setFlash((f) => ({ n: (f?.n ?? 0) + 1, icon })), [])
+  const toggle = useCallback(() => { blink(player.state === 'Paused' ? 'play_arrow' : 'pause'); player.togglePause(); show() }, [blink, show])
+  const skip = useCallback((s: number) => { player.seekBy(s * 1000); if (Math.abs(s) === 10) blink(s < 0 ? 'replay_10' : 'forward_10'); show() }, [blink, show])
 
   useEffect(() => {
     player.attach(video.current)
     return () => player.attach(null)
   }, [])
+  useEffect(() => { if (video.current) video.current.volume = volume; localStorage.setItem(VOLUME, String(volume)) }, [volume])
+  // A new source puts the rate back to the default one: both are set.
+  useEffect(() => { const v = video.current; if (v) { v.defaultPlaybackRate = live ? 1 : speed; v.playbackRate = live ? 1 : speed } }, [speed, live])
 
   // Phone: landscape and full screen while watching, like the native player.
   useEffect(() => {
@@ -69,15 +111,16 @@ export function Player() {
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
 
-  // The info shows at every change of channel or episode and goes away by itself.
+  // The controls show at every change of channel or episode and go away by themselves.
   const itemKey = p?.kind === 'Live' ? `c${p.channel.streamId}` : p?.kind === 'Film' ? p.movie.key : p?.kind === 'Ep' ? p.episode.id : ''
-  useEffect(() => { show('Info') }, [itemKey, show])
+  useEffect(show, [itemKey, show])
+  useEffect(() => { if (player.state === 'Reconnecting') show() }, [player.state, show])
   useEffect(() => {
-    if (overlay === 'None' || player.state !== 'Playing' || tracks) return
-    const t = setTimeout(() => setOverlay('None'), overlay === 'Info' ? 4000 : 6000)
-    return () => clearTimeout(t)
-  }, [overlay, interaction, player.state, tracks])
-  useEffect(() => { if (player.state === 'Reconnecting') show('Info') }, [player.state, show])
+    if (!ui || (player.state !== 'Playing' && player.state !== 'Paused')) return
+    const t = setInterval(() => { if (!overPop.current) hide() }, player.state === 'Paused' ? 6000 : 3500)
+    return () => clearInterval(t)
+  }, [ui, touched, player.state, pop, hide])
+  useEffect(() => { if (!pop) overPop.current = false }, [pop])
   useEffect(() => {
     if (!digits) return
     const t = setTimeout(() => {
@@ -88,95 +131,136 @@ export function Player() {
     return () => clearTimeout(t)
   }, [digits])
 
-  // Back closes the panels first, then the controls, then the player.
-  const state = useRef({ tracks, panel, overlay })
-  state.current = { tracks, panel, overlay }
+  // Back closes the panels first, then the player.
+  const open = useRef({ pop, info })
+  open.current = { pop, info }
   useEffect(() => addBackHandler(() => {
-    const s = state.current
-    if (s.tracks) { setTracks(false); return true }
-    if (s.panel) { setPanel(false); return true }
-    if (s.overlay === 'Controls') { setOverlay('None'); return true }
+    if (open.current.info) { setInfo(false); return true }
+    if (open.current.pop) { setPop(null); return true }
     return false
   }), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (state.current.tracks || state.current.panel) { if (e.key === 'Escape') { e.preventDefault(); history.back() } return }
       const k = e.key
-      const handled = () => e.preventDefault()
-      if (k === 'ArrowUp' || k === 'PageUp' || k === 'MediaTrackNext') { handled(); if (live) zap(+1); else if (k === 'ArrowUp') { player.seekBy(60_000); show('Info') } else playEpisodeOffset(+1) }
-      else if (k === 'ArrowDown' || k === 'PageDown' || k === 'MediaTrackPrevious') { handled(); if (live) zap(-1); else if (k === 'ArrowDown') { player.seekBy(-60_000); show('Info') } else playEpisodeOffset(-1) }
-      else if (k === 'ArrowLeft') { handled(); if (live) setPanel(true); else { player.seekBy(-10_000); show('Info') } }
-      else if (k === 'ArrowRight') { handled(); if (live) show('Info'); else { player.seekBy(10_000); show('Info') } }
-      else if (k === 'Enter') { handled(); show('Controls') }
-      else if (k === ' ' || k === 'MediaPlayPause') { handled(); player.togglePause(); show('Info') }
-      else if (k === 'i' || k === 'I') { handled(); setOverlay((o) => (o === 'None' ? 'Info' : 'None')) }
-      else if (k === 'Escape') { handled(); history.back() }
-      else if (k === 'f' || k === 'F') { handled(); toggleFull() }
-      else if (/^[0-9]$/.test(k) && live) { handled(); setDigits((d) => (d.length < 5 ? d + k : d)) }
+      const t = e.target as HTMLElement
+      if (k === 'Escape') { e.preventDefault(); history.back(); return }
+      if (open.current.info || t.tagName === 'INPUT') return
+      // The focused button keeps its own keys.
+      if ((k === 'Enter' || k === ' ') && t.closest('button')) { show(); return }
+      const run = (f: () => void) => { e.preventDefault(); f() }
+      if (k === 'ArrowUp') run(() => (live ? zap(+1) : skip(60)))
+      else if (k === 'ArrowDown') run(() => (live ? zap(-1) : skip(-60)))
+      else if (k === 'PageUp' || k === 'MediaTrackNext') run(() => (live ? zap(+1) : playEpisodeOffset(+1)))
+      else if (k === 'PageDown' || k === 'MediaTrackPrevious') run(() => (live ? zap(-1) : playEpisodeOffset(-1)))
+      else if (k === 'ArrowLeft') run(() => { if (live) { show(); setPop('list') } else skip(-10) })
+      else if (k === 'ArrowRight') run(() => (live ? show() : skip(10)))
+      else if (k === 'Enter') run(show)
+      else if (k === ' ' || k === 'MediaPlayPause') run(toggle)
+      else if (k === 'i' || k === 'I') run(() => setUi((o) => !o))
+      else if (k === 'm' || k === 'M') run(() => { setVolume((v) => (v > 0 ? 0 : 1)); show() })
+      else if (k === 'f' || k === 'F') run(toggleFull)
+      else if (/^[0-9]$/.test(k) && live) run(() => setDigits((d) => (d.length < 5 ? d + k : d)))
+      else if (k === 'Tab') show()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [live, show])
+  }, [live, show, skip, toggle])
 
   if (!p) return null
-  const busy = player.state === 'Connecting' || player.state === 'Buffering' || player.state === 'Reconnecting'
+  // Idle: the speed is being measured, or the versions looked up, before the stream opens.
+  const busy = (player.state === 'Idle' && app.nextEpisodeCountdown == null) || player.state === 'Connecting' || player.state === 'Buffering' || player.state === 'Reconnecting'
+  const touch = coarse()
+  const button = (icon: IconName, title: string, run: () => void, on = false) => <button type="button" className={'ib' + (on ? ' on' : '')} title={title} aria-label={title} onClick={() => { run(); setTouched((n) => n + 1) }}><Glyph name={icon} /></button>
+  /** The panels open under the pointer, or with a touch. */
+  const popButton = (id: Exclude<Pop, null>, icon: IconName, title: string) => <span data-pop onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPop(id) }}>{button(icon, title, () => setPop(touch && pop === id ? null : id), pop === id)}</span>
+  const close = () => setPop(null)
 
   return (
-    <div ref={root} className="player" style={{ position: 'absolute', inset: 0, background: '#000', overflow: 'hidden' }}
-      onClick={() => show(overlay === 'Controls' ? 'None' : 'Controls')}>
-      <video ref={video} playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+    <div className={'nx player nx-player' + (ui ? '' : ' idle')} onPointerMove={(e) => { if (e.pointerType === 'mouse') show() }}
+      onClick={() => { if (pop) close(); else if (touch) { if (ui) hide(); else show() } else toggle() }} onDoubleClick={() => { if (!touch) toggleFull() }}>
+      <video ref={video} playsInline />
+
+      <AnimatePresence>
+        {paused && !ui && !live && app.nextEpisodeCountdown == null && (
+          <motion.div key="idle" className="nx-idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+            <small>Stai guardando</small>
+            <b>{p.kind === 'Film' ? p.movie.name : p.series.name}</b>
+            {p.kind === 'Ep' && <><small style={{ color: '#fff' }}>{`Stagione ${p.episode.season}: Ep. ${p.episode.number} · ${episodeTitle(p.episode)}`}</small>{p.episode.plot && <p className="clamp4">{p.episode.plot}</p>}</>}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {busy && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-          <Spinner color="#fff" />
-          {player.state === 'Reconnecting' && (
-            <div style={{ marginTop: 12, color: '#fff', background: '#00000099', borderRadius: 8, padding: '6px 10px' }}>Riconnessione… tentativo {player.attempt}</div>
-          )}
+          <Spinner size={72} />
+          {player.state === 'Reconnecting' && <div style={{ marginTop: 16, background: '#00000099', borderRadius: 4, padding: '6px 12px' }}>Riconnessione… tentativo {player.attempt}</div>}
         </div>
       )}
-
-      {digits && (
-        <div className="safe" style={{ position: 'absolute', top: 0, right: 0, pointerEvents: 'none' }}>
-          <div style={{ margin: 28, color: '#fff', fontSize: 48, lineHeight: '56px', fontWeight: 700, background: '#000000AA', borderRadius: 12, padding: '6px 18px' }}>{digits}</div>
-        </div>
-      )}
+      {flash && !busy && <div key={flash.n} className="nx-flash"><Glyph name={flash.icon} /></div>}
+      {digits && <div style={{ position: 'absolute', top: 28, right: 28, fontSize: 48, lineHeight: '56px', fontWeight: 700, background: '#000000AA', borderRadius: 4, padding: '6px 18px', pointerEvents: 'none' }}>{digits}</div>}
 
       <AnimatePresence>
-        {overlay !== 'None' && (
-          <motion.div key="overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={spring()}
-            style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-            {/* Shades top and bottom to read the text on any picture. */}
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '35%', background: 'linear-gradient(#000000CC, transparent)' }} />
-            <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '55%', background: 'linear-gradient(transparent, #000000EE)' }} />
-            <TopBar full={full} onInfo={() => setInfo(true)} />
-            <div className="safe" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-              <div style={{ padding: '18px 28px', pointerEvents: 'auto' }} onClick={(e) => e.stopPropagation()}>
-                <InfoBlock />
-                {overlay === 'Controls' && (
-                  <div style={{ marginTop: 14 }}>
-                    <Controls onChannels={() => setPanel(true)} onTracks={() => setTracks(true)} onAny={() => setInteraction((n) => n + 1)} />
-                  </div>
-                )}
+        {ui && (
+          <motion.div key="ui" className="ui" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}
+            // The pointer leaves no focus on the buttons: Space keeps meaning play and pause.
+            onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() }}>
+            <div className="top" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+              {button('arrow_back', 'Indietro', () => back())}
+              {button('info_outline', 'Informazioni tecniche', () => setInfo(true))}
+            </div>
+            {touch && !busy && (
+              <div className="nx-center">
+                {live ? button('keyboard_arrow_down', 'Canale precedente', () => zap(-1)) : button('replay_10', 'Indietro 10 secondi', () => skip(-10))}
+                <span className="main">{button(paused ? 'play_arrow' : 'pause', paused ? 'Riproduci' : 'Pausa', toggle)}</span>
+                {live ? button('keyboard_arrow_up', 'Canale successivo', () => zap(+1)) : button('forward_10', 'Avanti 10 secondi', () => skip(10))}
+              </div>
+            )}
+            <div className="bottom" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+              {/* An open panel covers the bar: it keeps its place, hidden. */}
+              <div style={{ visibility: pop ? 'hidden' : undefined }}>{p.kind === 'Live' ? <LiveBar ch={p.channel} /> : <Seek video={video} onAny={show} />}</div>
+              <div className="ctl" onPointerOver={(e) => { if (e.pointerType === 'mouse' && (e.target as HTMLElement).closest('button:not([data-pop] *)')) close() }}>
+                <div>
+                  {!touch && <>
+                    {button(paused ? 'play_arrow' : 'pause', paused ? 'Riproduci' : 'Pausa', toggle)}
+                    {!live && button('replay_10', 'Indietro 10 secondi', () => skip(-10))}
+                    {!live && button('forward_10', 'Avanti 10 secondi', () => skip(10))}
+                    {live && button('keyboard_arrow_down', 'Canale precedente', () => zap(-1))}
+                    {live && button('keyboard_arrow_up', 'Canale successivo', () => zap(+1))}
+                    <div className="nx-vol">
+                      {button(volume > 0 ? 'volume_up' : 'volume_off', volume > 0 ? 'Disattiva audio' : 'Attiva audio', () => setVolume(volume > 0 ? 0 : 1))}
+                      <div className="v"><input type="range" aria-label="Volume" style={{ '--v': `${volume * 100}%` } as CSSProperties} min={0} max={1} step={0.05} value={volume} onChange={(e) => { setVolume(Number(e.target.value)); show() }} /></div>
+                    </div>
+                  </>}
+                </div>
+                <div className="what">
+                  {p.kind === 'Live' ? <><b>{p.channel.name}</b>{guideOf(p.channel)[0]?.title}</> : p.kind === 'Film' ? <b>{p.movie.name}</b>
+                    : <><b>{p.series.name}</b>{episodeLabel(p.episode)}<span>{episodeTitle(p.episode)}</span></>}
+                </div>
+                <div>
+                  {p.kind === 'Live' && button(app.favorites.has(p.channel.streamId) ? 'star' : 'star_border', 'Preferito', () => toggleFavorite(p.channel))}
+                  {p.kind === 'Ep' && nextEpisode() && <span data-pop onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPop('next') }}>{button('skip_next', 'Episodio successivo', () => { close(); playEpisodeOffset(+1) }, pop === 'next')}</span>}
+                  {p.kind !== 'Film' && popButton('list', p.kind === 'Live' ? 'list' : 'video_library', p.kind === 'Live' ? 'Canali' : 'Episodi')}
+                  {popButton('audio', 'subtitles', p.kind === 'Live' ? 'Qualità e audio' : 'Audio e sottotitoli')}
+                  {p.kind !== 'Live' && popButton('speed', 'speed', 'Velocità')}
+                  {button(full ? 'fullscreen_exit' : 'fullscreen', full ? 'Esci da schermo intero' : 'Schermo intero', toggleFull)}
+                </div>
               </div>
             </div>
+            {pop && (
+              <div className="nx-pp" onClick={(e) => e.stopPropagation()} onPointerEnter={() => { overPop.current = true }} onPointerLeave={() => { overPop.current = false }}>
+                {pop === 'next' && <NextPreview close={close} />}
+                {pop === 'list' && (p.kind === 'Live' ? <ChannelList close={close} /> : <EpisodeList close={close} />)}
+                {pop === 'audio' && <Tracks close={close} />}
+                {pop === 'speed' && <div className="cols"><div><h4>Velocità di riproduzione</h4>{[0.5, 0.75, 1, 1.25, 1.5].map((v) => <Option key={v} label={v === 1 ? '1x (normale)' : `${v}x`} on={v === speed} onClick={() => { setSpeed(v); close() }} />)}</div></div>}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {panel && p.kind === 'Live' && (
-          <motion.div key="panel" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={spring()}
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0 }} onClick={(e) => e.stopPropagation()}>
-            <ChannelPanel close={() => setPanel(false)} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {tracks && <TracksPanel close={() => setTracks(false)} />}
       {info && <InfoPanel close={() => setInfo(false)} />}
-
-      {app.nextEpisodeCountdown != null && <NextEpisodeCard seconds={app.nextEpisodeCountdown} />}
+      {app.nextEpisodeCountdown != null && <NextEpisode />}
     </div>
   )
 }
@@ -186,197 +270,159 @@ function toggleFull() {
   else document.documentElement.requestFullscreen?.().catch(() => {})
 }
 
-function TopBar({ full, onInfo }: { full: boolean; onInfo: () => void }) {
-  const p = app.playing!
-  const title = p.kind === 'Live' ? 'TV in diretta' : p.kind === 'Film' ? 'Film' : p.series.name
-  return (
-    <div className="safe" style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', padding: '12px 20px', pointerEvents: 'auto' }} onClick={(e) => e.stopPropagation()}>
-        <Clickable onClick={() => back()} title="Indietro" radius="50%" background="transparent" style={{ padding: 10 }}>
-          <Icon name="arrow_back" color="#fff" />
-        </Clickable>
-        <div style={{ width: 8 }} />
-        <div className="ellipsis" style={{ flex: 1, color: 'var(--text2)', fontSize: 14 }}>{title}</div>
-        <Clickable onClick={onInfo} title="Informazioni tecniche" radius="50%" background="transparent" style={{ padding: 8, marginRight: 8 }}>
-          <Icon name="info_outline" color="#fff" />
-        </Clickable>
-        {player.videoSize && <><Badge text={player.videoSize} /><div style={{ width: 12 }} /></>}
-        <Clickable onClick={toggleFull} title={full ? 'Esci da schermo intero' : 'Schermo intero'} radius="50%" background="transparent" style={{ padding: 8, marginRight: 8 }}>
-          <Icon name={full ? 'fullscreen_exit' : 'fullscreen'} color="#fff" />
-        </Clickable>
-        <div style={{ color: '#fff', fontSize: 20, fontWeight: 700 }}>{clock(Date.now() / 1000)}</div>
-      </div>
-    </div>
-  )
-}
-
-function InfoBlock() {
-  const p = app.playing!
-  if (p.kind === 'Live') {
-    const ch = p.channel
-    const [now, next] = guideOf(ch)
-    return (
-      <div style={{ display: 'flex', alignItems: 'center' }}>
-        <Artwork url={ch.logo} initials={ch.initials} fit="contain" fontSize={18} style={{ width: 96, height: 64, borderRadius: 10 }} />
-        <div style={{ flex: 1, minWidth: 0, marginLeft: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--live)', flexShrink: 0 }} />
-            <div style={{ width: 8 }} />
-            {ch.num > 0 && <div style={{ color: 'var(--text2)', fontSize: 18, marginRight: 10 }}>{ch.num}</div>}
-            <div className="ellipsis" style={{ color: '#fff', fontSize: 24, fontWeight: 700 }}>{ch.name}</div>
-            {app.favorites.has(ch.streamId) && <Icon name="star" size={20} color="var(--star)" style={{ marginLeft: 8 }} />}
-          </div>
-          {now && (
-            <>
-              <div className="ellipsis" style={{ color: 'var(--text)', fontSize: 15 }}>{`${timeRange(now)}  ${now.title}`}</div>
-              <ProgressLine progress={progressAt(now, Date.now() / 1000)} style={{ width: '50%', marginTop: 5 }} />
-            </>
-          )}
-          {next && <div className="ellipsis" style={{ color: 'var(--text2)', fontSize: 13, marginTop: 4 }}>{`Dopo: ${timeRange(next).split(' ')[0]}  ${next.title}`}</div>}
-        </div>
-      </div>
-    )
-  }
-  const title = p.kind === 'Film' ? p.movie.name : `${episodeLabel(p.episode)} · ${episodeTitle(p.episode)}`
-  const dur = player.durationMs
-  return (
-    <>
-      <div className="ellipsis" style={{ color: '#fff', fontSize: 22, fontWeight: 700 }}>{title}</div>
-      <div style={{ height: 8 }} />
-      <div style={{ display: 'flex', alignItems: 'center' }}>
-        <div style={{ color: 'var(--text)', fontSize: 13 }}>{formatTime(player.positionMs)}</div>
-        <ProgressLine progress={dur > 0 ? player.positionMs / dur : 0} height={4} style={{ flex: 1, margin: '0 12px' }} />
-        <div style={{ color: 'var(--text)', fontSize: 13 }}>{dur > 0 ? formatTime(dur) : '--:--'}</div>
-      </div>
-    </>
-  )
-}
-
-function Controls({ onChannels, onTracks, onAny }: { onChannels: () => void; onTracks: () => void; onAny: () => void }) {
-  const p = app.playing!
-  const paused = player.state === 'Paused'
-  const act = (f: () => void) => () => { onAny(); f() }
-  return (
-    <>
-      {p.kind !== 'Live' && player.durationMs > 0 && <Slider onAny={onAny} />}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {p.kind === 'Live' ? (
-          <>
-            <RoundButton icon="keyboard_arrow_down" title="Canale precedente" onClick={act(() => zap(-1))} />
-            <RoundButton icon={paused ? 'play_arrow' : 'pause'} title="Pausa" big onClick={act(() => player.togglePause())} />
-            <RoundButton icon="keyboard_arrow_up" title="Canale successivo" onClick={act(() => zap(+1))} />
-            <RoundButton icon="list" title="Canali" onClick={act(onChannels)} />
-            {(() => {
-              const fav = app.favorites.has(p.channel.streamId)
-              return <RoundButton icon={fav ? 'star' : 'star_border'} title="Preferito" tint={fav ? 'var(--star)' : '#fff'} onClick={act(() => toggleFavorite(p.channel))} />
-            })()}
-          </>
-        ) : (
-          <>
-            {p.kind === 'Ep' && <RoundButton icon="skip_previous" title="Episodio precedente" onClick={act(() => playEpisodeOffset(-1))} />}
-            <RoundButton icon="replay_10" title="Indietro 10 s" onClick={act(() => player.seekBy(-10_000))} />
-            <RoundButton icon={paused ? 'play_arrow' : 'pause'} title="Pausa" big onClick={act(() => player.togglePause())} />
-            <RoundButton icon="forward_10" title="Avanti 10 s" onClick={act(() => player.seekBy(10_000))} />
-            {p.kind === 'Ep' && <RoundButton icon="skip_next" title="Episodio successivo" onClick={act(() => playEpisodeOffset(+1))} />}
-          </>
-        )}
-        <RoundButton icon="subtitles" title="Audio e sottotitoli" onClick={act(onTracks)} />
-      </div>
-    </>
-  )
-}
-
-/** M3 Slider: white thumb, Accent active track, StrokeStrong inactive. */
-function Slider({ onAny }: { onAny: () => void }) {
+/** The bar to move in the film, with the time under the pointer and the time left at its end. */
+function Seek({ video, onAny }: { video: RefObject<HTMLVideoElement>; onAny: () => void }) {
   const [drag, setDrag] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
   const track = useRef<HTMLDivElement>(null)
-  const value = drag ?? (player.durationMs > 0 ? player.positionMs / player.durationMs : 0)
+  const dur = player.durationMs
+  const value = drag ?? (dur > 0 ? Math.min(1, player.positionMs / dur) : 0)
+  // How far it is downloaded, counted from the playing point: a stream converted by the server starts its own clock at 0.
+  const v = video.current
+  let ahead = 0
+  if (v) for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime)
+  const loaded = dur > 0 ? Math.min(1, (player.positionMs + ahead * 1000) / dur) : 0
   const at = (x: number) => {
     const r = track.current!.getBoundingClientRect()
     return Math.min(1, Math.max(0, (x - r.left) / r.width))
   }
+  const tip = drag ?? over
   return (
-    <div ref={track} style={{ height: 48, position: 'relative', touchAction: 'none', cursor: 'pointer' }}
-      onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); setDrag(at(e.clientX)); onAny() }}
-      onPointerMove={(e) => { if (drag != null) { setDrag(at(e.clientX)); onAny() } }}
-      onPointerUp={() => { if (drag != null) player.seekTo(drag * player.durationMs); setDrag(null) }}
-      onPointerCancel={() => setDrag(null)}>
-      <div style={{ position: 'absolute', left: 10, right: 10, top: 22, height: 4, borderRadius: 2, background: 'var(--strokeStrong)' }}>
-        <div style={{ width: `${value * 100}%`, height: 4, borderRadius: 2, background: 'var(--accent)' }} />
+    <div className="bar">
+      <div ref={track} className="nx-seek" role="slider" aria-label="Posizione" aria-valuemin={0} aria-valuemax={Math.round(dur / 1000)} aria-valuenow={Math.round((value * dur) / 1000)} aria-valuetext={formatTime(value * dur)}
+        onPointerDown={(e) => { if (dur <= 0) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX)); onAny() }}
+        onPointerMove={(e) => { const v = at(e.clientX); if (e.pointerType === 'mouse') setOver(v); if (drag != null) { setDrag(v); onAny() } }}
+        onPointerLeave={() => setOver(null)}
+        onPointerUp={() => { if (drag != null) player.seekTo(drag * dur); setDrag(null) }}
+        onPointerCancel={() => setDrag(null)}>
+        <div className="t"><i className="b" style={{ width: `${loaded * 100}%` }} /><i style={{ width: `${value * 100}%` }} /></div>
+        <div className="k" style={{ left: `${value * 100}%` }} />
+        {tip != null && dur > 0 && <div className="tip" style={{ left: `${tip * 100}%` }}>{formatTime(tip * dur)}</div>}
       </div>
-      <div style={{ position: 'absolute', top: 14, left: `calc(10px + (100% - 20px) * ${value} - 10px)`, width: 20, height: 20, borderRadius: '50%', background: '#fff' }} />
+      <span>{dur > 0 ? formatTime(dur * (1 - value)) : '--:--'}</span>
     </div>
   )
 }
 
-function RoundButton({ icon, title, big, tint = '#fff', onClick }: { icon: IconName; title: string; big?: boolean; tint?: string; onClick: () => void }) {
+/** Live: the same bar shows how far the programme is. */
+function LiveBar({ ch }: { ch: Channel }) {
+  const [now, next] = guideOf(ch)
+  const v = now ? progressAt(now, Date.now() / 1000) : 1
   return (
-    <Clickable onClick={onClick} title={title} radius="50%" background="#FFFFFF33" style={{ padding: big ? 16 : 12 }}>
-      <Icon name={icon} size={big ? 32 : 26} color={tint} />
-    </Clickable>
+    <>
+      {(now || next) && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 20, fontSize: 14, color: 'var(--soft)' }}><span>{now && timeRange(now)}</span>{next && <span className="ellipsis">{`Dopo: ${timeRange(next).split(' ')[0]} ${next.title}`}</span>}</div>}
+      <div className="bar"><div className="nx-seek live"><div className="t"><i style={{ width: `${v * 100}%` }} /></div>{now && <div className="k" style={{ left: `${v * 100}%` }} />}</div><span className="nx-livedot">IN DIRETTA</span></div>
+    </>
   )
 }
 
-function ChannelPanel({ close }: { close: () => void }) {
-  const p = app.playing
-  const list = p?.kind === 'Live' ? p.playlist : []
-  const idx = Math.max(0, list.findIndex((c) => p?.kind === 'Live' && c.streamId === p.channel.streamId))
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    ref.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'center' })
-  }, [])
-  if (p?.kind !== 'Live') return null
-  return (
-    <div className="safe" style={{ width: 380, maxWidth: '100vw', height: '100%', background: '#111318F0', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
-        <div style={{ color: 'var(--text)', fontSize: 20, fontWeight: 700, padding: 8 }}>Canali</div>
-        <div ref={ref} className="scroll" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4, padding: 4 }}>
-          {list.map((ch, i) => {
-            const [now] = guideOf(ch)
-            return (
-              <div key={ch.streamId} data-current={i === idx}>
-                <Clickable onClick={() => { playChannel(ch, list); close() }} background={i === idx ? 'var(--accentSoft)' : 'transparent'}
-                  style={{ display: 'flex', alignItems: 'center', padding: 8 }}>
-                  <Artwork url={ch.logo} initials={ch.initials} fit="contain" fontSize={12} style={{ width: 54, height: 36, borderRadius: 6 }} />
-                  <div style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
-                    <div className="ellipsis" style={{ color: 'var(--text)', fontSize: 14 }}>{(ch.num > 0 ? `${ch.num}  ` : '') + ch.name}</div>
-                    {now && <div className="ellipsis" style={{ color: 'var(--text2)', fontSize: 12 }}>{now.title}</div>}
-                  </div>
-                </Clickable>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
-}
+const Option = ({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) => <button type="button" className={'opt' + (on ? ' on' : '')} aria-pressed={on} onClick={onClick}>{on && <Icon name="check" />}{label}</button>
 
-function TracksPanel({ close }: { close: () => void }) {
+function Tracks({ close }: { close: () => void }) {
   const audio = player.audioTracks
   const qualities = liveQualities()
   const current = liveQualityIndex()
+  const col = (title: string, children: ReactNode) => <div><h4>{title}</h4>{children}</div>
   return (
-    <div style={{ position: 'absolute', inset: 0, background: '#00000099', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-      onClick={(e) => { e.stopPropagation(); close() }}>
-      <div className="scroll" onClick={(e) => e.stopPropagation()}
-        style={{ width: 420, maxWidth: 'calc(100% - 32px)', maxHeight: 'calc(100% - 32px)', borderRadius: 16, background: 'var(--panel)', padding: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {qualities.length > 0 && <>
-          <div style={{ color: 'var(--text2)', fontWeight: 700, padding: 6 }}>Qualità</div>
-          {qualities.map((q) => (
-            <TrackRow key={q.index} label={q.label} selected={q.index === current} onClick={() => { setLiveQuality(q.index, q.label); close() }} />
-          ))}
-        </>}
-        <div style={{ color: 'var(--text2)', fontWeight: 700, padding: qualities.length ? '14px 6px 6px' : 6 }}>Audio</div>
-        {audio.length <= 1 && <div style={{ color: 'var(--text3)', padding: 6 }}>Una sola traccia</div>}
-        {audio.length > 1 && audio.map((t) => (
-          <TrackRow key={t.index} label={t.label} selected={t.selected} onClick={() => { player.selectAudio(t.index); close() }} />
-        ))}
-        <div style={{ color: 'var(--text2)', fontWeight: 700, padding: '14px 6px 6px' }}>Sottotitoli</div>
-        <TrackRow label="Disattivati" selected onClick={close} />
-      </div>
+    <div className="cols">
+      {qualities.length > 0 && col('Qualità', qualities.map((q) => <Option key={q.index} label={q.label} on={q.index === current} onClick={() => { setLiveQuality(q.index, q.label); close() }} />))}
+      {col('Audio', audio.length > 1 ? audio.map((t) => <Option key={t.index} label={t.label} on={t.selected} onClick={() => { player.selectAudio(t.index); close() }} />) : <Option label={audio[0]?.label || 'Originale'} on onClick={close} />)}
+      {col('Sottotitoli', <Option label="Disattivati" on onClick={close} />)}
     </div>
   )
+}
+
+/** Brings the row playing now to the middle of its list. */
+function useCurrentInView() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = ref.current?.parentElement
+    const on = ref.current?.querySelector<HTMLElement>('.on')
+    if (box && on) box.scrollTop = on.offsetTop - box.clientHeight / 2
+  }, [])
+  return ref
+}
+
+function ChannelList({ close }: { close: () => void }) {
+  const ref = useCurrentInView()
+  const p = app.playing
+  if (p?.kind !== 'Live') return null
+  return (
+    <div className="nx-list">
+      <h3>Canali</h3>
+      <div className="rows"><div ref={ref}>
+        {p.playlist.map((ch) => {
+          const [now] = guideOf(ch)
+          return (
+            <button type="button" key={ch.streamId} className={'it ch' + (ch.streamId === p.channel.streamId ? ' on' : '')} onClick={() => { playChannel(ch, p.playlist); close() }}>
+              <div className="im nx-channel"><ChannelLogo ch={ch} /></div>
+              <div className="tx"><b className="ellipsis">{(ch.num > 0 ? `${ch.num}  ` : '') + ch.name}</b><span className="ellipsis">{now?.title ?? 'In diretta'}</span></div>
+              {now && <Line v={progressAt(now, Date.now() / 1000)} />}
+            </button>
+          )
+        })}
+      </div></div>
+    </div>
+  )
+}
+
+const Line = ({ v }: { v: number }) => <div className="ln"><i style={{ width: `${Math.min(1, v) * 100}%` }} /></div>
+
+/** One season at a time; the first tap opens an episode, the second plays it. The arrow goes to the seasons. */
+function EpisodeList({ close }: { close: () => void }) {
+  const ref = useCurrentInView()
+  const p = app.playing
+  const [season, setSeason] = useState(p?.kind === 'Ep' ? p.episode.season : 0)
+  const [open, setOpen] = useState(p?.kind === 'Ep' ? p.episode.id : '')
+  const scene = useScene(p?.kind === 'Ep' ? p.series : null)
+  const [pick, setPick] = useState<boolean | null>(null)
+  if (p?.kind !== 'Ep') return null
+  const seasons = [...new Set(p.episodes.map((e) => e.season))].sort((a, b) => a - b)
+  return (
+    <div className="nx-list">
+      <motion.div key={pick ? 'seasons' : 'episodes'} className="pane" initial={{ x: pick == null ? 0 : pick ? '-100%' : '100%' }} animate={{ x: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+        {pick ? <>
+          <h3>{p.series.name}</h3>
+          <div className="rows">{seasons.map((n) => <button type="button" key={n} className="it se" onClick={() => { setSeason(n); setPick(false) }}>{n === season && <Icon name="check" />}<b>Stagione {n}</b></button>)}</div>
+        </> : <>
+          {seasons.length > 1 ? <h3><button type="button" onClick={() => setPick(true)} aria-label="Tutte le stagioni"><Glyph name="arrow_back" />Stagione {season}</button></h3> : <h3>{p.series.name}</h3>}
+          <div className="rows"><div ref={ref}>
+            {p.episodes.filter((e) => e.season === season).map((e) => {
+              const playing = e.id === p.episode.id
+              const on = e.id === open
+              return (
+                <button type="button" key={e.id} className={'it ep' + (on ? ' on' : '')} aria-expanded={on} onClick={() => { if (!on) { setOpen(e.id); return } if (!playing) playEpisode(p.series, e, p.episodes); close() }}>
+                  <div className="hd"><b className="n">{e.number}</b><b className="tt">{episodeTitle(e)}</b><Line v={progress(`e:${e.id}`)} /></div>
+                  {on && <div className="bd"><div className="im"><Pic src={e.image || scene} />{playing ? <em>In riproduzione</em> : <Glyph name="play_arrow" />}</div><p>{e.plot || episodeDuration(e)}</p></div>}
+                </button>
+              )
+            })}
+          </div></div>
+        </>}
+      </motion.div>
+    </div>
+  )
+}
+
+function NextPreview({ close }: { close: () => void }) {
+  const p = app.playing
+  const e = nextEpisode()
+  const scene = useScene(p?.kind === 'Ep' ? p.series : null)
+  if (p?.kind !== 'Ep' || !e) return null
+  return (
+    <div className="nx-list next">
+      <h3>Prossimo episodio</h3>
+      <button type="button" className="it ep on" onClick={() => { close(); playEpisodeOffset(+1) }}>
+        <div className="bd"><div className="im"><Pic src={e.image || scene} /><Glyph name="play_arrow" /></div><p><b>{e.number}<span>{episodeTitle(e)}</span></b>{e.plot || episodeDuration(e)}</p></div>
+      </button>
+    </div>
+  )
+}
+
+/** The picture of an episode without its own, like in the series page. */
+function useScene(s: Series | null) {
+  const tm = useLookup('tv', s?.name ?? '', s?.year ?? null, undefined, !!s && hasTmdb())
+  return img(tm?.backdrop, 'w500') || s?.cover
 }
 
 /** Technical details of the playback, to understand why a film doesn't play on a device. */
@@ -424,29 +470,14 @@ function InfoPanel({ close }: { close: () => void }) {
   )
 }
 
-function TrackRow({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
-  return (
-    <Clickable onClick={onClick} background={selected ? 'var(--accentSoft)' : 'transparent'} style={{ padding: 12 }}>
-      <div style={{ color: selected ? 'var(--accent2)' : 'var(--text)', fontWeight: selected ? 600 : 400 }}>{label}</div>
-    </Clickable>
-  )
-}
-
-function NextEpisodeCard({ seconds }: { seconds: number }) {
+/** End of an episode: the button fills up and the next one starts. */
+function NextEpisode() {
   const next = nextEpisode()
   if (!next) return null
   return (
-    <motion.div className="safe" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={spring(1, 400)}
-      style={{ position: 'absolute', right: 0, bottom: 0 }} onClick={(e) => e.stopPropagation()}>
-      <div style={{ margin: 28, width: 360, maxWidth: 'calc(100vw - 56px)', borderRadius: 16, background: '#111318EE', padding: 18 }}>
-        <div style={{ color: 'var(--text2)', fontSize: 13 }}>Prossimo episodio tra {seconds} s</div>
-        <div className="clamp2" style={{ color: '#fff', fontSize: 17, fontWeight: 600 }}>{`${episodeLabel(next)} · ${episodeTitle(next)}`}</div>
-        <div style={{ height: 12 }} />
-        <div style={{ display: 'flex', gap: 10 }}>
-          <ActionButton text="Riproduci ora" icon="play_arrow" primary onClick={() => playEpisodeOffset(+1)} />
-          <ActionButton text="Annulla" onClick={() => { cancelCountdown(); back() }} />
-        </div>
-      </div>
+    <motion.div className="nx-next" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} onClick={(e) => e.stopPropagation()}>
+      <button type="button" onClick={() => { cancelCountdown(); back() }}>Torna alla serie</button>
+      <button type="button" className="go" title={`${episodeLabel(next)} · ${episodeTitle(next)}`} onClick={() => playEpisodeOffset(+1)}><i /><Icon name="play_arrow" /><span>Prossimo episodio</span></button>
     </motion.div>
   )
 }
