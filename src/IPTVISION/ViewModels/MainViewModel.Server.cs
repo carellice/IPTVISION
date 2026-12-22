@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
 
     private void InitServer()
     {
-        _positions.Changed += op => { _positionsDirty = true; QueueServerOp(op); };
+        _positions.Changed += op => QueueServerOp(op);
         ServerAddress = _settings.HomeServer ?? "";
         // Le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
         _serverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -110,11 +110,12 @@ public sealed partial class MainViewModel
     {
         if (_pendingOps.Count > 0) return; // prima partono le nostre
         _settings.HomeRevision = (int?)state["revision"] ?? -1;
+        // Nomi e immagini cambiati da un altro dispositivo.
+        if (state["profiles"] != null) ShowProfiles(state);
         _settings.Favorites = (state["favorites"] as JsonArray)?.Select(n => (int?)n ?? 0).ToHashSet() ?? [];
         ScheduleSave();
         _positions.ReplaceWith(state);
-        _positionsDirty = true;
-        if (ShowDiscover) DiscoverChanged();
+        NotifyBrowse();
         foreach (var c in _all) c.IsFavorite = _settings.Favorites.Contains(c.StreamId);
         foreach (var m in _movies) m.Progress = _positions.GetProgress(m.Key);
         foreach (var s in _series) s.Progress = _positions.GetLastEpisode(s.SeriesId) != null ? 0.5 : 0;

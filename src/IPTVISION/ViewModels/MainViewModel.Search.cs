@@ -17,14 +17,6 @@ public sealed partial class MainViewModel
 
     [ObservableProperty] private bool _isSearchCatalogLoading;
 
-    /// <summary>Pagina della ricerca: occupa tutta la finestra, come su Android. Il testo resta alla riapertura.</summary>
-    [ObservableProperty] private bool _isSearchOpen;
-
-    partial void OnIsSearchOpenChanged(bool value) => OnPropertyChanged(nameof(ShowVideo));
-
-    [RelayCommand]
-    private void CloseSearch() => IsSearchOpen = false;
-
     public string SearchSubtitle => !IsSearchActive ? "Canali, film e serie insieme"
         : SearchHitCount == 1 ? "1 risultato" : $"{SearchHitCount} risultati";
 
@@ -38,7 +30,7 @@ public sealed partial class MainViewModel
             SearchResults = [];
             SearchHits = [];
             NotifyCounts();
-            OnSearchUpdated();
+            NotifyBrowse();
             return;
         }
 
@@ -94,7 +86,7 @@ public sealed partial class MainViewModel
         SearchResults = results;
         SearchHits = hits;
         NotifyCounts();
-        OnSearchUpdated();
+        NotifyBrowse();
     }
 
     /// <summary>Le categorie (con almeno un contenuto) il cui nome contiene il testo cercato.</summary>
@@ -134,27 +126,11 @@ public sealed partial class MainViewModel
     public void ActivateSearchHit(SearchHit? hit)
     {
         if (hit == null) return;
-        IsSearchOpen = false;
-        // Ricerca aperta da "Film e serie": la pagina va chiusa come per i titoli toccati lì, se no copre il video.
-        var fromDiscover = ShowDiscover;
         switch (hit.Item)
         {
-            case Channel c: ShowDiscover = false; PlayChannel(c); break;
-            case Movie m:
-                if (!m.HasVariants) ShowDiscover = false;
-                OpenMovie(m);
-                if (fromDiscover) _vodFromDiscover = true;
-                break;
-            case Series s:
-                ShowDiscover = false;
-                if (fromDiscover)
-                {
-                    if (Mode != LibraryMode.Series) Mode = LibraryMode.Series;
-                    _seriesFromDiscover = true;
-                }
-                OpenSeriesItem(s);
-                break;
-            case CategoryHit c: ShowDiscover = false; OpenCategoryHit(c); break;
+            case Channel c: PlayChannel(c); break;
+            case Movie or Series: ShowDetail(hit.Item); break;
+            case CategoryHit c: OpenCategoryPage(c.Mode, c.Id); break;
         }
     }
 }

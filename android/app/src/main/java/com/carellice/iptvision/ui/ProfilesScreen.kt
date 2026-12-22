@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,58 +49,14 @@ import com.carellice.iptvision.data.Profile
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilePicker(vm: AppViewModel) {
-    val mode = vm.profilePicker ?: return
-    var locked by remember { mutableStateOf<Profile?>(null) }
-    Dialog(
-        onDismissRequest = { if (mode == "switch") vm.openProfilePicker(false) },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = mode == "switch", dismissOnClickOutside = false),
-    ) {
-        Column(
-            Modifier.fillMaxSize().material(C.Bg).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Chi guarda?", color = C.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                vm.profiles.forEach { p ->
-                    Column(
-                        Modifier.width(116.dp).tvClickable(background = androidx.compose.ui.graphics.Color.Transparent) {
-                            if (p.hasPin) locked = p else vm.switchProfile(p, "")
-                        }.padding(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Avatar(p, p.id == vm.currentProfile, 84.dp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.name, color = C.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (p.hasPin) Icon(Icons.Default.Lock, "Con PIN", tint = C.Text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-                        }
-                    }
-                }
-            }
-            if (locked == null) vm.profileError?.let { Text(it, color = C.Danger, fontSize = 14.sp) }
-            if (vm.profileBusy && locked == null) Loading(null, Modifier.size(40.dp))
-            if (mode == "switch") ActionButton("Annulla", null) { vm.openProfilePicker(false) }
-        }
-    }
-    locked?.let { p -> PinDialog(vm, "PIN di ${p.name}", p.pinLength, onDismiss = { locked = null; vm.profileError = null }) { pin -> vm.switchProfile(p, pin) { locked = null } } }
-}
-
-@Composable
-private fun Avatar(p: Profile, selected: Boolean, size: Dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(if (selected) C.Accent else C.Surface),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(p.name.take(1).uppercase(), color = if (selected) C.OnAccent else C.Text, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold)
-    }
+    if (vm.isTouch) PhoneGate(vm) else TvGate(vm)
 }
 
 @Composable
 private fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(24.dp).fillMaxWidth().clip(skinCorners(18.dp)).material(C.Panel).verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.padding(24.dp).widthIn(max = 460.dp).fillMaxWidth().clip(skinCorners(18.dp)).material(C.Panel).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(title, color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -107,7 +65,7 @@ private fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composabl
     }
 }
 
-private fun digits(s: String, max: Int = 4) = s.filter { it.isDigit() }.take(max)
+internal fun digits(s: String, max: Int = 4) = s.filter { it.isDigit() }.take(max)
 
 /** Chiede il PIN (4 cifre; i PIN più lunghi di prima tengono la loro lunghezza) e lo conferma da solo all'ultima cifra;
  *  un PIN sbagliato resta come errore in vm.profileError. */
@@ -130,6 +88,7 @@ fun ProfilesGroup(vm: AppViewModel, group: @Composable (String) -> Unit) {
     var editing by remember { mutableStateOf<Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Profile?>(null) }
+    var face by remember { mutableStateOf<Profile?>(null) }
     group("Profili")
     Text(
         "Ogni profilo ha i suoi preferiti, Continua a guardare e La mia lista. Con più profili, all'apertura compare \"Chi guarda?\".",
@@ -141,7 +100,7 @@ fun ProfilesGroup(vm: AppViewModel, group: @Composable (String) -> Unit) {
             Modifier.fillMaxWidth().padding(vertical = 3.dp).background(C.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(p, current, 36.dp)
+            Box(Modifier.tvClickable(RoundedCornerShape(8.dp), background = Color.Transparent) { if (p.hasPin && !current) vm.notice = "Per cambiare l'immagine di ${p.name} entra prima nel suo profilo." else face = p }) { ProfileTile(vm, p.id, 40.dp, 8.dp) }
             HSpace(12.dp)
             Column(Modifier.weight(1f)) {
                 Text(p.name + if (current) " · in uso" else "", color = C.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -157,6 +116,7 @@ fun ProfilesGroup(vm: AppViewModel, group: @Composable (String) -> Unit) {
     }
     if (adding) EditDialog(vm, null) { adding = false }
     editing?.let { p -> EditDialog(vm, p) { editing = null } }
+    face?.let { p -> AvatarPicker(vm, p) { face = null } }
     removing?.let { p ->
         if (p.hasPin) PinDialog(vm, "Elimina ${p.name}", p.pinLength, onDismiss = { removing = null }) { pin -> vm.removeProfile(p, pin) { removing = null } }
         else FormDialog("Elimina ${p.name}", { removing = null }) {
@@ -169,11 +129,18 @@ fun ProfilesGroup(vm: AppViewModel, group: @Composable (String) -> Unit) {
 
 /** Nuovo profilo ([p] null) oppure nome e PIN di quello in uso. */
 @Composable
-private fun EditDialog(vm: AppViewModel, p: Profile?, onDismiss: () -> Unit) {
+internal fun EditDialog(vm: AppViewModel, p: Profile?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(p?.name ?: "") }
     var pin by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
     val save = { vm.saveProfile(p?.id, name, pin.ifEmpty { null }, onDismiss) }
     FormDialog(if (p == null) "Nuovo profilo" else "Modifica profilo", onDismiss) {
+        if (p != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileTile(vm, p.id, 72.dp, 10.dp)
+            HSpace(16.dp)
+            ActionButton("Cambia immagine", null) { picking = true }
+        }
+        if (p != null && picking) AvatarPicker(vm, p) { picking = false }
         Field(name, { name = it }, "Nome", null, KeyboardType.Text)
         Field(pin, { pin = digits(it) }, if (p?.hasPin == true) "Nuovo PIN" else "PIN (facoltativo)",
             if (p?.hasPin == true) "vuoto: resta quello di prima" else "4 cifre", KeyboardType.NumberPassword, password = true, done = save)

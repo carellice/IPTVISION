@@ -6,8 +6,6 @@
     <Color x:Key="AccentColor">#3D7BFF</Color>
     <Color x:Key="Accent2Color">#00C2FF</Color>
 
-    <SolidColorBrush x:Key="BgBrush" Color="#0A0B0F" />
-    <SolidColorBrush x:Key="PanelBrush" Color="#111318" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="#191C23" />
     <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#21252E" />
     <SolidColorBrush x:Key="SurfacePressedBrush" Color="#2A2F3A" />
@@ -20,7 +18,6 @@
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#223D7BFF" />
     <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#333D7BFF" />
     <SolidColorBrush x:Key="DangerBrush" Color="#FF5D6C" />
-    <SolidColorBrush x:Key="StarBrush" Color="#FFC94D" />
     <SolidColorBrush x:Key="LiveBrush" Color="#FF4D5E" />
 
     <LinearGradientBrush x:Key="BrandBrush" StartPoint="0,0" EndPoint="1,1">
@@ -28,48 +25,12 @@
         <GradientStop Color="{StaticResource Accent2Color}" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="ControlBarShade" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#00000000" Offset="0" />
-        <GradientStop Color="#99000000" Offset="0.55" />
-        <GradientStop Color="#E6000000" Offset="1" />
-    </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="TopShade" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#D9000000" Offset="0" />
-        <GradientStop Color="#99000000" Offset="0.6" />
-        <GradientStop Color="#00000000" Offset="1" />
-    </LinearGradientBrush>
 
-    <!-- Superfici di base: Dueffe.xaml le ridefinisce. -->
-    <SolidColorBrush x:Key="TitleBarBrush" Color="#111318" />
-    <SolidColorBrush x:Key="TitleBarShade" Color="Transparent" />
-    <SolidColorBrush x:Key="TitleBarEdge" Color="Transparent" />
-    <RadialGradientBrush x:Key="LoginBgBrush" Center="0.5,0.32" GradientOrigin="0.5,0.32" RadiusX="0.7" RadiusY="0.8">
-        <GradientStop Color="#1A2A55" Offset="0" />
-        <GradientStop Color="#0A0B0F" Offset="1" />
-    </RadialGradientBrush>
     <SolidColorBrush x:Key="BackdropGlowBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="LoginCardBrush" Color="#E6111318" />
-    <SolidColorBrush x:Key="LoginCardStroke" Color="#2E3340" />
-    <RadialGradientBrush x:Key="TvBgBrush" Center="0.2,0" GradientOrigin="0.2,0" RadiusX="1.1" RadiusY="1.2">
-        <GradientStop Color="#1B2A52" Offset="0" />
-        <GradientStop Color="#0C0E14" Offset="0.55" />
-        <GradientStop Color="#08090D" Offset="1" />
-    </RadialGradientBrush>
-    <SolidColorBrush x:Key="TvCardBrush" Color="#161921" />
-    <SolidColorBrush x:Key="TvCardFocusBrush" Color="#252A36" />
-    <SolidColorBrush x:Key="TvCardStroke" Color="#00FFFFFF" />
-    <SolidColorBrush x:Key="TvPillActiveBrush" Color="#262B36" />
     <SolidColorBrush x:Key="InsetWellBrush" Color="#161921" />
-    <SolidColorBrush x:Key="TvLegendBrush" Color="#C0080A0E" />
-    <SolidColorBrush x:Key="KeyCapBrush" Color="#2A2F3A" />
-    <SolidColorBrush x:Key="KeyCapStroke" Color="Transparent" />
-    <SolidColorBrush x:Key="StitchBrush" Color="Transparent" />
     <SolidColorBrush x:Key="SegmentTrackBrush" Color="#191C23" />
     <!-- Riquadro dell'icona delle categorie (Modern UI: tessera d'accento) -->
-    <!-- Copie e non alias <StaticResource x:Key>: in un dizionario WPF gli alias sfasano le chiavi e rendono introvabili altre risorse. -->
-    <SolidColorBrush x:Key="CategoryTileBrush" Color="#191C23" />
-    <SolidColorBrush x:Key="CategoryGlyphBrush" Color="#9099A8" />
 
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
@@ -81,7 +42,6 @@
     <conv:InvertBoolConverter x:Key="InvertBool" />
     <conv:ProgressWidthConverter x:Key="ProgressWidth" />
     <conv:IntEqualsConverter x:Key="IntEquals" />
-    <conv:VolumeGlyphConverter x:Key="VolumeGlyph" />
 
     <!-- ===================== Base ===================== -->
     <Style x:Key="Icon" TargetType="TextBlock">
@@ -141,31 +101,6 @@
         </Setter>
     </Style>
 
-    <!-- Pulsanti sopra il video: vetro scuro -->
-    <Style x:Key="OverlayButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-        <Setter Property="Foreground" Value="#E6FFFFFF" />
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="40" />
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="20">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF" />
-                            <Setter Property="Foreground" Value="White" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#40FFFFFF" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- Pulsanti della barra del titolo -->
     <Style x:Key="CaptionButton" TargetType="Button">
@@ -420,34 +355,6 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ===================== Chip categorie ===================== -->
-    <Style x:Key="ChipItem" TargetType="ListBoxItem">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        <Setter Property="Margin" Value="0,0,6,0" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Bd" Background="{StaticResource SurfaceBrush}" CornerRadius="15" Height="30" Padding="12,0"
-                            BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#663D7BFF" />
-                            <Setter Property="Foreground" Value="White" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- ===================== Righe canali ===================== -->
     <Style x:Key="ChannelItem" TargetType="ListBoxItem">
@@ -483,64 +390,7 @@
         </Setter>
     </Style>
 
-    <Style x:Key="StarButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-        <Setter Property="Width" Value="30" />
-        <Setter Property="Height" Value="30" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}" />
-    </Style>
 
-    <!-- ===================== Slider volume ===================== -->
-    <Style x:Key="VolumeSlider" TargetType="Slider">
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="IsMoveToPointEnabled" Value="True" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Slider">
-                    <Grid Height="24" Background="Transparent">
-                        <Border Height="4" CornerRadius="2" Background="#40FFFFFF" VerticalAlignment="Center" />
-                        <Track x:Name="PART_Track">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Grid Background="Transparent">
-                                                <Border Height="4" CornerRadius="2" Background="White" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.DecreaseRepeatButton>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Background="Transparent" />
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.IncreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb Width="14" Height="14">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Ellipse x:Name="E" Fill="White" />
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="E" Property="Fill" Value="#DDE6FF" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- ===================== Toggle switch ===================== -->
     <Style x:Key="ToggleSwitch" TargetType="CheckBox">
@@ -603,32 +453,6 @@
         </Setter>
     </Style>
 
-    <!-- ===================== Schede TV / Film / Serie ===================== -->
-    <Style x:Key="ModeTab" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Height="34">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BrandBrush}" />
-                            <Setter Property="Foreground" Value="White" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- Liste virtualizzate (canali, film, serie, episodi) -->
     <Style x:Key="LibraryList" TargetType="ListBox">
@@ -653,58 +477,6 @@
         </Setter>
     </Style>
 
-    <!-- Barra di avanzamento di film ed episodi -->
-    <Style x:Key="SeekSlider" TargetType="Slider">
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="IsMoveToPointEnabled" Value="True" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Slider">
-                    <Grid x:Name="Root" Height="22" Background="Transparent">
-                        <Border x:Name="Rail" Height="4" CornerRadius="2" Background="#40FFFFFF" VerticalAlignment="Center" />
-                        <Track x:Name="PART_Track">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Grid Background="Transparent">
-                                                <Border Height="4" CornerRadius="2"
-                                                        Background="{StaticResource BrandBrush}" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.DecreaseRepeatButton>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Background="Transparent" />
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.IncreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb x:Name="Knob" Width="14" Height="14" Opacity="0">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Fill="White" />
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Knob" Property="Opacity" Value="1" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- ===================== Menu contestuale ===================== -->
     <Style TargetType="ContextMenu">

@@ -13,6 +13,11 @@ type Device = { id: string; device: string; createdAt: number; lastSeen: number;
 const dateFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })
 const seenFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
+export async function logout() {
+  try { await api('/api/logout', { method: 'POST' }) } catch { /* the cookie goes anyway */ }
+  location.reload()
+}
+
 export function SettingsSection() {
   useApp()
   const [expires, setExpires] = useState<string | null>(null)
@@ -41,11 +46,6 @@ export function SettingsSection() {
     if (l.active) await logoutXtream()
   }
 
-  const logout = async () => {
-    try { await api('/api/logout', { method: 'POST' }) } catch { /* the cookie goes anyway */ }
-    location.reload()
-  }
-
   const checkUpdates = async () => {
     setUpdate('Controllo in corso…')
     const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
@@ -61,8 +61,8 @@ export function SettingsSection() {
 
   const address = location.origin
   return (
-    <div className="scroll" style={{ flex: 1 }}>
-      <div style={{ maxWidth: 760 }}>
+    <div data-page className="nx-page">
+      <div style={{ maxWidth: 760, margin: '0 auto', padding: '16px var(--pad) 0' }}>
         <SectionTitle title="Impostazioni" />
 
         <Group title="Account e server">
@@ -172,7 +172,7 @@ function TmdbKey() {
       await checkKey(value)
       setTmdb(value.trim())
       setValue('')
-      toast('Chiave TMDB salvata: trovi tutto in "Film e serie"')
+      toast('Chiave TMDB salvata: trovi tutto nella Home')
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (

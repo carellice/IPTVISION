@@ -141,6 +141,9 @@ public sealed class EpgService
         return new DateTimeOffset(dt, offset);
     }
 
+    /// <summary>I programmi in onda e i prossimi.</summary>
+    public IEnumerable<Programme> Upcoming(Channel ch, DateTimeOffset at) => (GetList(ch) ?? []).Where(p => p.Stop > at);
+
     public (Programme? Now, Programme? Next) GetNowNext(Channel ch, DateTimeOffset at)
     {
         var list = GetList(ch);

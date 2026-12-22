@@ -84,7 +84,11 @@ Su ogni dispositivo le impostazioni hanno le stesse sezioni, nello stesso ordine
 Nelle impostazioni (su Windows e Android) c'è **Nascondi XXX**: spariscono tutte le categorie che hanno "XXX" nel nome, in TV in diretta, film e serie, insieme al loro contenuto, che non compare più nemmeno in **Tutti** e nella ricerca. Non distingue maiuscole e minuscole ed è spenta di base; spegnendola torna tutto com'era.
 
 ### 👥 Profili (server di casa)
-Con il server di casa, in **Impostazioni → Profili** (nel browser e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare** e **La mia lista**; nel browser anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. Le app di Windows e dei TV per ora usano il profilo scelto l'ultima volta su quel dispositivo (all'inizio il principale).
+Con il server di casa, in **Impostazioni → Profili** (nel browser e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare** e **La mia lista**; nel browser anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. La scelta compare su tutte le app: browser, Windows, telefono, tablet e TV.
+
+Ogni profilo può avere un'**immagine** scelta fra più di 200 personaggi, divisi per film, serie o saga, più i **D Vision Esclusivi**. Si cambia da qualsiasi dispositivo (**Gestisci i profili** o **Modifica** nella scelta del profilo, la matita accanto al profilo sui TV) e compare da sola su tutti gli altri collegati al server. L'immagine di un profilo con PIN si cambia solo dopo essere entrati in quel profilo.
+
+Per aggiungere immagini: una cartella per ogni gruppo, un file per ogni personaggio, poi `python scripts/avatars.py <cartella>`.
 
 ### 📋 Più liste IPTV
 Si possono salvare più account Xtream Codes, ognuno con un nome a scelta (per esempio "Casa" o "Sport"). In **Impostazioni → Liste IPTV** (Windows, Android, browser) si vede per ogni lista la data di scadenza dell'abbonamento, se il provider la indica, e si passa dall'una all'altra senza riscrivere la password. **Aggiungi lista** apre la schermata di accesso; dopo **Esci dall'account** le liste salvate si scelgono con un clic. Con il **server di casa** collegato le liste sono quelle del server, uguali su tutti i dispositivi: quelle già salvate sul dispositivo si aggiungono al momento del collegamento e cambiare lista da un dispositivo la cambia per tutti.
@@ -95,9 +99,9 @@ Su Windows la ricerca è una pagina a sé su tutta la finestra (**Ctrl+F** o cli
 <img src="docs/screenshots/ricerca.png" alt="Ricerca unica" />
 
 ### 🛋️ Modalità TV
-Un'interfaccia a schermo intero, ispirata a Steam Big Picture, da usare dal divano. La attivi con **Ctrl+T** o dalle Impostazioni, dove puoi anche far partire D Vision direttamente così.
+Un'interfaccia a schermo intero, uguale a quella dell'app per Android TV, da usare dal divano. La attivi con **Ctrl+T** o dalle Impostazioni, dove puoi anche far partire D Vision direttamente così.
 
-- Riquadri grandi, orologio e una legenda dei comandi sempre visibile.
+- Menu in alto, copertina grande e righe che scorrono: il titolo scelto si allarga e mostra la trama.
 - Si usa con le sole **frecce, Invio ed Esc**, quindi anche con un telecomando per PC.
 - Funziona con i **controller Xbox** e con quelli compatibili XInput.
 

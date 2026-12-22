@@ -138,7 +138,7 @@ private fun DownloadRow(vm: AppViewModel, item: Downloads.Item, onDelete: () -> 
 
 /** Pulsante Scarica / avanzamento / Scaricato per film ed episodi. */
 @Composable
-fun DownloadButton(vm: AppViewModel, key: String, compact: Boolean = false, onDownload: () -> Unit) {
+fun DownloadButton(vm: AppViewModel, key: String, compact: Boolean = false, modifier: Modifier = Modifier, onDownload: () -> Unit) {
     val item = vm.downloads.items.firstOrNull { it.key == key }
     val (label, icon) = when (item?.state) {
         null -> "Scarica" to Icons.Default.Download
@@ -161,5 +161,5 @@ fun DownloadButton(vm: AppViewModel, key: String, compact: Boolean = false, onDo
                 androidx.compose.material3.CircularProgressIndicator(progress = { item.progress }, color = C.Accent, trackColor = C.StrokeStrong, strokeWidth = 3.dp, modifier = Modifier.size(22.dp))
             } else Icon(icon, label, tint = if (item?.state == Downloads.State.Done) C.Accent else C.Text2)
         }
-    } else ActionButton(label, icon, onClick = action)
+    } else ActionButton(label, icon, modifier = modifier, onClick = action)
 }

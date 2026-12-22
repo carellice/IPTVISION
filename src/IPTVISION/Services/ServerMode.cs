@@ -22,6 +22,7 @@ public static class ServerApi
 {
     /// <summary>Porta di IPTVISION su CasaOS quando nell'indirizzo non c'è.</summary>
     public const int DefaultPort = 8765;
+    private const string NotDVision = "A questo indirizzo non risponde D Vision. Controlla indirizzo e porta.";
 
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
@@ -94,6 +95,18 @@ public static class ServerApi
     public static Task<JsonObject> UseProfileAsync(string url, string token, int id, string pin) =>
         CallAsync(url, HttpMethod.Post, $"/api/profiles/{id}/use", token, new JsonObject { ["pin"] = pin });
 
+    /// <summary>Immagine di un profilo ("" = la lettera); arriva da sola agli altri dispositivi.</summary>
+    public static Task<JsonObject> SetAvatarAsync(string url, string token, int id, string avatar) =>
+        CallAsync(url, HttpMethod.Post, $"/api/profiles/{id}/avatar", token, new JsonObject { ["avatar"] = avatar });
+
+    /// <summary>Le immagini tra cui scegliere: [{name, avatars: [{id, name}]}].</summary>
+    public static async Task<JsonArray> AvatarsAsync(string url, string token)
+    {
+        // Un server più vecchio risponde con la sua pagina web al posto dell'elenco.
+        try { return await SendAsync(url, HttpMethod.Get, "/avatars/index.json", token, null) as JsonArray ?? throw new ServerException(NotDVision); }
+        catch (ServerException ex) when (ex.Message == NotDVision) { throw new ServerException("Per scegliere un'immagine aggiorna D Vision sul server di casa."); }
+    }
+
     public static async Task LogoutAsync(string url, string token)
     {
         try { await CallAsync(url, HttpMethod.Post, "/api/logout", token, new JsonObject()); }
@@ -118,7 +131,7 @@ public static class ServerApi
                 throw new ServerException("Sessione del server scaduta: ricollega il server dalle impostazioni.");
             JsonNode o;
             try { o = JsonNode.Parse(text.Length == 0 ? "{}" : text) ?? throw new FormatException(); }
-            catch (Exception) { throw new ServerException("A questo indirizzo non risponde D Vision. Controlla indirizzo e porta."); }
+            catch (Exception) { throw new ServerException(NotDVision); }
             if (!resp.IsSuccessStatusCode) throw new ServerException((o as JsonObject)?["error"] is JsonValue e && (string?)e is { Length: > 0 } msg ? msg : $"Errore del server ({code}).");
             return o;
         }

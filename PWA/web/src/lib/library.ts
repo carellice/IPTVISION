@@ -4,10 +4,10 @@ import { type Entry, channelKey, groupVariants, initials, joinMeta, normalize, q
 // The catalog as in AppViewModel: libraries per section, the lists of a category with their sort,
 // and the search over channels, films, series and categories.
 
-export type Section = 'Live' | 'Movies' | 'Series' | 'Discover' | 'MyList' | 'Search' | 'Settings'
+export type Section = 'Live' | 'Movies' | 'Series' | 'Discover' | 'New' | 'MyList' | 'Search' | 'Settings'
 
 export const sectionTitle: Record<Section, string> = {
-  Live: 'TV in diretta', Movies: 'Film', Series: 'Serie TV', Discover: 'Film e serie', MyList: 'La mia lista', Search: 'Cerca', Settings: 'Impostazioni',
+  Live: 'Canali live', Movies: 'Film', Series: 'Serie', Discover: 'Home', New: 'Nuovi e popolari', MyList: 'Il mio D Vision', Search: 'Cerca', Settings: 'Impostazioni',
 }
 
 export type ListSort = 'Default' | 'Number' | 'NameAsc' | 'NameDesc' | 'Recent' | 'Year' | 'Rating'

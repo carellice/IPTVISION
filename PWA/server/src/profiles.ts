@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
-import { getMeta, setMeta, removeProfileData } from './db.ts'
+import { getMeta, setMeta, removeProfileData, touch } from './db.ts'
 
 // Profiles of an account, like Netflix: each one has its own favorites, "Continua a guardare",
 // "La mia lista" and "Nascondi XXX". The main profile (id 0) always exists and owns the data from
@@ -9,8 +9,9 @@ import { getMeta, setMeta, removeProfileData } from './db.ts'
 export class ProfileError extends Error {}
 
 // pinLength lets the apps confirm the PIN on the last digit; PINs from before it learn it on the first right entry.
-type Stored = { id: number; name: string; pin?: string; pinLength?: number }
-export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number }
+type Stored = { id: number; name: string; pin?: string; pinLength?: number; avatar?: string }
+/** [avatar] is "group/character": the picture is at /avatars/<avatar>.jpg. */
+export type Profile = { id: number; name: string; hasPin: boolean; pinLength?: number; avatar?: string }
 
 const MAX = 8
 
@@ -21,8 +22,9 @@ function stored(username: string): Stored[] {
   return list
 }
 
-const save = (list: Stored[]) => setMeta('profiles', JSON.stringify(list))
-const view = (p: Stored): Profile => ({ id: p.id, name: p.name, hasPin: !!p.pin, ...(p.pin && p.pinLength ? { pinLength: p.pinLength } : {}) })
+// The profiles travel with the state: a new revision makes every device reload names and pictures.
+const save = (list: Stored[]) => { setMeta('profiles', JSON.stringify(list)); touch() }
+const view = (p: Stored): Profile => ({ id: p.id, name: p.name, hasPin: !!p.pin, ...(p.pin && p.pinLength ? { pinLength: p.pinLength } : {}), ...(p.avatar ? { avatar: p.avatar } : {}) })
 
 export const profiles = (username: string): Profile[] => stored(username).map(view)
 
@@ -85,6 +87,16 @@ export function editProfile(username: string, id: number, name: unknown, pin: un
   if (list.some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) throw new ProfileError('Esiste già un profilo con questo nome.')
   p.name = n
   if (pin !== undefined) { p.pin = hashPin(pin); p.pinLength = pinLength(pin) }
+  save(list)
+}
+
+/** Picture of a profile, "" for the plain letter. A locked profile is changed only from inside it. */
+export function setAvatar(username: string, id: number, avatar: string, current: boolean) {
+  const list = stored(username)
+  const p = list.find((x) => x.id === id)
+  if (!p) throw new ProfileError('Profilo non trovato.')
+  if (p.pin && !current) throw new ProfileError(`Per cambiare l'immagine di ${p.name} entra prima nel suo profilo.`)
+  p.avatar = avatar || undefined
   save(list)
 }
 

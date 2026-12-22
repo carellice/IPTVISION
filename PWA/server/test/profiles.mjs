@@ -9,7 +9,7 @@ import { join } from 'node:path'
 const dir = mkdtempSync(join(tmpdir(), 'iptvision-test-'))
 const port = 18000 + Math.floor(Math.random() * 1000)
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '..', 'src', 'main.ts')],
-  { env: { ...process.env, DATA_DIR: dir, PORT: String(port) }, stdio: 'ignore' })
+  { env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_DIR: join(import.meta.dirname, '..', '..', 'web', 'public') }, stdio: 'ignore' })
 const B = `http://localhost:${port}`
 for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/session'); break } catch { await new Promise((r) => setTimeout(r, 100)) } }
 
@@ -34,6 +34,15 @@ try {
   ;[s]=await call('/api/profiles/0','POST',{name:'y'},t); assert(s===403,'edit only current')
   ;[s,p]=await call('/api/profiles/0/use','POST',{},t); assert(p.state.favorites.join()==='5'&&p.state.hideAdult===false&&'m:1' in p.state.myList,'main data intact')
   ;[s,p]=await call('/api/profiles/0','POST',{name:'Papà',pin:'5678'},t); assert(s===200&&p.profiles[0].name==='Papà'&&p.profiles[0].hasPin&&p.profiles[0].pinLength===4,'edit main')
+  // Pictures: every profile without a PIN, or the one in use; they reach the other devices with the state.
+  ;[,st]=await call('/api/state','GET',null,t); const rev=st.revision
+  ;[s,p]=await call('/api/profiles/0/avatar','POST',{avatar:'d-vision-esclusivi/robot'},t); assert(s===200&&p.profiles[0].avatar==='d-vision-esclusivi/robot','avatar set')
+  ;[,st]=await call('/api/state?since='+rev,'GET',null,t); assert(st.profiles?.[0].avatar==='d-vision-esclusivi/robot'&&!('pin' in st.profiles[0]),'avatar travels with the state')
+  ;[s]=await call('/api/profiles/0/avatar','POST',{avatar:'../icon-192'},t); assert(s===400,'unknown avatar rejected')
+  ;[s]=await call('/api/profiles/1/avatar','POST',{avatar:'d-vision-esclusivi/ninja'},t); assert(s===400,'locked profile keeps its avatar')
+  ;[s,p]=await call('/api/profiles/0','POST',{name:'Papà'},t); assert(p.profiles[0].avatar==='d-vision-esclusivi/robot','edit keeps the avatar')
+  ;[s,p]=await call('/api/profiles/0/avatar','POST',{avatar:''},t); assert(s===200&&!p.profiles[0].avatar,'avatar removed')
+  const index=await (await fetch(B+'/avatars/index.json')).json(); const pic=await fetch(B+'/avatars/'+index[0].avatars[0].id+'.jpg'); assert(pic.headers.get('content-type')==='image/jpeg','avatars served')
   ;[s]=await call('/api/profiles/1/delete','POST',{pin:'1'},t); assert(s===403,'delete wrong pin')
   ;[s,p]=await call('/api/profiles/1/delete','POST',{pin:'1234'},t); assert(s===200&&p.profiles.length===1,'delete')
   ;[s]=await call('/api/profiles/0/delete','POST',{pin:'5678'},t); assert(s===400,'cannot delete current/main')

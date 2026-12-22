@@ -11,12 +11,6 @@
     <Color x:Key="AccentColor">#FFD84D</Color>
     <Color x:Key="Accent2Color">#FFB800</Color>
 
-    <RadialGradientBrush x:Key="BgBrush" Center="0.08,0" GradientOrigin="0.08,0" RadiusX="0.9" RadiusY="1.1">
-        <GradientStop Color="#221D0D" Offset="0" />
-        <GradientStop Color="#0B0A07" Offset="0.55" />
-        <GradientStop Color="#050505" Offset="1" />
-    </RadialGradientBrush>
-    <SolidColorBrush x:Key="PanelBrush" Color="#E60B0A08" />
     <LinearGradientBrush x:Key="SurfaceBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#1A1711" Offset="0" />
         <GradientStop Color="#11100D" Offset="1" />
@@ -33,43 +27,18 @@
     <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#33FFD84D" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#161006" />
     <SolidColorBrush x:Key="DangerBrush" Color="#FF9B85" />
-    <SolidColorBrush x:Key="StarBrush" Color="#FFD84D" />
     <SolidColorBrush x:Key="LiveBrush" Color="#FF7A5C" />
     <LinearGradientBrush x:Key="BrandBrush" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#FFD84D" Offset="0" />
         <GradientStop Color="#FFC21A" Offset="1" />
     </LinearGradientBrush>
 
-    <SolidColorBrush x:Key="TitleBarBrush" Color="#050505" />
-    <SolidColorBrush x:Key="TitleBarShade" Color="Transparent" />
-    <SolidColorBrush x:Key="TitleBarEdge" Color="#29FFDC80" />
-    <RadialGradientBrush x:Key="LoginBgBrush" Center="0.5,0.3" GradientOrigin="0.5,0.3" RadiusX="0.75" RadiusY="0.85">
-        <GradientStop Color="#2A2310" Offset="0" />
-        <GradientStop Color="#050505" Offset="1" />
-    </RadialGradientBrush>
     <RadialGradientBrush x:Key="BackdropGlowBrush" Center="0.95,0.4" GradientOrigin="0.95,0.4" RadiusX="0.6" RadiusY="0.7">
         <GradientStop Color="#1FFFB800" Offset="0" />
         <GradientStop Color="#00FFB800" Offset="1" />
     </RadialGradientBrush>
-    <SolidColorBrush x:Key="LoginCardBrush" Color="#F012100C" />
-    <SolidColorBrush x:Key="LoginCardStroke" Color="#57FFD84D" />
-    <RadialGradientBrush x:Key="TvBgBrush" Center="0.15,0" GradientOrigin="0.15,0" RadiusX="1.1" RadiusY="1.2">
-        <GradientStop Color="#2A2310" Offset="0" />
-        <GradientStop Color="#0B0A07" Offset="0.55" />
-        <GradientStop Color="#050505" Offset="1" />
-    </RadialGradientBrush>
-    <SolidColorBrush x:Key="TvCardBrush" Color="#1A1711" />
-    <SolidColorBrush x:Key="TvCardFocusBrush" Color="#2E281A" />
-    <SolidColorBrush x:Key="TvCardStroke" Color="#29FFDC80" />
-    <SolidColorBrush x:Key="TvPillActiveBrush" Color="#FFD84D" />
     <SolidColorBrush x:Key="InsetWellBrush" Color="#11100D" />
-    <SolidColorBrush x:Key="TvLegendBrush" Color="#E6080705" />
-    <SolidColorBrush x:Key="KeyCapBrush" Color="#1A1711" />
-    <SolidColorBrush x:Key="KeyCapStroke" Color="#29FFDC80" />
-    <SolidColorBrush x:Key="StitchBrush" Color="Transparent" />
     <SolidColorBrush x:Key="SegmentTrackBrush" Color="#11100D" />
-    <SolidColorBrush x:Key="CategoryTileBrush" Color="#1A1711" />
-    <SolidColorBrush x:Key="CategoryGlyphBrush" Color="#FFD84D" />
 
     <!-- Font del design system, inclusi nell'app (istanze statiche: WPF non legge gli assi dei font variabili) -->
     <FontFamily x:Key="UiFont">/Assets/fonts/#Inter</FontFamily>
@@ -325,34 +294,6 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ===================== Chip categorie: pillola con filo d'oro, scelta in oro pieno ===================== -->
-    <Style x:Key="ChipItem" TargetType="ListBoxItem">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        <Setter Property="Margin" Value="0,0,6,0" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Bd" Background="#11100D" CornerRadius="16" Height="32" Padding="14,0"
-                            BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BrandBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="Transparent" />
-                            <Setter Property="Foreground" Value="#161006" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <!-- ===================== Righe: card calde col filo d'oro ===================== -->
     <Style x:Key="ChannelItem" TargetType="ListBoxItem">
@@ -475,30 +416,4 @@
         </Setter>
     </Style>
 
-    <!-- ===================== Schede TV / Film / Serie ===================== -->
-    <Style x:Key="ModeTab" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="14" Height="36">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BrandBrush}" />
-                            <Setter Property="Foreground" Value="#161006" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 </ResourceDictionary>

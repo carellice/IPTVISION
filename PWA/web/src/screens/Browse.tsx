@@ -1,109 +1,18 @@
-import { type ReactNode, useMemo, useRef, useState } from 'react'
-import type { Channel, Movie, Series } from '../../../shared/model.ts'
-import { progressAt, timeRange } from '../../../shared/epg.ts'
-import { type Entry, hasVariants, variantsText } from '../../../shared/text.ts'
-import {
-  AlertDialog, Artwork, Badge, Clickable, Empty, Icon, IconButton, type IconName, Loading, Menu, MenuItem, ProgressLine, SectionTitle, toast, useWide,
-} from '../components/ui.tsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Channel } from '../../../shared/model.ts'
+import { listFor, progressAt, timeRange } from '../../../shared/epg.ts'
+import { ChannelCard, ChannelLogo, DropMenu, LazyRow, Modal, Row, RoundButton, RowSkeleton, useBack } from '../components/cards.tsx'
+import { AlertDialog, Artwork, Clickable, Empty, Icon, IconButton, Menu, MenuItem, ProgressLine, toast, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, channelsFor, closeCategory, entryProgress, guideOf, isGrid, liveLocked, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playChannel,
-  categoryOf, refreshAll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setGrid, setSort, sortOf, toggleFavorite, toggleMyList, useApp,
+  app, categoryOf, channelsFor, closeCategory, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, playChannel, refreshAll, setGrid, setSort, sortOf, toggleFavorite, useApp,
 } from '../lib/app.ts'
-import { ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type Section, sectionTitle, sortLabel, sortOptions } from '../lib/library.ts'
+import { ALL_ID, FAVORITES_ID, type Section, sortLabel, sortOptions } from '../lib/library.ts'
 
-// ui/Browse.kt: first the categories of a section, then the content of the chosen one,
-// with its sort and list/grid view.
+// Live channels in the look of the films: a big channel on top with what is on now, rows of cards for every
+// category, and the channel's card with its guide laid out like the episodes of a series.
 
-type CatEntry = { id: string; name: string; count: number; icon: IconName }
-
-const catTint = (id: string) => (id === FAVORITES_ID ? 'var(--star)' : id === CONTINUE_ID || id === MYLIST_ID ? 'var(--accent)' : 'var(--text2)')
-
-function LibrarySection({ section, entries, unit, count, children }: {
-  section: Section
-  entries: CatEntry[]
-  unit: (n: number) => string
-  count: (catId: string) => number
-  children: (catId: string, grid: boolean) => ReactNode
-}) {
-  const open = app.open[section] ?? (liveLocked(section) ? ALL_ID : undefined)
-  const entry = entries.find((e) => e.id === open)
-  if (open == null || !entry) return <CategoryBrowser section={section} entries={entries} />
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      <ListHeader section={section} title={entry.name} count={unit(count(open))} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children(open, isGrid(section))}</div>
-    </div>
-  )
-}
-
-function CategoryBrowser({ section, entries }: { section: Section; entries: CatEntry[] }) {
-  const wide = useWide()
-  const last = app.lastCategory[section]
-  const lastIndex = Math.max(0, entries.findIndex((e) => e.id === last))
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      <SectionTitle title={sectionTitle[section]} subtitle={entries.length === 1 ? '1 categoria' : `${entries.length} categorie`} style={{ padding: '0 0 10px 4px' }} />
-      {wide ? (
-        <VirtualGrid count={entries.length} minCell={200} gap={12} padding={[8, 8]} rowHeight={() => 96} initialIndex={lastIndex}
-          keyOf={(i) => entries[i].id}
-          render={(i) => {
-            const c = entries[i]
-            return (
-              <Clickable onClick={() => openCategory(section, c.id)} style={{ height: 96, padding: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <Icon name={c.icon} size={20} color={catTint(c.id)} />
-                  <div style={{ flex: 1 }} />
-                  <div style={{ color: 'var(--text3)', fontSize: 13 }}>{c.count}</div>
-                </div>
-                <div className="clamp2" style={{ color: 'var(--text)', fontWeight: 600, fontSize: 15, lineHeight: '20px' }}>{c.name}</div>
-              </Clickable>
-            )
-          }} />
-      ) : (
-        <VirtualGrid count={entries.length} gap={6} padding={[2, 4]} rowHeight={() => 52} initialIndex={lastIndex}
-          keyOf={(i) => entries[i].id}
-          render={(i) => {
-            const c = entries[i]
-            return (
-              <Clickable onClick={() => openCategory(section, c.id)} style={{ height: 52, display: 'flex', alignItems: 'center', padding: '14px' }}>
-                <Icon name={c.icon} size={20} color={catTint(c.id)} />
-                <div className="ellipsis" style={{ flex: 1, marginLeft: 14, color: 'var(--text)', fontWeight: 600, fontSize: 15 }}>{c.name}</div>
-                <div style={{ color: 'var(--text3)', fontSize: 13 }}>{c.count}</div>
-                <Icon name="keyboard_arrow_right" size={20} color="var(--text3)" style={{ marginLeft: 6 }} />
-              </Clickable>
-            )
-          }} />
-      )}
-    </div>
-  )
-}
-
-/** Header of the open category: back, name, sort and list/grid; for live TV also reload the playlist. */
-function ListHeader({ section, title, count }: { section: Section; title: string; count: string }) {
-  const wide = useWide()
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', paddingBottom: 8 }}>
-      {!liveLocked(section) && (
-        <Clickable onClick={() => closeCategory(section)} title="Categorie" radius="50%" background="transparent" style={{ padding: 10 }}>
-          <Icon name="arrow_back" color="var(--text)" />
-        </Clickable>
-      )}
-      <div style={{ flex: 1, minWidth: 0, marginLeft: 6 }}>
-        <div className="ellipsis" style={{ color: 'var(--text)', fontSize: wide ? 24 : 20, fontWeight: 700 }}>{title}</div>
-        <div style={{ color: 'var(--text2)', fontSize: 12 }}>{count}</div>
-      </div>
-      {section === 'Live' && (
-        <Clickable onClick={() => { refreshAll(); toast('Aggiorno la playlist…') }} title="Aggiorna la playlist" radius="50%" background="transparent" style={{ padding: 10, marginRight: 4 }}>
-          <Icon name="refresh" color="var(--text2)" />
-        </Clickable>
-      )}
-      <SortButton section={section} compact={!wide} />
-      <div style={{ width: 8 }} />
-      <ViewToggle section={section} />
-    </div>
-  )
-}
+const nowSec = () => Date.now() / 1000
 
 export function SortButton({ section, compact }: { section: Section; compact: boolean }) {
   const [open, setOpen] = useState(false)
@@ -144,43 +53,145 @@ function ViewToggle({ section }: { section: Section }) {
   )
 }
 
-// --- TV in diretta ---------------------------------------------------------------------------------
+// --- Canali live -----------------------------------------------------------------------------------
 
-const nowSec = () => Date.now() / 1000
+type Info = { ch: Channel; playlist: Channel[] }
+let liveScroll = 0
 
 export function LiveSection() {
   useApp()
-  const wide = useWide()
   const lib = app.live
-  const entries = useMemo<CatEntry[]>(() => lib ? [
-    { id: FAVORITES_ID, name: 'Preferiti', count: lib.items.filter((c) => app.favorites.has(c.streamId)).length, icon: 'star' },
-    { id: ALL_ID, name: 'Tutti', count: lib.items.length, icon: 'apps' },
-    ...lib.categories.map((c) => ({ id: c.id, name: c.name, count: lib.byCategory.get(c.id)?.length ?? 0, icon: 'folder' as IconName })),
-  ] : [], [lib, app.favorites])
-  // The single list has no category open: it is always "Tutti", as in LibrarySection.
-  const open = app.open.Live ?? (liveLocked('Live') ? ALL_ID : undefined)
-  const list = useMemo(() => (open ? channelsFor(open) : []), [lib, open, app.favorites, app.settings.sorts.Live])
-  if (!lib) return app.error ? <Empty text={app.error} /> : <Loading text="Caricamento canali…" />
-  const hasEpg = lib.items.some((c) => c.epgId)
+  const [info, setInfo] = useState<Info | null>(null)
+  useBack(info != null, () => setInfo(null))
+  const open = app.open.Live ?? (liveLocked('Live') ? ALL_ID : null)
+  if (!lib) return <div className="nx-page">{app.error ? <Empty text={app.error} /> : <><div className="nx-title"><h1>Canali live</h1></div><RowSkeleton /><RowSkeleton /><RowSkeleton /></>}</div>
+  const onInfo = (ch: Channel, playlist: Channel[]) => setInfo({ ch, playlist })
   return (
-    <LibrarySection section="Live" entries={entries} unit={(n) => (n === 1 ? '1 canale' : `${n} canali`)} count={() => list.length}>
-      {(catId, grid) => {
-        if (list.length === 0) {
-          return <Empty text={catId === FAVORITES_ID ? 'Nessun preferito. Tieni premuto un canale (o premi Menu sul telecomando) per aggiungerlo.' : 'Nessun canale.'} />
-        }
-        const playingId = app.playing?.kind === 'Live' ? app.playing.channel.streamId : app.settings.lastStreamId
-        const start = Math.max(0, list.findIndex((c) => c.streamId === playingId))
-        return grid ? (
-          <VirtualGrid key={catId + 'g'} count={list.length} minCell={wide ? 170 : 108} gap={10} padding={[10, 10]} initialIndex={start}
-            rowHeight={(w) => 8 + (w - 16) * 0.625 + 6 + 24 + 24 + 7 + 8} keyOf={(i) => list[i].streamId}
-            render={(i) => <ChannelTile ch={list[i]} playlist={list} current={list[i].streamId === playingId} />} />
+    <>
+      {open ? <ChannelGrid key={open} id={open} onInfo={onInfo} /> : <LiveHome onInfo={onInfo} />}
+      {info && <ChannelDetail {...info} onClose={() => setInfo(null)} />}
+    </>
+  )
+}
+
+const menuItems = (current?: string) => {
+  const lib = app.live!
+  return [{ id: FAVORITES_ID, name: 'Preferiti' }, { id: ALL_ID, name: 'Tutti i canali' }, ...lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => ({ id: c.id, name: c.name }))].map((i) => ({ ...i, on: i.id === current }))
+}
+
+function RefreshButton() {
+  return <RoundButton icon="refresh" title="Aggiorna la playlist" onClick={() => { refreshAll(); toast('Aggiorno la playlist…') }} />
+}
+
+function LiveHome({ onInfo }: { onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+  const lib = app.live!
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (ref.current) ref.current.scrollTop = liveScroll }, [])
+  const favs = useMemo(() => channelsFor(FAVORITES_ID), [lib, app.favorites, app.settings.sorts.Live])
+  // On top the channel watched last, else a favorite, else the first with a programme on.
+  const last = lib.items.find((c) => c.streamId === app.settings.lastStreamId)
+  const top = last ?? favs[0] ?? lib.items.find((c) => guideOf(c)[0]) ?? lib.items[0]
+  return (
+    <div ref={ref} data-page className="nx-page hero live" onScroll={(e) => { if (e.target === e.currentTarget) liveScroll = e.currentTarget.scrollTop }}>
+      <div className="nx-title"><h1 className="dup">Canali live</h1><DropMenu label="Categorie" items={menuItems()} onPick={(id) => openCategory('Live', id)} /><div style={{ flex: 1 }} /><RefreshButton /></div>
+      {top ? <LiveHero ch={top} playlist={favs.includes(top) ? favs : channelsFor(top.categoryId ?? ALL_ID)} last={top === last} onInfo={onInfo} /> : <Empty text="Nessun canale." />}
+      {favs.length > 0 && <Row id="Live:fav" title="I tuoi canali preferiti" onAll={() => openCategory('Live', FAVORITES_ID)}>{favs.map((c) => <ChannelCard key={c.streamId} ch={c} playlist={favs} onInfo={onInfo} />)}</Row>}
+      {lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => (
+        <LazyRow key={c.id}>{() => {
+          const list = channelsFor(c.id)
+          return <Row id={`Live:${c.id}`} title={c.name} onAll={() => openCategory('Live', c.id)}>{list.slice(0, 40).map((ch) => <ChannelCard key={ch.streamId} ch={ch} playlist={list} onInfo={onInfo} />)}</Row>
+        }}</LazyRow>
+      ))}
+    </div>
+  )
+}
+
+function LiveHero({ ch, playlist, last, onInfo }: Info & { last: boolean; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+  useEffect(() => ensureShortEpg(ch), [ch])
+  const [now, next] = guideOf(ch)
+  return (
+    <section className="nx-hero channel">
+      {ch.logo && <div className="logo"><img src={ch.logo} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none' }} /></div>}
+      <div className="shade" />
+      <div className="in">
+        <h2 className="clamp3">{now?.title ?? ch.name}</h2>
+        <div className="nx-dots"><span className="nx-livedot" style={{ fontSize: 'inherit' }}>In diretta</span><span>{ch.name}</span>{now && <span>{timeRange(now)}</span>}</div>
+        {now?.description && <p className="clamp3">{now.description}</p>}
+        {now && <ProgressLine progress={progressAt(now, nowSec())} height={4} style={{ width: 'min(580px, 100%)', marginTop: 20 }} />}
+        <div className="acts">
+          <button type="button" className="nx-btn white" onClick={() => playChannel(ch, playlist)}><Icon name="play_arrow" size={30} />Guarda</button>
+          <button type="button" className="nx-btn" onClick={() => onInfo(ch, playlist)}>Altre info</button>
+          <div className="nx-calls">{last && <span>L'ultimo che hai visto</span>}{next && <span>Dopo: {next.title}</span>}</div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ChannelGrid({ id, onInfo }: { id: string; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+  const wide = useWide()
+  const lib = app.live!
+  const list = useMemo(() => channelsFor(id), [lib, id, app.favorites, app.settings.sorts.Live])
+  const start = Math.max(0, list.findIndex((c) => c.streamId === app.settings.lastStreamId))
+  const name = menuItems().find((i) => i.id === id)?.name ?? ''
+  return (
+    <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
+      <div className="nx-title">
+        {!liveLocked('Live') && <IconButton icon="arrow_back" title="Categorie" onClick={() => closeCategory('Live')} />}
+        <h1 className="ellipsis">{liveLocked('Live') ? 'Canali live' : name}</h1>
+        {wide && !liveLocked('Live') && <DropMenu label="Categorie" items={menuItems(id)} onPick={(c) => openCategory('Live', c)} />}
+        <div style={{ flex: 1 }} />
+        {wide && <RefreshButton />}
+        <SortButton section="Live" compact={!wide} />
+        <ViewToggle section="Live" />
+      </div>
+      {list.length === 0 ? <Empty text={id === FAVORITES_ID ? 'Nessun preferito. Aggiungi un canale con + dalla sua anteprima o dalla sua scheda.' : 'Nessun canale.'} />
+        : isGrid('Live') ? (
+          <VirtualGrid key="g" count={list.length} minCell={wide ? 230 : 150} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]} initialIndex={start}
+            rowHeight={(w) => w * 0.5625} keyOf={(i) => list[i].streamId} render={(i) => <ChannelCard ch={list[i]} playlist={list} onInfo={onInfo} />} />
         ) : (
-          <VirtualGrid key={catId + 'l'} count={list.length} gap={6} padding={[4, 6]} initialIndex={start}
-            rowHeight={() => (hasEpg ? 75 : 68)} keyOf={(i) => list[i].streamId}
-            render={(i) => <ChannelRow ch={list[i]} playlist={list} current={list[i].streamId === playingId} />} />
+          <VirtualGrid key="l" count={list.length} gap={4} padding={[wide ? 48 : 12, 6]} initialIndex={start} rowHeight={() => 75} keyOf={(i) => list[i].streamId}
+            render={(i) => <ChannelRow ch={list[i]} playlist={list} current={list[i].streamId === app.settings.lastStreamId} />} />
+        )}
+    </div>
+  )
+}
+
+/** The card of a channel: what is on, and the next programmes listed like episodes. */
+export function ChannelDetail({ ch, playlist, onClose }: Info & { onClose: () => void }) {
+  useEffect(() => ensureShortEpg(ch), [ch])
+  const fav = app.favorites.has(ch.streamId)
+  const guide = (listFor(ch, app.epg, app.shortEpg) ?? []).filter((p) => p.stop > nowSec()).slice(0, 12)
+  const now = guide[0] && guide[0].start <= nowSec() ? guide[0] : null
+  return (
+    <Modal label={ch.name} onClose={onClose}>
+      <div className="art nx-channel"><ChannelLogo ch={ch} />
+        <div className="over"><div className="acts">
+          <button type="button" className="go" onClick={() => playChannel(ch, playlist)}><Icon name="play_arrow" size={26} />Guarda</button>
+          <RoundButton icon={fav ? 'check' : 'add'} title={fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} onClick={() => toggleFavorite(ch)} />
+        </div></div>
+      </div>
+      <div className="nx-info">
+        <div>
+          <div className="nx-meta"><span className="nx-livedot">In diretta</span>{now && <span>{timeRange(now)}</span>}{ch.num > 0 && <span className="nx-box">{ch.num}</span>}</div>
+          <p><b>{now?.title ?? ch.name}</b>{now?.description && <><br />{now.description}</>}</p>
+        </div>
+        <aside><div><span>Canale: </span>{ch.name}</div><div><span>Categoria: </span>{categoryOf(ch)}</div></aside>
+      </div>
+      <h3>Guida TV</h3>
+      {guide.length === 0 && <div style={{ padding: '0 48px 40px', color: 'var(--text2)' }}>Nessuna guida per questo canale.</div>}
+      {guide.map((p) => {
+        const on = p === now
+        return (
+          <div key={p.start} className={'nx-ep' + (on ? ' on' : '')} style={{ minHeight: 96, cursor: on ? 'pointer' : 'default' }} onClick={() => { if (on) playChannel(ch, playlist) }}>
+            <div className="n" style={{ width: 84, fontSize: 18 }}>{timeRange(p).split(' ')[0]}</div>
+            <div className="tx"><div><span>{p.title}</span><span style={{ color: on ? 'var(--accent)' : 'var(--text2)', whiteSpace: 'nowrap' }}>{on ? 'In onda' : `${Math.round((p.stop - p.start) / 60)} min`}</span></div>
+              {p.description && <p className="clamp3">{p.description}</p>}{on && <ProgressLine progress={progressAt(p, nowSec())} style={{ marginTop: 10 }} />}</div>
+          </div>
         )
-      }}
-    </LibrarySection>
+      })}
+      <div style={{ height: 32 }} />
+    </Modal>
   )
 }
 
@@ -189,7 +200,7 @@ export function ChannelRow({ ch, playlist, current }: { ch: Channel; playlist: C
   const fav = app.favorites.has(ch.streamId)
   const [menu, setMenu] = useState(false)
   return (
-    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => setMenu(true)}
+    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => setMenu(true)} background="transparent"
       style={{ display: 'flex', alignItems: 'center', padding: 10, height: '100%' }}>
       {menu && <ChannelMenu ch={ch} onDismiss={() => setMenu(false)} />}
       <Artwork url={ch.logo} initials={ch.initials} fit="contain" fontSize={15} style={{ width: 72, height: 48, borderRadius: 8 }} />
@@ -220,153 +231,5 @@ function ChannelMenu({ ch, onDismiss }: { ch: Channel; onDismiss: () => void }) 
   return (
     <AlertDialog open title={ch.name} text={'Categoria: ' + categoryOf(ch)} dismiss="Chiudi"
       confirm={fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} onDismiss={onDismiss} onConfirm={() => { toggleFavorite(ch); onDismiss() }} />
-  )
-}
-
-function ChannelTile({ ch, playlist, current }: { ch: Channel; playlist: Channel[]; current: boolean }) {
-  const [now] = guideOf(ch)
-  const [menu, setMenu] = useState(false)
-  return (
-    <Clickable onClick={() => playChannel(ch, playlist)} onLongClick={() => setMenu(true)}
-      background={current ? 'var(--accentSoft)' : 'var(--surface)'} style={{ padding: 8, height: '100%' }}>
-      {menu && <ChannelMenu ch={ch} onDismiss={() => setMenu(false)} />}
-      <div style={{ position: 'relative' }}>
-        <Artwork url={ch.logo} initials={ch.initials} fit="contain" style={{ width: '100%', aspectRatio: '16 / 10', borderRadius: 8 }} />
-        {app.favorites.has(ch.streamId) && <Icon name="star" size={16} color="var(--star)" style={{ position: 'absolute', top: 4, right: 4 }} />}
-      </div>
-      <div className="ellipsis" style={{ marginTop: 6, color: current ? 'var(--accent2)' : 'var(--text)', fontSize: 13, fontWeight: 600 }}>
-        {(ch.num > 0 ? `${ch.num}  ` : '') + ch.name}
-      </div>
-      <div className="ellipsis" style={{ color: 'var(--text3)', fontSize: 11 }}>{now?.title ?? ' '}</div>
-      {now && <ProgressLine progress={progressAt(now, nowSec())} style={{ marginTop: 4 }} />}
-    </Clickable>
-  )
-}
-
-// --- Film e serie --------------------------------------------------------------------------------
-
-export function MoviesSection() {
-  useApp()
-  const lib = app.movies
-  const cont = useMemo(() => (lib ? moviesFor(CONTINUE_ID) : []), [lib, app.positionsVersion])
-  const mine = useMemo(() => (lib ? moviesFor(MYLIST_ID) : []), [lib, app.positionsVersion])
-  const entries = useMemo<CatEntry[]>(() => lib ? [
-    ...(cont.length ? [{ id: CONTINUE_ID, name: 'Continua a guardare', count: cont.length, icon: 'history' as IconName }] : []),
-    ...(mine.length ? [{ id: MYLIST_ID, name: 'La mia lista', count: mine.length, icon: 'bookmark' as IconName }] : []),
-    { id: ALL_ID, name: 'Tutti', count: lib.items.length, icon: 'apps' },
-    ...lib.categories.map((c) => ({ id: c.id, name: c.name, count: lib.byCategory.get(c.id)?.length ?? 0, icon: 'folder' as IconName })),
-  ] : [], [lib, cont.length, mine.length])
-  const open = app.open.Movies
-  const list = useMemo(() => (open ? moviesFor(open) : []), [lib, open, app.positionsVersion, app.settings.sorts.Movies])
-  const [remove, setRemove] = useState<Entry<Movie> | null>(null)
-  if (!lib) return <Loading text={app.moviesLoading ? 'Caricamento film…' : null} />
-  return (
-    <LibrarySection section="Movies" entries={entries} unit={(n) => (n === 1 ? '1 film' : `${n} film`)} count={() => list.length}>
-      {(catId, grid) => (
-        <>
-          <EntryList list={list} grid={grid} keyOf={(m) => m.streamId} catId={catId}
-            item={(e, g) => {
-              const m = e.item
-              // In "Continua a guardare" and "La mia lista" the long press (or the Menu key) removes the title from the list.
-              const long = catId === CONTINUE_ID || catId === MYLIST_ID ? () => setRemove(e) : undefined
-              const badge = hasVariants(e) ? variantsText(e) : null
-              return g ? <Poster title={m.name} meta={m.meta} url={m.poster} initials={m.initials} progress={entryProgress(e)} badge={badge} onLongClick={long} onClick={() => openMovieEntry(e)} />
-                : <MediaRow title={m.name} meta={m.meta} url={m.poster} initials={m.initials} progress={entryProgress(e)} badge={badge} onLongClick={long} onClick={() => openMovieEntry(e)} />
-            }} />
-          <AlertDialog open={remove != null} title={catId === MYLIST_ID ? 'Rimuovere dalla mia lista?' : 'Rimuovere da Continua a guardare?'} text={remove?.item.name} confirm="Rimuovi" confirmColor="var(--danger)"
-            onDismiss={() => setRemove(null)} onConfirm={() => { if (remove) { if (catId === MYLIST_ID) toggleMyList(remove.item); else removeMovieFromContinue(remove) } setRemove(null) }} />
-        </>
-      )}
-    </LibrarySection>
-  )
-}
-
-export function SeriesSection() {
-  useApp()
-  const lib = app.series
-  const cont = useMemo(() => (lib ? seriesFor(CONTINUE_ID) : []), [lib, app.positionsVersion])
-  const mine = useMemo(() => (lib ? seriesFor(MYLIST_ID) : []), [lib, app.positionsVersion])
-  const entries = useMemo<CatEntry[]>(() => lib ? [
-    ...(cont.length ? [{ id: CONTINUE_ID, name: 'Continua a guardare', count: cont.length, icon: 'history' as IconName }] : []),
-    ...(mine.length ? [{ id: MYLIST_ID, name: 'La mia lista', count: mine.length, icon: 'bookmark' as IconName }] : []),
-    { id: ALL_ID, name: 'Tutte', count: lib.items.length, icon: 'apps' },
-    ...lib.categories.map((c) => ({ id: c.id, name: c.name, count: lib.byCategory.get(c.id)?.length ?? 0, icon: 'folder' as IconName })),
-  ] : [], [lib, cont.length, mine.length])
-  const open = app.open.Series
-  const list = useMemo(() => (open ? seriesFor(open) : []), [lib, open, app.positionsVersion, app.settings.sorts.Series])
-  const [remove, setRemove] = useState<Entry<Series> | null>(null)
-  if (!lib) return <Loading text={app.seriesLoading ? 'Caricamento serie…' : null} />
-  return (
-    <LibrarySection section="Series" entries={entries} unit={(n) => (n === 1 ? '1 serie' : `${n} serie`)} count={() => list.length}>
-      {(catId, grid) => (
-        <>
-          <EntryList list={list} grid={grid} keyOf={(s) => s.seriesId} catId={catId}
-            item={(e, g) => {
-              const s = e.item
-              const long = catId === CONTINUE_ID || catId === MYLIST_ID ? () => setRemove(e) : undefined
-              const badge = hasVariants(e) ? variantsText(e) : null
-              return g ? <Poster title={s.name} meta={s.meta} url={s.cover} initials={s.initials} progress={0} badge={badge} onLongClick={long} onClick={() => openSeriesEntry(e)} />
-                : <MediaRow title={s.name} meta={s.meta} url={s.cover} initials={s.initials} progress={0} badge={badge} onLongClick={long} onClick={() => openSeriesEntry(e)} />
-            }} />
-          <AlertDialog open={remove != null} title={catId === MYLIST_ID ? 'Rimuovere dalla mia lista?' : 'Rimuovere da Continua a guardare?'} text={remove?.item.name} confirm="Rimuovi" confirmColor="var(--danger)"
-            onDismiss={() => setRemove(null)} onConfirm={() => { if (remove) { if (catId === MYLIST_ID) toggleMyList(remove.item); else removeSeriesFromContinue(remove) } setRemove(null) }} />
-        </>
-      )}
-    </LibrarySection>
-  )
-}
-
-function EntryList<T>({ list, grid, keyOf, item, catId }: {
-  list: Entry<T>[]; grid: boolean; keyOf: (t: T) => number; item: (e: Entry<T>, grid: boolean) => ReactNode; catId: string
-}) {
-  const wide = useWide()
-  if (list.length === 0) return <Empty text="Nessun contenuto." />
-  return grid ? (
-    <VirtualGrid key={catId + 'g'} count={list.length} minCell={wide ? 150 : 110} gap={12} rowGap={14} padding={[12, 12]}
-      rowHeight={(w) => 4 + (w - 8) * 1.5 + 6 + 48 + 24 + 2 + 4} keyOf={(i) => keyOf(list[i].item)} render={(i) => item(list[i], true)} />
-  ) : (
-    <VirtualGrid key={catId + 'l'} count={list.length} gap={6} padding={[4, 6]} rowHeight={() => 98}
-      keyOf={(i) => keyOf(list[i].item)} render={(i) => item(list[i], false)} />
-  )
-}
-
-export function Poster({ title, meta, url, initials, progress, badge, onLongClick, onClick }: {
-  title: string; meta: string; url: string | null; initials: string; progress: number; badge: string | null; onLongClick?: () => void; onClick: () => void
-}) {
-  return (
-    <Clickable onClick={onClick} onLongClick={onLongClick} background="transparent" style={{ padding: 4, height: '100%' }}>
-      <div style={{ position: 'relative' }}>
-        <Artwork url={url} initials={initials} fontSize={22} style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 10 }} />
-        {progress > 0 && progress < 1 && <ProgressLine progress={progress} style={{ position: 'absolute', left: 6, right: 6, bottom: 6 }} />}
-        <div style={{ position: 'absolute', top: 6, right: 6, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-          {badge && <Badge text={badge} color="#111318D0" />}
-          {progress >= 1 && <Badge text="Visto" color="var(--accent)" />}
-        </div>
-      </div>
-      <div className="clamp2" style={{ marginTop: 6, color: 'var(--text)', fontSize: 13, fontWeight: 500 }}>{title}</div>
-      {meta && <div className="ellipsis" style={{ color: 'var(--text3)', fontSize: 11 }}>{meta}</div>}
-    </Clickable>
-  )
-}
-
-/** Film or series in list view: small poster, title and details. */
-export function MediaRow({ title, meta, url, initials, progress, badge, onLongClick, onClick }: {
-  title: string; meta: string; url: string | null; initials: string; progress: number; badge: string | null; onLongClick?: () => void; onClick: () => void
-}) {
-  return (
-    <Clickable onClick={onClick} onLongClick={onLongClick} style={{ display: 'flex', alignItems: 'center', padding: 10, height: '100%' }}>
-      <Artwork url={url} initials={initials} fontSize={14} style={{ width: 52, aspectRatio: '2 / 3', borderRadius: 6 }} />
-      <div style={{ flex: 1, minWidth: 0, marginLeft: 14, maxHeight: '100%', overflow: 'hidden' }}>
-        <div className="clamp2" style={{ color: 'var(--text)', fontWeight: 600, fontSize: 15 }}>{title}</div>
-        {meta && <div className="ellipsis" style={{ color: 'var(--text2)', fontSize: 12 }}>{meta}</div>}
-        {(badge || progress >= 1) && (
-          <div style={{ display: 'flex', gap: 6, marginTop: 5 }}>
-            {badge && <Badge text={badge} />}
-            {progress >= 1 && <Badge text="Visto" color="var(--accent)" />}
-          </div>
-        )}
-        {progress > 0 && progress < 1 && <ProgressLine progress={progress} style={{ width: 140, marginTop: 6 }} />}
-      </div>
-    </Clickable>
   )
 }

@@ -87,7 +87,7 @@ public sealed partial class MainViewModel
         _settings.ListSort[ModeKey] = value.Value.ToString();
         ScheduleSave();
         ApplyFilter();
-        RefreshTvItems();
+        NotifyBrowse();
     }
 
     partial void OnIsGridViewChanged(bool value)
@@ -97,6 +97,7 @@ public sealed partial class MainViewModel
         ScheduleSave();
         BuildGridRows();
         UpdateViewFlags();
+        NotifyBrowse();
     }
 
     [RelayCommand]
@@ -239,46 +240,7 @@ public sealed partial class MainViewModel
         return order;
     }
 
-    /// <summary>Il titolo per cui si sta scegliendo la versione (null = scelta chiusa).</summary>
-    [ObservableProperty] private ArtworkItem? _variantOwner;
-    [ObservableProperty] private IReadOnlyList<ArtworkItem> _variantChoices = [];
-
-    public bool IsVariantChooserOpen => VariantOwner != null;
-
-    // Il video è una finestra nativa che copre la grafica WPF: sul desktop la scelta compare nel pannello,
-    // in modalità TV (dove i riquadri nascondono il video) a schermo intero.
-    public bool ShowVariantOverlay => IsVariantChooserOpen && (ShowTvLayer || ShowDiscover);
-    public bool ShowVariantPanel => IsVariantChooserOpen && !ShowTvLayer && !ShowDiscover;
-
-    partial void OnVariantOwnerChanged(ArtworkItem? value) => NotifyVariantChooser();
-
-    private void NotifyVariantChooser()
-    {
-        OnPropertyChanged(nameof(IsVariantChooserOpen));
-        OnPropertyChanged(nameof(ShowVariantOverlay));
-        OnPropertyChanged(nameof(ShowVariantPanel));
-    }
-
-    /// <summary>Film dalle liste: se ne esistono più versioni si sceglie prima quale.</summary>
-    public void OpenMovie(Movie m)
-    {
-        if (m.HasVariants) ShowVariants(m);
-        else PlayMovie(m);
-    }
-
-    /// <summary>Serie dalle liste: se ne esistono più versioni si sceglie prima quale.</summary>
-    public void OpenSeriesItem(Series s)
-    {
-        if (s.HasVariants) ShowVariants(s);
-        else OpenSeriesFromList(s);
-    }
-
-    /// <summary>Niente scelta a mano: si apre la qualità migliore, al Play si decide quale versione guardare.</summary>
-    private void ShowVariants(ArtworkItem item)
-    {
-        VariantOwner = item;
-        ChooseVariant(item.Variants.MaxBy(v => TextHelpers.QualityRank(v.ItemName)));
-    }
+    // Niente scelta a mano della versione: si apre la qualità migliore, al Play si decide quale versione guardare.
 
     /// <summary>In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni.</summary>
     public string CategoryText(object item)
@@ -292,69 +254,5 @@ public sealed partial class MainViewModel
         };
         var names = ids.Distinct().Select(id => cats.FirstOrDefault(c => c.Id == id)?.Name).OfType<string>().Distinct().ToList();
         return "Categoria: " + (names.Count > 0 ? string.Join(", ", names) : "Nessuna categoria");
-    }
-
-    /// <summary>Per ogni versione: risoluzione e dati del file (dal server, solo per i film) e categoria.</summary>
-    private async Task LoadVariantInfoAsync(ArtworkItem v)
-    {
-        string? CategoryName(List<Category> cats, string? id) => cats.FirstOrDefault(c => c.Id == id)?.Name;
-        var category = v switch
-        {
-            Movie m => CategoryName(_vodCats, m.Data.CategoryId),
-            Series s => CategoryName(_seriesCats, s.Data.CategoryId),
-            _ => null,
-        };
-        var categoryText = category != null ? $"Categoria: {category}" : null;
-        if (v is not Movie movie || _client == null)
-        {
-            v.SetVariantInfo(null, categoryText);
-            return;
-        }
-        if (v.VariantDetails != null) return;
-        v.SetVariantInfo(null, "Leggo i dettagli della versione…");
-        VodInfo? info = null;
-        try { info = await _client.GetVodInfoAsync(movie.StreamId, CancellationToken.None); }
-        catch (Exception ex) { Log.Write($"Dettagli versione {movie.StreamId} non disponibili", ex); }
-        var parts = (info?.Tech?.Details ?? []).Append(info?.Duration).Append(categoryText).OfType<string>();
-        v.SetVariantInfo(VodTech.QualityLabel(movie.Name, info?.Tech), string.Join("  ·  ", parts));
-    }
-
-    [RelayCommand]
-    public void ChooseVariant(ArtworkItem? item)
-    {
-        if (item == null || VariantOwner == null) return;
-        VariantOwner = null;
-        VariantChoices = [];
-        switch (item)
-        {
-            case Movie m:
-                var movieFromDiscover = ShowDiscover || _vodFromDiscover;
-                ShowDiscover = false;
-                PlayMovie(m);
-                _vodFromDiscover = movieFromDiscover && !IsTvMode;
-                if (IsTvMode) IsTvBrowsing = false;
-                break;
-            case Series s:
-                var fromDiscover = ShowDiscover || _seriesFromDiscover;
-                ShowDiscover = false;
-                if (HasTmdb && Mode != LibraryMode.Series && !IsTvMode) Mode = LibraryMode.Series;
-                OpenSeriesFromList(s);
-                _seriesFromDiscover = fromDiscover && !IsTvMode;
-                break;
-        }
-    }
-
-    [RelayCommand]
-    public void CloseVariants()
-    {
-        if (OpenSeries == null) _seriesFromDiscover = false;
-        VariantOwner = null;
-        VariantChoices = [];
-    }
-
-    private void OpenSeriesFromList(Series s)
-    {
-        if (IsTvMode) _ = ShowTvSeries(s);
-        else _ = OpenSeriesDetail(s);
     }
 }

@@ -111,7 +111,7 @@ export function revision(): number {
   return Number(getMeta('revision') ?? '0')
 }
 
-function touch() {
+export function touch() {
   setMeta('revision', String(revision() + 1))
 }
 

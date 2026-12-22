@@ -27,16 +27,16 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.carellice.iptvision.ui.C
-import com.carellice.iptvision.ui.HomeScreen
 import com.carellice.iptvision.ui.ProfilePicker
 import com.carellice.iptvision.ui.IptvTheme
 import com.carellice.iptvision.ui.Skin
 import com.carellice.iptvision.ui.material
 import com.carellice.iptvision.ui.LoginScreen
-import com.carellice.iptvision.ui.MovieDetailScreen
+import com.carellice.iptvision.ui.PhoneShell
 import com.carellice.iptvision.ui.PlayerScreen
+import com.carellice.iptvision.ui.TvPlayer
+import com.carellice.iptvision.ui.TvShell
 import com.carellice.iptvision.ui.QuizDialog
-import com.carellice.iptvision.ui.SeriesDetailScreen
 import com.carellice.iptvision.ui.ServerDialog
 
 class MainActivity : ComponentActivity() {
@@ -83,8 +83,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Un solo aspetto: Dueffe, chiaro o scuro come il sistema; su Android TV sempre scuro.
         Skin.set("dueffe")
+        Skin.netflix = true
+        // Il telefono resta in verticale, come Netflix (il tablet gira); il player si mette da sé in orizzontale.
+        if (vm.isTouch && resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setContent {
-            IptvTheme(dark = vm.isTv || vm.screen == Screen.Player) {
+            IptvTheme(dark = true) {
                 // Dueffe chiaro: icone scure nelle barre di sistema.
                 val light = Skin.light
                 androidx.compose.runtime.LaunchedEffect(light) {
@@ -121,30 +124,24 @@ class MainActivity : ComponentActivity() {
                     vm.error?.let { if (vm.live != null) { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.error = null } }
                 }
 
-                BackHandler(enabled = vm.canGoBack || vm.backToTop != null) { vm.backToTop?.invoke() ?: vm.back() }
+                BackHandler(enabled = vm.canGoBack) { vm.back() }
 
                 Box(
                     Modifier.fillMaxSize().material(C.Bg).onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown) {
-                            vm.lastKeyAt = android.os.SystemClock.uptimeMillis()
-                            if (e.key == Key.DirectionLeft) vm.lastLeftAt = vm.lastKeyAt
-                        }
                         // Indietro del telecomando: si naviga subito, senza che Compose lo usi prima per togliere il focus.
-                        // Il player gestisce da sé il proprio. Con un elenco scorso a lungo, prima si torna in cima.
-                        val top = vm.backToTop.takeIf { e.key == Key.Back && vm.screen == Screen.Home }
-                        if (top != null) { if (e.type == KeyEventType.KeyUp) top(); return@onPreviewKeyEvent true }
-                        val handled = e.key == Key.Back && vm.screen != Screen.Player && vm.canGoBack
+                        // Il player e le pagine della TV gestiscono da sé il proprio.
+                        val handled = e.key == Key.Back && (vm.isTouch || vm.screen == Screen.Login) && vm.screen != Screen.Player && vm.profilePicker == null && vm.canGoBack
                         if (handled && e.type == KeyEventType.KeyUp) vm.back()
                         handled
                     },
                 ) {
                     val s = vm.screen
+                    // Si ritrovano pagine e scorrimento al ritorno dal player.
+                    val shell = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     when (s) {
                         Screen.Login -> LoginScreen(vm)
-                        Screen.Home -> HomeScreen(vm, startVoice)
-                        is Screen.MovieDetail -> MovieDetailScreen(vm, s.movie)
-                        is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
-                        Screen.Player -> PlayerScreen(vm)
+                        Screen.Player -> if (vm.isTv) TvPlayer(vm) else PlayerScreen(vm)
+                        else -> shell.SaveableStateProvider("shell") { if (vm.isTv) TvShell(vm, startVoice) else PhoneShell(vm, startVoice) }
                     }
                     QuizDialog(vm)
                     ServerDialog(vm)

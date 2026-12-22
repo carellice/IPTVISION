@@ -1,13 +1,12 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using IPTVISION.Models;
+using IPTVISION.Netflix;
 using IPTVISION.Services;
 using IPTVISION.ViewModels;
 
@@ -15,18 +14,14 @@ namespace IPTVISION;
 
 public partial class MainWindow : Window
 {
-    private const double PanelWidth = 360;
-
     private readonly MainViewModel _vm;
-    private readonly DispatcherTimer _hideControlsTimer = new() { Interval = TimeSpan.FromSeconds(2.8) };
-    private readonly DispatcherTimer _bannerTimer = new() { Interval = TimeSpan.FromSeconds(5) };
-    private readonly Storyboard _refreshSpin;
+    private readonly BrowseView _browse;
+    private readonly PlayerOverlay _player;
+    private readonly TvView _tv;
+    private readonly TvPlayer _tvPlayer;
+    private readonly TvGate _tvGate;
+    private readonly AvatarView _avatars;
 
-    private bool _controlsShown;
-    private bool _bannerShown;
-    private bool _menuOpen;
-    private bool _panelVisible;
-    private bool _panelBeforeFullscreen;
     private bool _fullscreen;
     private WindowState _stateBeforeFullscreen;
     private Point _lastMouse;
@@ -38,30 +33,42 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         RestorePlacement();
-        SetPanel(vm.Settings.PanelVisible, save: false);
         BuildShortcuts();
 
-        _refreshSpin = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
-        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9));
-        Storyboard.SetTarget(spin, RefreshGlyph);
-        Storyboard.SetTargetProperty(spin, new PropertyPath("RenderTransform.Angle"));
-        _refreshSpin.Children.Add(spin);
+        PageHolder.Children.Clear();
+        _browse = new BrowseView(vm) { SettingsPage = SettingsPage, DownloadsPage = DownloadsPage, ItemMenu = ShowItemMenu, Voice = StartVoiceSearch };
+        BrowseHost.Children.Add(_browse);
+        _player = new PlayerOverlay(vm, ToggleFullscreen, LeavePlayer, () => $"{(int)Math.Round(VideoHost.ActualWidth)}:{(int)Math.Round(VideoHost.ActualHeight)}");
+        PlayerHost.Children.Add(_player);
+        _tvPlayer = new TvPlayer(vm, _player, LeavePlayer);
+        PlayerHost.Children.Add(_tvPlayer);
+        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = SettingsPage };
+        _tvGate = new TvGate(vm);
+        _avatars = new AvatarView(vm);
+        foreach (var (view, z) in new (UIElement, int)[] { (_tv, 50), (_tvGate, 61) })
+        {
+            Grid.SetRowSpan(view, 2);
+            Panel.SetZIndex(view, z);
+            Root.Children.Add(view);
+        }
+        Grid.SetRow(_avatars, 1);
+        Panel.SetZIndex(_avatars, 62);
+        Root.Children.Add(_avatars);
+        var gate = new GateView(vm);
+        Grid.SetRow(gate, 1);
+        Panel.SetZIndex(gate, 60);
+        Root.Children.Add(gate);
+        LoginPage.SizeChanged += (_, _) => LoginPage.Background = GateView.Golden(LoginPage.ActualWidth, LoginPage.ActualHeight);
 
         // libVLC disegna direttamente nella finestra nativa: nessuna copia dei fotogrammi.
         Video.HandleReady += hwnd => _vm.Player.Player.Hwnd = hwnd;
 
-        _hideControlsTimer.Tick += (_, _) => HideControls();
-        _bannerTimer.Tick += (_, _) => HideBanner();
-
         vm.PropertyChanged += OnViewModelChanged;
-        vm.MediaStarted += OnMediaStarted;
-        vm.TvScrollRequested += OnTvScrollRequested;
-        vm.TvSearchFocusRequested += OnTvSearchFocusRequested;
-        vm.VoiceSearchRequested += StartVoiceSearch;
 
         SourceInitialized += (_, _) => NativeMethods.ApplyWindowStyle(new WindowInteropHelper(this).Handle);
         Loaded += OnLoaded;
         StateChanged += (_, _) => UpdateWindowStateVisuals();
+        SizeChanged += (_, _) => { if (_vm.IsTvMode) FitTv(); };
         PreviewKeyDown += (_, e) => { if (HandleKey(e)) e.Handled = true; };
         Closing += OnClosing;
     }
@@ -77,7 +84,6 @@ public partial class MainWindow : Window
         _gamepad.Start();
 
         await _vm.StartupAsync();
-        UpdateEmptyState();
         if (!_vm.IsLoggedIn) FocusLogin();
         else if (_vm.StartInTvMode) _vm.EnterTvMode();
     }
@@ -95,139 +101,31 @@ public partial class MainWindow : Window
                     if (_fullscreen) ToggleFullscreen();
                     FocusLogin();
                 }
-                UpdateEmptyState();
-                break;
-            case nameof(MainViewModel.VisibleCount):
-            case nameof(MainViewModel.IsBusy):
-            case nameof(MainViewModel.IsLibraryLoading):
-            case nameof(MainViewModel.Mode):
-                UpdateEmptyState();
-                break;
-            case nameof(MainViewModel.PositionMs):
-            case nameof(MainViewModel.DurationMs):
-                UpdateSeekSlider();
                 break;
             case nameof(MainViewModel.IsTvMode):
                 SyncTvWindow();
                 break;
-            case nameof(MainViewModel.IsVariantChooserOpen):
-                if (_vm.IsVariantChooserOpen) FocusVariantList();
-                else if (!_vm.IsTvMode) FocusList();
-                break;
             case nameof(MainViewModel.ShowTvLayer):
-                if (!_vm.ShowTvLayer && _vm.IsTvMode) { Focus(); ShowBanner(); }
+                if (!_vm.ShowTvLayer && _vm.IsTvMode) Focus();
                 break;
-            case nameof(MainViewModel.IsPaused):
-                if (_vm.IsPaused) { ShowControls(); ShowBanner(); }
-                break;
-            case nameof(MainViewModel.IsRefreshing):
-                if (_vm.IsRefreshing) _refreshSpin.Begin();
-                else _refreshSpin.Stop();
-                break;
-            case nameof(MainViewModel.IsSettingsOpen):
-                if (_vm.IsSettingsOpen && !_panelVisible) SetPanel(true, save: false);
+            case nameof(MainViewModel.IsWatching):
+                // I tasti vanno al lettore, non al riquadro da cui è partito.
+                if (_vm.IsWatching) Keyboard.Focus(this);
+                else if (_fullscreen && !_vm.IsTvMode) ToggleFullscreen();
                 break;
             case nameof(MainViewModel.IsQuizOpen):
-                if (_vm.IsQuizOpen) { if (!_panelVisible) SetPanel(true, save: false); FocusQuiz(); }
+                if (_vm.IsTvMode) break;
+                if (_vm.IsQuizOpen) FocusQuiz();
                 else Focus();
                 break;
             case nameof(MainViewModel.QuizQuestion):
             case nameof(MainViewModel.QuizResults):
-                if (_vm.IsQuizOpen) FocusQuiz();
+                if (_vm.IsQuizOpen && !_vm.IsTvMode) FocusQuiz();
                 break;
-            case nameof(MainViewModel.LockedProfile):
             case nameof(MainViewModel.IsProfilePickerOpen):
-                ProfilePinBox.Clear();
-                // PIN: il campo prende subito il focus, si scrive senza cliccarci.
-                if (_vm.LockedProfile != null) Dispatcher.BeginInvoke(() => { ProfilePinBox.Focus(); Keyboard.Focus(ProfilePinBox); }, DispatcherPriority.Input);
-                else if (!_vm.IsProfilePickerOpen) Focus();
-                break;
-            case nameof(MainViewModel.ProfileError):
-                if (_vm.ProfileError != null && _vm.LockedProfile != null) { ProfilePinBox.Clear(); ProfilePinBox.Focus(); }
-                break;
-            case nameof(MainViewModel.IsDownloadsOpen):
-                if (_vm.IsDownloadsOpen && !_panelVisible) SetPanel(true, save: false);
+                if (!_vm.IsProfilePickerOpen || _vm.IsTvMode) Focus();
                 break;
         }
-    }
-
-    private void UpdateEmptyState()
-    {
-        var show = _vm.IsLoggedIn && !_vm.IsBusy && !_vm.IsLibraryLoading && _vm.VisibleCount == 0;
-        EmptyState.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show) return;
-
-        if (_vm.SelectedCategory?.IsFavorites == true)
-        {
-            EmptyGlyph.Text = "";
-            EmptyText.Text = "Nessun preferito.\nPassa sopra un canale e tocca la stella, oppure premi P mentre lo guardi.";
-        }
-        else if (_vm.Mode == LibraryMode.Live)
-        {
-            EmptyGlyph.Text = "";
-            EmptyText.Text = _vm.Categories.Count == 0 ? "Questo account non ha canali in diretta." : "Nessun canale in questa categoria.";
-        }
-        else
-        {
-            EmptyGlyph.Text = _vm.Mode == LibraryMode.Movies ? "" : "";
-            EmptyText.Text = _vm.Categories.Count == 0
-                ? $"Nessun{(_vm.Mode == LibraryMode.Movies ? " film disponibile" : "a serie disponibile")} su questo account.\nUsa ↻ in basso per riprovare."
-                : "Niente in questa categoria.";
-        }
-    }
-
-    private void OnMediaStarted(object item)
-    {
-        ShowBanner();
-        // Film ed episodi partiti dalla griglia: le frecce passano al lettore (±10 s) invece di muovere i riquadri.
-        if (item is Movie or Episode && GridList.IsKeyboardFocusWithin) Keyboard.Focus(this);
-        ListBox? list = item switch
-        {
-            Channel => ChannelList,
-            Movie => MovieList,
-            Episode => EpisodeList,
-            _ => null,
-        };
-        if (list != null && list.ItemsSource is System.Collections.IList items && items.Contains(item))
-        {
-            list.SelectedItem = item;
-            list.ScrollIntoView(item);
-        }
-    }
-
-    // ======================= Barra di avanzamento =======================
-
-    private bool _seekDragging;
-    private bool _seekUpdating;
-
-    private void UpdateSeekSlider()
-    {
-        if (_seekDragging) return;
-        _seekUpdating = true;
-        SeekSlider.Maximum = Math.Max(1, _vm.DurationMs);
-        SeekSlider.Value = Math.Min(_vm.PositionMs, SeekSlider.Maximum);
-        _seekUpdating = false;
-    }
-
-    private void Seek_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
-    {
-        _seekDragging = true;
-        _vm.IsSeeking = true;
-    }
-
-    private void Seek_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
-    {
-        _seekDragging = false;
-        _vm.IsSeeking = false;
-        _vm.SeekTo((long)SeekSlider.Value);
-    }
-
-    private void Seek_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_seekUpdating) return;
-        if (_seekDragging) _vm.PreviewSeek((long)e.NewValue);
-        else _vm.SeekTo((long)e.NewValue); // clic sulla barra
-        ShowControls();
     }
 
     // ======================= Overlay video =======================
@@ -313,108 +211,34 @@ public partial class MainWindow : Window
         SetWindowPos(_overlayHwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, SwpNoZOrder | SwpNoActivate);
     }
 
-    private void ShowControls()
-    {
-        OverlayRoot.Cursor = null;
-        _hideControlsTimer.Stop();
-        _hideControlsTimer.Start();
-        if (_controlsShown) return;
-        _controlsShown = true;
-        ControlBar.IsHitTestVisible = true;
-        Fade(ControlBar, 1, 140);
-    }
-
-    private void HideControls()
-    {
-        _hideControlsTimer.Stop();
-        if (_menuOpen || ControlBar.IsMouseOver || _vm.IsPaused || _seekDragging)
-        {
-            _hideControlsTimer.Start();
-            return;
-        }
-        if (_fullscreen) OverlayRoot.Cursor = Cursors.None;
-        if (!_controlsShown) return;
-        _controlsShown = false;
-        ControlBar.IsHitTestVisible = false;
-        Fade(ControlBar, 0, 260);
-    }
-
-    private void ShowBanner()
-    {
-        _bannerTimer.Stop();
-        _bannerTimer.Start();
-        if (_bannerShown) return;
-        _bannerShown = true;
-        Fade(InfoBanner, 1, 160);
-    }
-
-    private void HideBanner()
-    {
-        _bannerTimer.Stop();
-        if (!_bannerShown) return;
-        _bannerShown = false;
-        Fade(InfoBanner, 0, 380);
-    }
-
-    private static void Fade(UIElement el, double to, int ms)
-    {
-        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        el.BeginAnimation(OpacityProperty, anim);
-    }
-
     private void Overlay_MouseMove(object sender, MouseEventArgs e)
     {
         var p = e.GetPosition(OverlayRoot);
         if (Math.Abs(p.X - _lastMouse.X) < 2 && Math.Abs(p.Y - _lastMouse.Y) < 2) return;
         _lastMouse = p;
-        ShowControls();
+        if (_vm.IsTvMode) { OverlayRoot.Cursor = null; _tvPlayer.Point(); }
+        else _player.Show();
     }
 
-    private void Overlay_MouseLeave(object sender, MouseEventArgs e)
-    {
-        if (!_menuOpen) HideControls();
-    }
+    private void Overlay_MouseLeave(object sender, MouseEventArgs e) => _player.Hide();
 
+    /// <summary>I comandi gestiscono i propri clic: qui arrivano solo quelli sul video.</summary>
     private void Overlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Clic sulla barra dei comandi o sulla proposta del prossimo episodio: non è un clic sul video.
-        var onVideo = !IsWithin(e.OriginalSource as DependencyObject, ControlBar) && !IsWithin(e.OriginalSource as DependencyObject, NextEpisodeCard)
-            && !IsWithin(e.OriginalSource as DependencyObject, NextEpisodeButton);
-        // Le frecce devono arrivare al lettore, non all'elenco rimasto con il focus.
-        if (onVideo && !_vm.IsTvMode) Keyboard.Focus(this);
-        if (e.ClickCount == 2)
-        {
-            // Come su YouTube: il primo clic ha già messo in pausa, il secondo riprende e va a schermo intero.
-            if (onVideo && _vm.IsVod && _vm.Player.IsActive) _vm.TogglePlayCommand.Execute(null);
-            ToggleFullscreen();
-            e.Handled = true;
-            return;
-        }
-        if (onVideo && _vm.IsVod && _vm.Player.IsActive)
-        {
-            _vm.TogglePlayCommand.Execute(null);
-            e.Handled = true;
-        }
-        ShowControls();
-    }
-
-    private static bool IsWithin(DependencyObject? dep, DependencyObject ancestor)
-    {
-        while (dep != null)
-        {
-            if (dep == ancestor) return true;
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        }
-        return false;
+        e.Handled = true;
+        if (_vm.IsTvMode) { _tvPlayer.Click(); return; }
+        Keyboard.Focus(this);
+        if (_player.HasPop) { _player.ClosePop(); return; }
+        // Come su YouTube: il primo clic ha già messo in pausa, il secondo riprende e va a schermo intero.
+        if (_vm.IsVod && _vm.Player.IsActive) _player.TogglePlay();
+        if (e.ClickCount == 2) ToggleFullscreen();
+        _player.Show();
     }
 
     private void Overlay_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         _vm.ChangeVolume(e.Delta > 0 ? 5 : -5);
-        ShowControls();
+        if (!_vm.IsTvMode) _player.Show();
         _vm.ShowToast(_vm.IsMuted ? "Muto" : $"Volume {_vm.Volume}");
     }
 
@@ -423,94 +247,41 @@ public partial class MainWindow : Window
         if (HandleKey(e)) e.Handled = true;
     }
 
-    private void TracksButton_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu { PlacementTarget = TracksButton, Placement = PlacementMode.Top, VerticalOffset = -6 };
-
-        var qualities = _vm.LiveQualities();
-        if (qualities.Count > 0)
-        {
-            menu.Items.Add(new MenuItem { Header = "QUALITÀ", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
-            var currentQuality = _vm.LiveQualityIndex();
-            foreach (var (index, label) in qualities)
-            {
-                var mi = new MenuItem { Header = label, IsChecked = index == currentQuality };
-                mi.Click += (_, _) => _vm.SetLiveQuality(index);
-                menu.Items.Add(mi);
-            }
-            menu.Items.Add(new Separator());
-        }
-
-        menu.Items.Add(new MenuItem { Header = "AUDIO", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
-        var tracks = _vm.Player.GetAudioTracks();
-        var current = _vm.Player.CurrentAudioTrack;
-        if (tracks.Count == 0)
-            menu.Items.Add(new MenuItem { Header = "Nessuna traccia disponibile", IsEnabled = false });
-        foreach (var (id, name) in tracks)
-        {
-            var mi = new MenuItem { Header = name, IsChecked = id == current };
-            mi.Click += (_, _) => _vm.Player.CurrentAudioTrack = id;
-            menu.Items.Add(mi);
-        }
-
-        var subs = _vm.Player.GetSubtitleTracks();
-        if (subs.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "SOTTOTITOLI", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
-            var currentSub = _vm.Player.CurrentSubtitle;
-            var off = new MenuItem { Header = "Disattivati", IsChecked = currentSub < 0 };
-            off.Click += (_, _) => _vm.Player.CurrentSubtitle = -1;
-            menu.Items.Add(off);
-            foreach (var (id, name) in subs)
-            {
-                var mi = new MenuItem { Header = name, IsChecked = id == currentSub };
-                mi.Click += (_, _) => _vm.Player.CurrentSubtitle = id;
-                menu.Items.Add(mi);
-            }
-        }
-
-        menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "FORMATO IMMAGINE", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
-        var aspect = _vm.Player.AspectRatio;
-        var fillRatio = $"{(int)Math.Round(VideoHost.ActualWidth)}:{(int)Math.Round(VideoHost.ActualHeight)}";
-        foreach (var (value, label) in new (string? Value, string Label)[] { (null, "Automatico"), ("16:9", "16:9"), ("4:3", "4:3"), (fillRatio, "Riempi finestra") })
-        {
-            var isChecked = value == null ? string.IsNullOrEmpty(aspect) : aspect == value;
-            var mi = new MenuItem { Header = label, IsChecked = isChecked };
-            mi.Click += (_, _) => _vm.Player.AspectRatio = value;
-            menu.Items.Add(mi);
-        }
-
-        menu.Closed += (_, _) => { _menuOpen = false; ShowControls(); };
-        _menuOpen = true;
-        menu.IsOpen = true;
-    }
+    /// <summary>La freccia indietro del player.</summary>
+    private void LeavePlayer() => _vm.StopWatching();
 
     // ======================= Tastiera =======================
 
-    private bool HandleKey(KeyEventArgs e) => HandleKeyCore(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers);
+    private bool HandleKey(KeyEventArgs e) => HandleKeyCore(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers, e.IsRepeat);
 
     /// <summary>Tastiera, telecomando per PC e controller passano tutti da qui.</summary>
-    private bool HandleKeyCore(Key key, ModifierKeys mods)
+    private bool HandleKeyCore(Key key, ModifierKeys mods, bool repeat = false)
     {
         if (!_vm.IsLoggedIn) return false;
         var ctrl = mods.HasFlag(ModifierKeys.Control);
 
+        if (_vm.AvatarProfile != null)
+        {
+            if (_vm.IsTvMode) { if (!TooSoon(key, repeat)) _avatars.Press(key); return true; }
+            if (key != Key.Escape) return false;
+            _vm.CloseAvatars();
+            return true;
+        }
+
         // "Chi guarda?": solo Esc; il resto va ai profili e al campo del PIN.
         if (_vm.IsProfilePickerOpen)
         {
+            if (_vm.IsTvMode) { if (!TooSoon(key, repeat)) _tvGate.Press(key); return true; }
             if (key != Key.Escape) return false;
             _vm.BackFromProfiles();
             return true;
         }
-        if (_vm.IsVariantChooserOpen) return HandleVariantKey(key);
         if (_vm.IsQuizOpen && !_vm.IsTvMode) return HandleQuizKey(key);
 
         if (ctrl && key == Key.T) { ToggleTvMode(); return true; }
         if (ctrl && key == Key.M) { StartVoiceSearch(); return true; }
-        if (ctrl && key == Key.G && !_vm.IsTvMode) { _vm.OpenQuizCommand.Execute(null); return true; }
-        if (HandleTvKey(key)) return true;
+        if (ctrl && key == Key.G) { if (_vm.IsTvMode) { LeaveVideo(); _tv.Quiz(false); return true; } LeaveVideo(); _vm.OpenQuizCommand.Execute(null); return true; }
+        if (_vm.IsTvMode) return !ctrl && HandleTvKey(key, repeat);
 
         // LB/RB del controller e tasti multimediali del telecomando.
         key = key switch
@@ -522,86 +293,58 @@ public partial class MainWindow : Window
             _ => key,
         };
 
-        // Pagina della ricerca: frecce e Invio vanno alla casella e ai risultati; Esc torna indietro.
-        if (_vm.IsSearchOpen && !(ctrl && key is Key.F or Key.M))
+        if (ctrl)
         {
-            if (SearchBox.IsKeyboardFocusWithin)
+            Section? section = key switch
             {
-                switch (key)
-                {
-                    case Key.Escape:
-                        if (_vm.SearchText.Length > 0) _vm.SearchText = "";
-                        else _vm.IsSearchOpen = false;
-                        return true;
-                    case Key.Down:
-                        FocusSearchList();
-                        return true;
-                    case Key.Enter:
-                        // Il binding della ricerca ha un piccolo ritardo: applica subito il testo digitato.
-                        // La pagina resta aperta: si sceglie il risultato con le frecce o il mouse.
-                        SearchBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-            if (key != Key.Escape) return false;
-            _vm.IsSearchOpen = false;
-            return true;
+                Key.D1 or Key.NumPad1 => Section.Live,
+                Key.D2 or Key.NumPad2 => Section.Movies,
+                Key.D3 or Key.NumPad3 => Section.Series,
+                _ => null,
+            };
+            if (section is { } s) { LeaveVideo(); _vm.Go(s); return true; }
+            if (key == Key.F) { LeaveVideo(); _browse.OpenSearch(); return true; }
+            if (key == Key.R) { _vm.RefreshCommand.Execute(null); return true; }
         }
+        return _vm.ShowBrowse ? HandleBrowseKey(key, mods) : HandlePlayerKey(key, mods);
+    }
 
-        // "Film e serie": la pagina scorre da sola (rotellina, frecce, Tab); Esc torna all'elenco.
-        if (_vm.ShowDiscover && !ctrl)
-        {
-            if (key != Key.Escape) return false;
-            // Il pannello resta in vista: Esc chiude prima impostazioni o download aperti lì.
-            if (_vm.IsSettingsOpen) _vm.IsSettingsOpen = false;
-            else if (_vm.IsDownloadsOpen) _vm.IsDownloadsOpen = false;
-            else _vm.CloseDiscoverCommand.Execute(null);
-            return true;
-        }
+    /// <summary>Le sezioni si aprono anche mentre si guarda: prima si chiude il video.</summary>
+    private void LeaveVideo()
+    {
+        if (_vm.IsWatching) _vm.StopWatching();
+    }
 
-        if (ctrl && key == Key.F)
+    /// <summary>Pagine: frecce, Tab e Invio sono di WPF; qui solo Indietro e lo schermo intero.</summary>
+    private bool HandleBrowseKey(Key key, ModifierKeys mods)
+    {
+        var typing = Keyboard.FocusedElement is TextBox or System.Windows.Controls.PasswordBox;
+        switch (key)
         {
-            OpenSearchPage();
-            return true;
+            case Key.Escape:
+                if (_vm.Detail != null) _vm.CloseDetail();
+                else if (_vm.IsSearchOpen && _vm.SearchText.Length > 0) _vm.SearchText = "";
+                else if (_vm.IsSearchOpen || _vm.IsSettingsOpen || _vm.IsDownloadsOpen) _vm.GoBack();
+                else if (_vm.IsCategoryOpen && !_vm.IsSingleChannelList && _vm.Section is Section.Live or Section.Movies or Section.Series) _vm.CloseCategoryCommand.Execute(null);
+                else if (_fullscreen) ToggleFullscreen();
+                else return false;
+                return true;
+            // Il binding della ricerca ha un piccolo ritardo: applica subito il testo digitato.
+            case Key.Enter when _browse.SearchBox?.IsKeyboardFocusWithin == true:
+                _browse.SearchBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+                return true;
+            case Key.F or Key.F11 when !typing && mods == ModifierKeys.None:
+                ToggleFullscreen();
+                return true;
+            default:
+                return !typing && (Keyboard.FocusedElement == null || Keyboard.FocusedElement == this) && _browse.ScrollKey(key);
         }
-        if (ctrl && key == Key.R)
-        {
-            _vm.RefreshCommand.Execute(null);
-            return true;
-        }
-        if (ctrl && key is Key.D1 or Key.D2 or Key.D3 or Key.NumPad1 or Key.NumPad2 or Key.NumPad3)
-        {
-            if (_vm.HasTmdb && key is not (Key.D1 or Key.NumPad1)) { _vm.OpenDiscoverCommand.Execute(null); return true; }
-            _vm.ShowDiscover = false;
-            _vm.Mode = key is Key.D1 or Key.NumPad1 ? LibraryMode.Live : key is Key.D2 or Key.NumPad2 ? LibraryMode.Movies : LibraryMode.Series;
-            if (!_panelVisible) SetPanel(true, save: !_fullscreen);
-            return true;
-        }
+    }
 
-        if (Keyboard.FocusedElement is TextBox or System.Windows.Controls.PasswordBox) return false;
+    private bool HandlePlayerKey(Key key, ModifierKeys mods)
+    {
         if (mods != ModifierKeys.None && mods != ModifierKeys.Shift) return false;
-
-        // Con l'elenco nascosto (o a schermo intero) il focus rimasto nell'elenco non conta: le frecce vanno al lettore.
-        var inList = _panelVisible && ActiveList().IsKeyboardFocusWithin;
         var vod = _vm.IsVod;
-
-        // Griglia del pannello: le frecce spostano la selezione tra i riquadri.
-        if (_panelVisible && GridList.IsKeyboardFocusWithin && mods == ModifierKeys.None)
-        {
-            switch (key)
-            {
-                case Key.Left: ScrollGrid(_vm.GridMove(-1, 0)); return true;
-                case Key.Right: ScrollGrid(_vm.GridMove(1, 0)); return true;
-                case Key.Up: ScrollGrid(_vm.GridMove(0, -1)); return true;
-                case Key.Down: ScrollGrid(_vm.GridMove(0, 1)); return true;
-                case Key.Enter:
-                    if (_vm.GridSelectedItem is { } item) Activate(item);
-                    return true;
-            }
-        }
-
         if (!vod)
         {
             if (key is >= Key.D0 and <= Key.D9 && mods == ModifierKeys.None) { _vm.AppendDigit(key - Key.D0); return true; }
@@ -611,13 +354,9 @@ public partial class MainWindow : Window
         switch (key)
         {
             case Key.Escape:
-                if (_fullscreen) ToggleFullscreen();
-                else if (_vm.IsSettingsOpen) _vm.IsSettingsOpen = false;
-                else if (_vm.IsDownloadsOpen) _vm.IsDownloadsOpen = false;
-                else if (_vm.NextEpisodeOffer != null) _vm.CancelNextEpisodeCommand.Execute(null);
-                else if (_vm.OpenSeries != null) _vm.CloseSeriesCommand.Execute(null);
-                else if (_vm.IsCategoryOpen) _vm.CloseCategoryCommand.Execute(null);
-                else return false;
+                if (_player.HasPop) _player.ClosePop();
+                else if (_fullscreen) ToggleFullscreen();
+                else LeavePlayer();
                 return true;
             case Key.F:
             case Key.F11:
@@ -625,44 +364,33 @@ public partial class MainWindow : Window
                 return true;
 
             // TV: su/giù cambiano canale. Film/episodi: su/giù volume, sinistra/destra avanzano.
-            case Key.Up when !inList && !vod:
-            case Key.PageUp when !vod:
+            case Key.Up or Key.PageUp when !vod:
                 _vm.NextChannelCommand.Execute(null);
                 return true;
-            case Key.Down when !inList && !vod:
-            case Key.PageDown when !vod:
+            case Key.Down or Key.PageDown when !vod:
                 _vm.PreviousChannelCommand.Execute(null);
                 return true;
-            case Key.PageUp when vod:
-            case Key.N when vod:
+            case Key.PageUp or Key.N when vod:
                 _vm.NextEpisodeCommand.Execute(null);
                 return true;
             case Key.PageDown when vod:
                 _vm.PreviousEpisodeCommand.Execute(null);
                 return true;
             case Key.Right when vod:
-                _vm.SeekBy(mods == ModifierKeys.Shift ? 60_000 : 10_000);
-                ShowControls();
+                _player.Skip(mods == ModifierKeys.Shift ? 60 : 10);
                 return true;
             case Key.Left when vod:
-                _vm.SeekBy(mods == ModifierKeys.Shift ? -60_000 : -10_000);
-                ShowControls();
+                _player.Skip(mods == ModifierKeys.Shift ? -60 : -10);
                 return true;
             case Key.Home when vod:
                 _vm.RestartCommand.Execute(null);
                 _vm.ShowToast("Dall'inizio");
                 return true;
-            case Key.Up when vod && !inList:
-            case Key.Right:
-            case Key.OemPlus:
-            case Key.Add:
+            case Key.Up or Key.Right or Key.OemPlus or Key.Add:
                 _vm.ChangeVolume(5);
                 _vm.ShowToast($"Volume {_vm.Volume}");
                 return true;
-            case Key.Down when vod && !inList:
-            case Key.Left:
-            case Key.OemMinus:
-            case Key.Subtract:
+            case Key.Down or Key.Left or Key.OemMinus or Key.Subtract:
                 _vm.ChangeVolume(-5);
                 _vm.ShowToast($"Volume {_vm.Volume}");
                 return true;
@@ -672,10 +400,10 @@ public partial class MainWindow : Window
                 _vm.ShowToast(_vm.IsMuted ? "Muto" : $"Volume {_vm.Volume}");
                 return true;
             case Key.L:
-                SetPanel(!_panelVisible, save: !_fullscreen);
+                _player.ToggleList();
                 return true;
             case Key.I:
-                if (_bannerShown) HideBanner(); else ShowBanner();
+                _player.ToggleInfo();
                 return true;
             case Key.P when !vod:
                 _vm.ToggleFavoriteCommand.Execute(null);
@@ -687,89 +415,20 @@ public partial class MainWindow : Window
             case Key.F5:
                 _vm.ReloadCommand.Execute(null);
                 return true;
-            case Key.S when vod:
-                _vm.StopVodCommand.Execute(null);
+            case Key.S:
+                LeavePlayer();
                 return true;
             case Key.Space:
-                _vm.TogglePlayCommand.Execute(null);
-                ShowControls();
+                _player.TogglePlay();
                 return true;
-            case Key.Enter when _vm.NumberEntry != null:
-                _vm.CommitNumber();
+            case Key.Enter:
+                if (_vm.NumberEntry != null) _vm.CommitNumber();
+                else _player.Show();
                 return true;
             default:
                 return false;
         }
     }
-
-    /// <summary>La lista visibile ora nel pannello.</summary>
-    private ListBox ActiveList() =>
-        _vm.OpenSeries != null ? EpisodeList
-        : !_vm.IsCategoryOpen ? CategoryList
-        : _vm.IsGridView ? GridList
-        : _vm.Mode switch
-        {
-            LibraryMode.Movies => MovieList,
-            LibraryMode.Series => SeriesList,
-            _ => ChannelList,
-        };
-
-    /// <summary>Canale/film/episodio: riproduce. Serie: apre il dettaglio con stagioni ed episodi.</summary>
-    private void Activate(object? item)
-    {
-        switch (item)
-        {
-            case Channel ch: _vm.PlayChannel(ch); break;
-            case Movie m: _vm.OpenMovie(m); break;
-            case Series s: _vm.OpenSeriesItem(s); break;
-            case Episode ep: _vm.PlayEpisode(ep); break;
-            case DownloadItem d: _vm.PlayDownload(d); break;
-            case CategoryItem c: _vm.OpenCategoryCommand.Execute(c); break;
-            case SearchHit h: _vm.ActivateSearchHit(h); break;
-        }
-    }
-
-    private void FocusList()
-    {
-        var list = ActiveList();
-        if (list.Items.Count == 0) return;
-        if (list == GridList)
-        {
-            GridList.Focus();
-            if (_vm.GridSelectedItem == null) ScrollGrid(_vm.GridMove(0, 0));
-            return;
-        }
-        if (list.SelectedIndex < 0) list.SelectedIndex = 0;
-        list.UpdateLayout();
-        if (list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) is ListBoxItem item) item.Focus();
-        else list.Focus();
-    }
-
-    private void FocusSearchList()
-    {
-        var i = SearchList.Items.Cast<object>().ToList().FindIndex(x => x is not SearchHeader);
-        if (i < 0) return;
-        SearchList.SelectedIndex = i;
-        SearchList.UpdateLayout();
-        if (SearchList.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem item) item.Focus();
-        else SearchList.Focus();
-    }
-
-    /// <summary>Apre la pagina della ricerca, con il cursore nella casella.</summary>
-    private void OpenSearchPage()
-    {
-        if (_fullscreen) ToggleFullscreen();
-        // Serie e scelta della versione aperte dai risultati si vedono nel pannello.
-        if (!_panelVisible) SetPanel(true, save: true);
-        _vm.IsSettingsOpen = false;
-        _vm.IsSearchOpen = true;
-        UpdateLayout(); // la casella era nascosta: senza, il focus non arriva
-        SearchBox.Focus();
-        Keyboard.Focus(SearchBox);
-        SearchBox.SelectAll();
-    }
-
-    private void SearchEntry_Click(object sender, MouseButtonEventArgs e) => OpenSearchPage();
 
     private void FocusLogin()
     {
@@ -806,73 +465,47 @@ public partial class MainWindow : Window
         if (_vm.IsTvMode && !_fullscreen) ToggleFullscreen();
         else if (!_vm.IsTvMode && _fullscreen) ToggleFullscreen();
         if (_vm.IsTvMode) Focus();
-        // Da lontano servono testi più grandi: banner e comandi sul video crescono del 30%.
-        OverlayRoot.LayoutTransform = _vm.IsTvMode ? new ScaleTransform(1.3, 1.3) : Transform.Identity;
+        FitTv();
+        _player.Visibility = _vm.IsTvMode ? Visibility.Collapsed : Visibility.Visible;
+        _tvPlayer.Reset(_vm.IsTvMode);
+        // In basso in modalità TV c'è la linea del tempo.
+        PlayerToast.VerticalAlignment = _vm.IsTvMode ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        PlayerToast.Margin = _vm.IsTvMode ? new Thickness(0, 34, 0, 0) : new Thickness(0, 0, 0, 140);
     }
 
-    /// <summary>Tasti in modalità TV: tra i riquadri si naviga solo con frecce, OK e Indietro.</summary>
-    private bool HandleTvKey(Key key)
+    /// <summary>Da lontano servono testi più grandi: attesa, notifiche e numero digitato crescono con lo schermo.</summary>
+    private void FitTv()
     {
-        if (!_vm.IsTvMode) return false;
+        if (_vm.IsTvMode && ActualWidth > 100) Tv.Fit(ActualWidth, ActualHeight);
+        OverlayRoot.LayoutTransform = _vm.IsTvMode ? new ScaleTransform(.7 * Tv.Scale, .7 * Tv.Scale) : Transform.Identity;
+    }
 
-        if (_vm.ShowTvLayer)
-        {
-            var typing = TvSearchBox.IsKeyboardFocusWithin;
-            switch (key)
-            {
-                case Key.Up: _vm.TvMove(0, -1); return true;
-                case Key.Down: _vm.TvMove(0, 1); return true;
-                case Key.Left when !typing: _vm.TvMove(-1, 0); return true;
-                case Key.Right when !typing: _vm.TvMove(1, 0); return true;
-                case Key.Enter:
-                case Key.Space when !typing:
-                    _vm.TvActivate();
-                    return true;
-                case Key.Escape:
-                case Key.BrowserBack:
-                case Key.Back when !typing:
-                    _vm.TvBack();
-                    return true;
-                case Key.F14: _vm.TvSwitchTab(-1); return true;
-                case Key.F15: _vm.TvSwitchTab(+1); return true;
-                case Key.PageDown when !typing: _vm.TvPage(+1); return true;
-                case Key.PageUp when !typing: _vm.TvPage(-1); return true;
-                case Key.Apps:
-                case Key.MediaPlayPause:
-                    if (_vm.IsPlaying || _vm.IsVod) _vm.IsTvBrowsing = false;
-                    return true;
-                case Key.OemPlus or Key.Add:
-                    _vm.ChangeVolume(5);
-                    return true;
-                case Key.OemMinus or Key.Subtract:
-                    _vm.ChangeVolume(-5);
-                    return true;
-                case Key.F or Key.F11:
-                    return !typing; // in modalità TV si resta a schermo intero
-                default:
-                    return false;
-            }
-        }
+    private long _tvKeyAt;
 
-        // Si sta guardando: Indietro/Menu riporta ai riquadri, OK mostra le info (TV) o mette in pausa (film).
-        switch (key)
+    /// <summary>Tenendo premuto un tasto: un passo ogni 150 ms in verticale, ogni 100 ms in orizzontale; OK e Indietro una volta sola.</summary>
+    private bool TooSoon(Key key, bool repeat)
+    {
+        var now = Environment.TickCount64;
+        if (repeat && (key is Key.Enter or Key.Escape or Key.Apps || now - _tvKeyAt < (key is Key.Up or Key.Down ? 150 : 100))) return true;
+        _tvKeyAt = now;
+        return false;
+    }
+
+    /// <summary>Tasti in modalità TV: frecce, OK, Indietro e Menu vanno alla pagina o al player; il resto è volume e simili.</summary>
+    private bool HandleTvKey(Key key, bool repeat)
+    {
+        var typing = Keyboard.FocusedElement is TextBox or System.Windows.Controls.PasswordBox;
+        if (!typing && key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
         {
-            case Key.Escape:
-            case Key.Back:
-            case Key.BrowserBack:
-            case Key.Apps:
-                _vm.ShowTvBrowser();
-                return true;
-            case Key.Enter when _vm.NumberEntry == null:
-                if (_vm.IsVod) _vm.TogglePlayCommand.Execute(null);
-                else ShowBanner();
-                ShowControls();
-                return true;
-            case Key.F or Key.F11:
-                return true;
-            default:
-                return false;
+            _vm.ChangeVolume(key is Key.OemPlus or Key.Add ? 5 : -5);
+            _vm.ShowToast($"Volume {_vm.Volume}");
+            return true;
         }
+        var arrow = key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Apps;
+        if (arrow && TooSoon(key, repeat)) return true;
+        if (!_vm.IsWatching) return _tv.Press(key);
+        if (_tvPlayer.Press(key)) return true;
+        return key is Key.M or Key.R or Key.F5 or Key.Home && HandlePlayerKey(key, ModifierKeys.None);
     }
 
     private void StartVoiceSearch()
@@ -880,13 +513,14 @@ public partial class MainWindow : Window
         TextBox box;
         if (_vm.IsTvMode)
         {
-            if (!_vm.ShowTvLayer) _vm.ShowTvBrowser();
-            box = TvSearchBox;
+            LeaveVideo();
+            _tv.OpenSearch();
+            box = _tv.SearchBox!;
         }
         else
         {
-            OpenSearchPage();
-            box = SearchBox;
+            _browse.OpenSearch();
+            box = _browse.SearchBox!;
         }
         box.Focus();
         Keyboard.Focus(box);
@@ -896,127 +530,31 @@ public partial class MainWindow : Window
         _vm.ShowToast("Parla ora: dettatura vocale di Windows");
     }
 
-    private void Mic_Click(object sender, RoutedEventArgs e) => StartVoiceSearch();
+    // ======================= Elenchi =======================
 
-    private void OnTvSearchFocusRequested(bool focus)
-    {
-        if (focus)
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                TvSearchBox.Focus();
-                Keyboard.Focus(TvSearchBox);
-                TvSearchBox.CaretIndex = TvSearchBox.Text.Length;
-            }, DispatcherPriority.Input);
-        }
-        else if (TvSearchBox.IsKeyboardFocusWithin)
-        {
-            // Fuori dalla casella: frecce e lettere tornano alla navigazione, niente cursore lampeggiante.
-            Keyboard.Focus(this);
-        }
-    }
-
-    private void OnTvScrollRequested(int row)
-    {
-        if (row < 0 || row >= _vm.TvRows.Count) return;
-        TvRowsList.ScrollIntoView(_vm.TvRows[row]);
-    }
-
-    private static object? ItemUnderMouse(MouseButtonEventArgs e)
-    {
-        var dep = e.OriginalSource as DependencyObject;
-        while (dep != null)
-        {
-            if (dep is FrameworkElement { DataContext: { } dc } and (ContentPresenter or Border)
-                && dc is not TvRow and not MainViewModel)
-                return dc;
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        }
-        return null;
-    }
-
-    private void TvRows_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (ItemUnderMouse(e) is { } item) _vm.TvActivateItem(item);
-    }
-
-    private void TvTabs_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (ItemUnderMouse(e) is not TvTab tab) return;
-        if (tab.Section == TvSection.Exit) _vm.ExitTvMode();
-        else
-        {
-            var dir = _vm.TvTabs.IndexOf(tab) - _vm.TvTabs.FindIndex(t => t.IsActive);
-            if (dir != 0) _vm.TvSwitchTab(dir);
-        }
-    }
-
-    // ======================= Liste =======================
-
-    private void ChannelList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void Downloads_Click(object sender, MouseButtonEventArgs e)
     {
         var dep = e.OriginalSource as DependencyObject;
         while (dep != null && dep != sender)
         {
-            if (dep is ButtonBase) return; // la stella gestisce il proprio click
-            if (dep is ListBoxItem item)
-            {
-                Activate(item.DataContext);
-                return;
-            }
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
+            if (dep is System.Windows.Controls.Primitives.ButtonBase) return; // il cestino gestisce il proprio clic
+            if (dep is ListBoxItem { DataContext: DownloadItem d }) { _vm.PlayDownload(d); return; }
+            dep = dep is Visual ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
         }
     }
 
-    private void ChannelList_KeyDown(object sender, KeyEventArgs e)
+    private void Downloads_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && sender is ListBox { SelectedItem: { } item })
-        {
-            Activate(item);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.None && sender is ListBox { SelectedItem: { } sel })
-        {
-            // D: scarica il film, la serie o l'episodio selezionato.
-            _vm.Download(sel is SearchHit h ? h.Item : sel);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.None && sender is ListBox { SelectedItem: { } listed }
-                 && (listed is SearchHit lh ? lh.Item : listed) is ArtworkItem art0 and (Movie or Series))
-        {
-            // L: aggiunge o toglie il film o la serie dalla "Mia lista".
-            _vm.ToggleMyList(art0);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Delete && sender == DownloadList && DownloadList.SelectedItem is DownloadItem d)
-        {
-            _vm.DeleteDownloadCommand.Execute(d);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Delete && sender is ListBox { SelectedItem: { } picked }
-                 && (picked is SearchHit sh ? sh.Item : picked) is ArtworkItem { HasProgress: true } art and (Movie or Series))
-        {
-            // Canc: toglie il film o la serie da "Continua a guardare".
-            _vm.RemoveFromContinue(art);
-            e.Handled = true;
-        }
-    }
-
-    /// <summary>Tasto destro su film, serie ed episodi (anche in griglia e nella ricerca): Scarica.</summary>
-    private void Library_ContextMenuOpening(object sender, ContextMenuEventArgs e)
-    {
+        if (DownloadList.SelectedItem is not DownloadItem d || e.Key is not (Key.Enter or Key.Delete)) return;
         e.Handled = true;
-        object? item = null;
-        var dep = e.OriginalSource as DependencyObject;
-        while (dep != null && dep != sender && item == null)
-        {
-            if (dep is FrameworkElement { DataContext: Channel or Movie or Series or Episode or SearchHit or DiscoverTile } fe) item = fe.DataContext;
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        }
-        if (item is SearchHit h) item = h.Item;
-        if (item is DiscoverTile t) item = t.Item;
-        if (item is not (Channel or Movie or Series or Episode)) return;
-        var menu = new ContextMenu { PlacementTarget = (UIElement)sender };
+        if (e.Key == Key.Enter) _vm.PlayDownload(d);
+        else _vm.DeleteDownloadCommand.Execute(d);
+    }
+
+    /// <summary>Tasto destro su canali, film, serie ed episodi.</summary>
+    private void ShowItemMenu(object item, UIElement target)
+    {
+        var menu = new ContextMenu { PlacementTarget = target };
         // In quale categoria della lista si trova: utile per i canali e i titoli trovati con la ricerca.
         if (item is Channel or Movie or Series)
         {
@@ -1026,123 +564,40 @@ public partial class MainWindow : Window
         }
         if (item is Channel ch)
         {
-            var fav = new MenuItem { Header = ch.IsFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti", InputGestureText = "P" };
+            var fav = new MenuItem { Header = ch.IsFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti" };
             fav.Click += (_, _) => _vm.ToggleFavoriteCommand.Execute(ch);
             menu.Items.Add(fav);
             menu.IsOpen = true;
             return;
         }
-        // Pagina in stile Netflix: dopo la modifica le righe si rifanno (lista, Continua a guardare), allo stesso punto.
-        if (sender == DiscoverList)
-            menu.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) =>
-            {
-                var sv = FindChild<ScrollViewer>(DiscoverList);
-                var offset = sv?.VerticalOffset ?? 0;
-                _vm.RefreshDiscover();
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FindChild<ScrollViewer>(DiscoverList)?.ScrollToVerticalOffset(offset));
-            }));
-
         var key = item switch { Movie m => m.Key, Episode ep => ep.Key, _ => null };
         var existing = key != null ? _vm.DownloadService.Get(key) : null;
         var mi = new MenuItem
         {
             Header = existing != null ? (existing.IsDone ? "Scaricato · mostra i download" : "Tra i download · mostra")
                 : item is Series ? "Scarica tutti gli episodi" : "Scarica per guardare offline",
-            InputGestureText = existing == null ? "D" : "",
         };
         mi.Click += (_, _) =>
         {
             if (existing == null) _vm.Download(item);
-            else _vm.IsDownloadsOpen = true;
+            else _vm.Go(Section.Downloads);
         };
         menu.Items.Add(mi);
         if (item is Movie or Series)
         {
             var art = (ArtworkItem)item;
             var inList = _vm.InMyList(art);
-            var mine = new MenuItem { Header = inList ? "Togli dalla mia lista" : "Aggiungi alla mia lista", InputGestureText = "L" };
+            var mine = new MenuItem { Header = inList ? "Togli dalla mia lista" : "Aggiungi alla mia lista" };
             mine.Click += (_, _) => _vm.ToggleMyList(art);
             menu.Items.Add(mine);
         }
         if (item is Movie or Series && ((ArtworkItem)item).HasProgress)
         {
-            var remove = new MenuItem { Header = "Rimuovi da Continua a guardare", InputGestureText = "Canc" };
+            var remove = new MenuItem { Header = "Rimuovi da Continua a guardare" };
             remove.Click += (_, _) => _vm.RemoveFromContinue((ArtworkItem)item);
             menu.Items.Add(remove);
         }
         menu.IsOpen = true;
-    }
-
-    private void GridList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        var dep = e.OriginalSource as DependencyObject;
-        while (dep != null && dep != sender)
-        {
-            if (dep is FrameworkElement { Tag: "tile", DataContext: { } item })
-            {
-                _vm.GridSelect(item);
-                Activate(item);
-                return;
-            }
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        }
-    }
-
-    private void GridList_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (_vm.GridSelectedItem == null) ScrollGrid(_vm.GridMove(0, 0));
-    }
-
-    private void ScrollGrid(GridRow? row)
-    {
-        if (row != null) GridList.ScrollIntoView(row);
-    }
-
-    /// <summary>Ordinamento della sezione: menu con le opzioni disponibili.</summary>
-    private void Sort_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu { PlacementTarget = SortButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        menu.Items.Add(new MenuItem { Header = "ORDINA PER", IsEnabled = false, FontSize = 11, FontWeight = FontWeights.Bold });
-        foreach (var option in _vm.SortOptions)
-        {
-            var mi = new MenuItem { Header = option.Label, IsChecked = option == _vm.SelectedSort };
-            mi.Click += (_, _) => _vm.SelectedSort = option;
-            menu.Items.Add(mi);
-        }
-        menu.IsOpen = true;
-    }
-
-    // ---------- Scelta della versione ----------
-
-    /// <summary>La lista della scelta visibile ora: nel pannello o a schermo intero (modalità TV).</summary>
-    private ListBox ActiveVariantList => _vm.ShowVariantOverlay ? VariantList : VariantPanelList;
-
-    private bool HandleVariantKey(Key key)
-    {
-        var list = ActiveVariantList;
-        var count = list.Items.Count;
-        switch (key)
-        {
-            case Key.Up:
-                if (count > 0) list.SelectedIndex = Math.Max(0, list.SelectedIndex - 1);
-                break;
-            case Key.Down:
-                if (count > 0) list.SelectedIndex = Math.Min(count - 1, list.SelectedIndex + 1);
-                break;
-            case Key.Enter:
-            case Key.Space:
-                _vm.ChooseVariant(list.SelectedItem as ArtworkItem);
-                return true;
-            case Key.Escape:
-            case Key.BrowserBack:
-            case Key.Back:
-                _vm.CloseVariants();
-                return true;
-            default:
-                return true; // la scelta resta in primo piano: gli altri tasti non agiscono sotto
-        }
-        list.ScrollIntoView(list.SelectedItem);
-        return true;
     }
 
     // ---------- Cosa guardo? ----------
@@ -1192,46 +647,6 @@ public partial class MainWindow : Window
         return null;
     }
 
-    private void FocusVariantList()
-    {
-        if (!_vm.ShowVariantOverlay && !_panelVisible) SetPanel(true, save: false);
-        Dispatcher.BeginInvoke(() =>
-        {
-            var list = ActiveVariantList;
-            list.SelectedIndex = 0;
-            list.Focus();
-        }, DispatcherPriority.Input);
-    }
-
-    private void VariantList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        var dep = e.OriginalSource as DependencyObject;
-        while (dep != null && dep != sender)
-        {
-            if (dep is ListBoxItem { DataContext: ArtworkItem item })
-            {
-                _vm.ChooseVariant(item);
-                return;
-            }
-            dep = dep is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        }
-    }
-
-    private void VariantLayer_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource == VariantLayer) _vm.CloseVariants();
-    }
-
-    private void CategoryList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        // La rotella scorre categorie e stagioni in orizzontale.
-        if (sender is ListBox lb && lb.Template.FindName("ChipScroller", lb) is ScrollViewer sv)
-        {
-            sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta * 0.6);
-            e.Handled = true;
-        }
-    }
-
     // ======================= Accesso =======================
 
     private async void Login_Click(object sender, RoutedEventArgs e)
@@ -1241,97 +656,19 @@ public partial class MainWindow : Window
         if (_vm.IsLoggedIn) PasswordBox.Clear();
     }
 
-    /// <summary>Server di casa collegato dalle impostazioni, con un account IPTV già aperto.</summary>
-    private void ProfilePinBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        ProfilePin_Click(sender, e);
-    }
-
-    private async void ProfilePin_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.LockedProfile is { } p && !_vm.ProfileBusy && ProfilePinBox.Password.Length > 0) await _vm.SwitchProfileAsync(p, ProfilePinBox.Password);
-    }
-
-    /// <summary>All'ultima cifra il PIN parte da solo: 4 cifre, o la lunghezza nota dei PIN più lunghi di prima.</summary>
-    private void ProfilePinBox_PasswordChanged(object sender, RoutedEventArgs e)
-    {
-        if (_vm.LockedProfile is { } p && ProfilePinBox.Password.Length == (p.PinLength > 0 ? p.PinLength : 4)) ProfilePin_Click(sender, e);
-    }
-
     private async void ConnectServer_Click(object sender, RoutedEventArgs e)
     {
         await _vm.ConnectServerAsync(ServerPasswordBox.Password);
         if (_vm.IsHomeServer) ServerPasswordBox.Clear();
     }
 
-    // ======================= Film e serie (TMDB) =======================
-
-    /// <summary>I pulsanti in cima alle impostazioni: la sezione scelta sale in cima al pannello.</summary>
     private void SaveTmdbKey_Click(object sender, RoutedEventArgs e)
     {
         _vm.SaveTmdbKeyCommand.Execute(TmdbKeyBox.Password);
         TmdbKeyBox.Clear();
     }
 
-    private void DiscoverCategories_Click(object sender, RoutedEventArgs e) => _vm.IsDiscoverCategoriesOpen = !_vm.IsDiscoverCategoriesOpen;
-
-    private void DiscoverCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (sender is not ListBox { SelectedItem: Category c } list) return;
-        list.SelectedItem = null;
-        if (list.Tag as string == "m") _vm.OpenDiscoverMovieCategoryCommand.Execute(c.Id);
-        else _vm.OpenDiscoverSeriesCategoryCommand.Execute(c.Id);
-    }
-
-    /// <summary>Le righe scorrono di lato: la rotellina deve far scorrere la pagina, non fermarsi sulla riga.</summary>
-    private void DiscoverList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (FindChild<ScrollViewer>(DiscoverList) is not { } sv) return;
-        sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta);
-        e.Handled = true;
-    }
-
-    /// <summary>Frecce ai lati di una riga: una schermata di riquadri avanti o indietro.</summary>
-    private void DiscoverRowArrow_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Parent: Grid g, Tag: string dir }) return;
-        if (g.Children.OfType<ScrollViewer>().FirstOrDefault() is not { } sv) return;
-        sv.ScrollToHorizontalOffset(sv.HorizontalOffset + int.Parse(dir) * sv.ViewportWidth * 0.85);
-    }
-
-    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var c = VisualTreeHelper.GetChild(parent, i);
-            if (c is T t) return t;
-            if (FindChild<T>(c) is { } found) return found;
-        }
-        return null;
-    }
-
     // ======================= Finestra =======================
-
-    private void SetPanel(bool visible, bool save)
-    {
-        _panelVisible = visible;
-        PanelColumn.Width = new GridLength(visible ? PanelWidth : 0);
-        Panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (!visible && _vm.IsSettingsOpen) _vm.IsSettingsOpen = false;
-        if (!visible && _vm.IsDownloadsOpen) _vm.IsDownloadsOpen = false;
-        if (!visible && _vm.IsQuizOpen) _vm.IsQuizOpen = false;
-        if (save)
-        {
-            _vm.Settings.PanelVisible = visible;
-            _vm.ScheduleSave();
-        }
-    }
-
-    private void TogglePanel_Click(object sender, RoutedEventArgs e) => SetPanel(!_panelVisible, save: !_fullscreen);
-
-    private void Fullscreen_Click(object sender, RoutedEventArgs e) => ToggleFullscreen();
 
     private void ToggleFullscreen()
     {
@@ -1339,15 +676,12 @@ public partial class MainWindow : Window
         {
             _fullscreen = true;
             _stateBeforeFullscreen = WindowState;
-            _panelBeforeFullscreen = _panelVisible;
             TitleRow.Height = new GridLength(0);
             TitleBar.Visibility = Visibility.Collapsed;
-            SetPanel(false, save: false);
             WindowState = WindowState.Normal;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
-            FullscreenGlyph.Text = "";
         }
         else
         {
@@ -1356,12 +690,11 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             WindowState = _stateBeforeFullscreen;
-            TitleRow.Height = new GridLength(40);
+            TitleRow.Height = new GridLength(32);
             TitleBar.Visibility = Visibility.Visible;
-            SetPanel(_panelBeforeFullscreen, save: false);
-            FullscreenGlyph.Text = "";
             OverlayRoot.Cursor = null;
         }
+        _player.SetFull(_fullscreen);
         UpdateWindowStateVisuals();
         Activate();
     }
@@ -1410,8 +743,6 @@ public partial class MainWindow : Window
             s.WinHeight = r.Height;
         }
         s.WinMaximized = _fullscreen ? _stateBeforeFullscreen == WindowState.Maximized : WindowState == WindowState.Maximized;
-        if (!_fullscreen) s.PanelVisible = _panelVisible;
-        else s.PanelVisible = _panelBeforeFullscreen;
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -1427,24 +758,27 @@ public partial class MainWindow : Window
     {
         (string Key, string Desc)[] rows =
         [
-            ("Ctrl+1 / 2 / 3", "TV · Film · Serie TV"),
-            ("↑ / ↓", "TV: cambia canale · Film: volume"),
-            ("← / →", "TV: volume · Film: −/+ 10 s"),
-            ("Shift+← / →", "Film: −/+ 1 minuto"),
+            ("Ctrl+1 / 2 / 3", "Canali live · Film · Serie"),
+            ("Ctrl+F", "Cerca"),
+            ("Ctrl+M", "Cerca con la voce"),
+            ("Ctrl+G", "Cosa guardo? Consigli"),
+            ("Ctrl+R", "Aggiorna liste"),
+            ("Esc", "Indietro"),
             ("Spazio · clic sul video", "Pausa (film) · stop (TV)"),
+            ("← / →", "Film: −/+ 10 s · TV: volume"),
+            ("Shift+← / →", "Film: −/+ 1 minuto"),
+            ("↑ / ↓", "TV: cambia canale · Film: volume"),
             ("0 – 9", "Vai al canale per numero"),
             ("PagSu / PagGiù", "Episodio successivo / precedente"),
             ("Home", "Film: ricomincia dall'inizio"),
-            ("S", "Film: stop"),
-            ("Backspace", "Canale precedente · torna alla TV"),
+            ("S", "Ferma e torna alle pagine"),
+            ("Backspace", "Canale precedente"),
+            ("L", "Elenco dei canali o degli episodi"),
+            ("I", "Informazioni"),
+            ("P", "Canale preferito"),
             ("M", "Muto"),
             ("F · doppio clic", "Schermo intero"),
-            ("L", "Mostra/nascondi elenco"),
-            ("I", "Info"),
-            ("P", "Canale preferito"),
             ("R", "Ricarica"),
-            ("Ctrl+F", "Cerca"),
-            ("Ctrl+G", "Cosa guardo? Consigli"),
         ];
         for (var i = 0; i < rows.Length; i++)
         {
@@ -1468,26 +802,6 @@ public partial class MainWindow : Window
             Grid.SetColumn(d, 1);
             ShortcutGrid.Children.Add(k);
             ShortcutGrid.Children.Add(d);
-        }
-    }
-
-    /// <summary>Clic sulla scheda già aperta (TV, Film...): le liste visibili tornano in cima.</summary>
-    private void ModeTabs_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        DependencyObject? dep = e.OriginalSource as DependencyObject;
-        while (dep != null && dep is not RadioButton) dep = dep is Visual ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
-        if (dep is not RadioButton { IsChecked: true }) return;
-        ScrollToTop(this);
-    }
-
-    private static void ScrollToTop(DependencyObject parent)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is UIElement { IsVisible: false }) continue;
-            if (child is ScrollViewer { VerticalOffset: > 0 } sv) sv.ScrollToTop();
-            ScrollToTop(child);
         }
     }
 }

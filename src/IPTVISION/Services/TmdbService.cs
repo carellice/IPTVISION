@@ -17,7 +17,10 @@ public static partial class Tmdb
 {
     public enum Kind { Movie, Tv }
 
-    public sealed record Card(int Id, Kind Kind, string Title, string? Year, string Overview, string? Poster, string? Backdrop, double Vote, IReadOnlyList<string> Keys);
+    public sealed record Card(int Id, Kind Kind, string Title, string? Year, string Overview, string? Poster, string? Backdrop, double Vote, IReadOnlyList<string> Keys, IReadOnlyList<string> Genres);
+
+    /// <summary>Le immagini con e senza titolo: la scena col titolo, il logo.</summary>
+    public sealed record Art(string? Card, string? Logo);
 
     public sealed record Row(string Id, string Title, IReadOnlyList<Card> Items, bool Top);
 
@@ -86,6 +89,29 @@ public static partial class Tmdb
     /// <summary>Lo stesso titolo, qualunque cosa abbia aggiunto il pannello: prefisso di lingua, sigle di qualità, anno.</summary>
     public static string MatchKey(string name) => SpacesRx().Replace(YearRx().Replace(TextHelpers.VariantKey(name), " "), " ").Trim();
 
+    private static readonly Dictionary<int, string> GenreNames = new()
+    {
+        [28] = "Azione", [12] = "Avventura", [16] = "Animazione", [35] = "Commedia", [80] = "Crime", [99] = "Documentario", [18] = "Dramma",
+        [10751] = "Famiglia", [14] = "Fantasy", [36] = "Storico", [27] = "Horror", [10402] = "Musica", [9648] = "Mistero", [10749] = "Romantico",
+        [878] = "Fantascienza", [53] = "Thriller", [10752] = "Guerra", [37] = "Western", [10759] = "Azione", [10762] = "Bambini",
+        [10764] = "Reality", [10765] = "Fantascienza", [10766] = "Soap", [10767] = "Talk show", [10768] = "Politico",
+    };
+
+    /// <summary>La scena col titolo scritto sopra e il logo, in italiano o in inglese.</summary>
+    public static async Task<Art> Images(string key, Card c)
+    {
+        try
+        {
+            var r = await Get(key, $"{(c.Kind == Kind.Movie ? "movie" : "tv")}/{c.Id}/images", new Dictionary<string, object> { ["include_image_language"] = "it,en,null" });
+            // WPF non legge gli SVG.
+            string? Pick(string list) => !r.TryGetProperty(list, out var a) || a.ValueKind != JsonValueKind.Array ? null
+                : new[] { "it", "en" }.Select(l => a.EnumerateArray().Where(x => Str(x, "iso_639_1") == l).Select(x => Str(x, "file_path"))
+                    .FirstOrDefault(p => p.Length > 0 && !p.EndsWith(".svg", StringComparison.Ordinal))).FirstOrDefault(p => p != null);
+            return new Art(Pick("backdrops"), Pick("logos"));
+        }
+        catch (Exception) { return new Art(null, null); }
+    }
+
     private static string Str(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
@@ -103,7 +129,9 @@ public static partial class Tmdb
         var vote = o.TryGetProperty("vote_average", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
         return new Card(id.GetInt32(), k, title, date.Length >= 4 ? date[..4] : null, Str(o, "overview"),
             Str(o, "poster_path") is { Length: > 0 } p ? p : null, Str(o, "backdrop_path") is { Length: > 0 } b ? b : null, vote,
-            new[] { MatchKey(title), MatchKey(original) }.Where(x => x.Length > 0).Distinct().ToList());
+            new[] { MatchKey(title), MatchKey(original) }.Where(x => x.Length > 0).Distinct().ToList(),
+            o.TryGetProperty("genre_ids", out var g) && g.ValueKind == JsonValueKind.Array
+                ? g.EnumerateArray().Select(x => GenreNames.GetValueOrDefault(x.GetInt32())).OfType<string>().Take(3).ToList() : []);
     }
 
     private static List<Card> Cards(JsonElement page, Kind? kind) =>
@@ -159,7 +187,7 @@ public static partial class Tmdb
     /// <summary>Le classifiche cambiano una volta al giorno: si scaricano alla prima apertura della giornata, poi si rileggono dal disco.</summary>
     public static async Task<List<Row>> LoadRows(string key)
     {
-        var file = Path.Combine(AppPaths.Cache, "tmdb_rows.json");
+        var file = Path.Combine(AppPaths.Cache, "tmdb_rows2.json");
         var day = DateTime.Now.ToString("yyyy-MM-dd");
         var hash = key.Aggregate(7, (h, c) => unchecked(h * 31 + c));
         try

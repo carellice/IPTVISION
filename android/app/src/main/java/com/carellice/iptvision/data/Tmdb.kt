@@ -204,6 +204,21 @@ object Tmdb {
             }))
         })).toString()
 
+    /** Per la grande scheda in cima alle pagine: locandina senza scritte, logo del titolo e generi. */
+    data class Art(val bare: String?, val logo: String?, val genres: List<String>)
+
+    suspend fun art(key: String, c: Card): Art? = try {
+        val o = get(key, "${if (c.kind == Kind.Movie) "movie" else "tv"}/${c.id}", mapOf("append_to_response" to "images", "include_image_language" to "it,en,null"))
+        fun all(o: JSONObject?, n: String) = o?.optJSONArray(n)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+        val images = o.optJSONObject("images")
+        val logos = all(images, "logos").filter { !it.optString("file_path").endsWith(".svg") }
+        Art(
+            all(images, "posters").firstOrNull { it.isNull("iso_639_1") }?.optString("file_path"),
+            (logos.firstOrNull { it.optString("iso_639_1") == "it" } ?: logos.firstOrNull { it.optString("iso_639_1") == "en" })?.optString("file_path"),
+            all(o, "genres").map { it.optString("name") },
+        )
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+
     /** La scheda TMDB di un titolo del catalogo (continua a guardare, schede di dettaglio). */
     suspend fun lookup(key: String, kind: Kind, name: String, year: String?): Card? {
         val query = matchKey(name)

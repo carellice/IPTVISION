@@ -117,8 +117,6 @@ public sealed partial class MainViewModel
     private void StartQuiz(bool lucky)
     {
         IsQuizLucky = lucky;
-        IsSettingsOpen = false;
-        IsDownloadsOpen = false;
         _quizAnswers.Clear();
         _quizIndex = 0;
         QuizResults = [];
@@ -161,8 +159,8 @@ public sealed partial class MainViewModel
         if (hit == null) return;
         IsQuizOpen = false;
         ActivateSearchHit(hit);
-        // Chiudendo la serie si torna ai consigli, non da capo (il film invece parte subito).
-        _quizReturn = hit.Item is Series && OpenSeries != null;
+        // Chiudendo la scheda si torna ai consigli, non da capo.
+        _quizReturn = Detail != null;
     }
 
     private void ShowQuizQuestion()

@@ -50,6 +50,10 @@ class PlayerController(context: Context) {
     var bufferedPercent by mutableFloatStateOf(0f); private set
     var videoSize by mutableStateOf(""); private set
     var tracksVersion by mutableIntStateOf(0); private set
+    /** Velocità di film ed episodi; un canale riparte sempre a 1. */
+    var speed by mutableFloatStateOf(1f); private set
+
+    fun changeSpeed(value: Float) { speed = value; player.setPlaybackSpeed(value) }
 
     /** Un film o un episodio è arrivato alla fine. */
     var onEnded: (() -> Unit)? = null
@@ -146,6 +150,7 @@ class PlayerController(context: Context) {
         urls = listOf(url) + alternates
         urlIndex = 0
         this.isLive = live
+        if (live) changeSpeed(1f)
         this.resumeMs = resumeMs
         attempt = 0
         everPlayed = false
@@ -279,6 +284,7 @@ class PlayerController(context: Context) {
     fun stop() {
         main.removeCallbacks(retry)
         url = null
+        changeSpeed(1f)
         player.stop()
         player.clearMediaItems()
         state = PlaybackState.Idle
@@ -297,7 +303,7 @@ class PlayerController(context: Context) {
                 if (!g.isTrackSupported(i)) continue
                 n++
                 val f = g.getTrackFormat(i)
-                val lang = f.language?.let { java.util.Locale(it).displayLanguage.replaceFirstChar { c -> c.uppercase() } }
+                val lang = f.language?.takeIf { it != "und" }?.let { java.util.Locale(it).displayLanguage.replaceFirstChar { c -> c.uppercase() } }
                 val label = listOfNotNull(f.label, lang).distinct().joinToString(" · ").ifBlank { "Traccia $n" }
                 out += TrackOption(g, i, label, g.isTrackSelected(i))
             }

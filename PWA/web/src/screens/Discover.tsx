@@ -1,467 +1,285 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import type { Movie, Series } from '../../../shared/model.ts'
 import { groupVariants } from '../../../shared/text.ts'
-import { AlertDialog, Artwork, Clickable, Dialog, Empty, Icon, Loading, Pill, ProgressLine, useWide } from '../components/ui.tsx'
+import { DropMenu, LazyRow, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, watchedAt } from '../components/cards.tsx'
+import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, bestVariant, closeCategory, entryProgress, flush, pull, refreshAll, lastEpisode, moviesFor, openCategory, openMovieEntry, openSeriesEntry, playMovie,
-  removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
+  app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
 } from '../lib/app.ts'
-import { ALL_ID, CONTINUE_ID, MYLIST_ID } from '../lib/library.ts'
-import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useLookup } from '../lib/tmdb.ts'
-import { Poster, SortButton } from './Browse.tsx'
+import { ALL_ID, CONTINUE_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
+import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
+import { SortButton } from './Browse.tsx'
 
-// "Film e serie" with a TMDB key: one screen for films and series, like the streaming apps.
-// Rows: continue watching, my list, trends, genres, and the provider's categories.
+// Home, Serie, Film, Nuovi e popolari and Il mio D Vision: a big title on top and rows of cards under it.
+// Rows: continue watching, my list, the TMDB charts found in the catalog, then every category of the provider.
 
-type Filter = 'all' | Kind
+const film = (e: ReturnType<typeof moviesFor>[number]): Title => ({ kind: 'movie', entry: e, tmdb: null })
+const serie = (e: ReturnType<typeof seriesFor>[number]): Title => ({ kind: 'tv', entry: e, tmdb: null })
 
-/** What the screen had when a category or a title was opened, to come back to the same place. */
-// catSeries: with "Tutto", which provider categories are shown at the bottom (never movies and series together).
-const saved = { filter: 'all' as Filter, catSeries: false, scroll: 0, rows: new Map<string, number>() }
+/** Where each page was, to come back to the same place. */
+const scrolls = new Map<Section, number>()
 
 let lastRows: { key: string; rows: TmdbRow[] | null } = { key: '', rows: null }
 
-/** Opened from the menu, the page starts again from the top. */
-export function resetDiscoverScroll() { saved.scroll = 0; saved.rows.clear() }
-
-const keyOf = (t: Title) => t.entry.item.key
-const nameOf = (t: Title) => t.entry.item.name
-
-function openTitle(t: Title) {
-  if (t.kind === 'movie') openMovieEntry(t.entry)
-  else openSeriesEntry(t.entry)
-}
-
-/** Films start at once (from where they were left), series open their episodes. */
-function playTitle(t: Title) {
-  if (t.kind === 'movie') playMovie(bestVariant(t.entry))
-  else openTitle(t)
-}
-
-export function DiscoverSection() {
-  useApp()
-  const open = app.open.Discover
-  return open ? <CategoryGrid id={open} /> : <DiscoverHome />
-}
-
-function DiscoverHome() {
-  const wide = useWide()
-  const [filter, setFilterState] = useState<Filter>(saved.filter)
-  const setFilter = (f: Filter) => { saved.filter = f; setFilterState(f) }
-  // The rows already loaded with this key: coming back to the page they are there at once.
-  const [rows, setRows] = useState<TmdbRow[] | null>(lastRows.key === tmdbKey() ? lastRows.rows : null)
-  const [error, setError] = useState<string | null>(null)
-  const [categories, setCategories] = useState(false)
-  const [remove, setRemove] = useState<{ t: Title; from: 'continue' | 'list' } | null>(null)
+function useTmdbRows() {
   const k = tmdbKey()
-
+  const [rows, setRows] = useState<TmdbRow[] | null>(lastRows.key === k ? lastRows.rows : null)
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
     setError(null)
-    // Without a TMDB key: no trends, the page is made of the catalog's rows and categories.
+    // Without a TMDB key: no charts, the page is made of the catalog's rows.
     if (!k) { setRows([]); return }
     checkKey(k).catch((e: Error) => { if (alive) setError(e.message) })
     loadRows().then((r) => { lastRows = { key: k, rows: r }; if (alive) setRows(r) })
     return () => { alive = false }
   }, [k])
+  return { rows, error }
+}
 
-  // Shown as soon as one of the two catalogs is there: the other one (and TMDB) come later, without blocking the page.
-  const movies = app.movies
-  const series = app.series
-  const index = useMemo(() => (movies || series ? indexCatalog(movies?.items ?? [], series?.items ?? []) : null), [movies, series])
+type Matched = { id: string; title: string; top?: boolean; titles: Title[] }
+let matchCache: { m: Library<Movie> | null; s: Library<Series> | null; rows: TmdbRow[]; out: Matched[]; known: Map<string, Tmdb> } | null = null
 
-  // The TMDB lists turned into titles of the catalog, each title once per row.
-  const matched = useMemo(() => {
-    if (!index || !rows) return null
-    return rows.map((r) => {
-      const seen = new Set<string>()
-      const titles = r.items.flatMap((t) => {
-        const hit = findInCatalog(t, index)
-        if (!hit || seen.has(keyOf(hit))) return []
-        seen.add(keyOf(hit))
-        return [hit]
-      })
-      return { ...r, titles }
+/** The TMDB lists turned into titles of the catalog, once for all the pages (the catalog can have 50.000 titles). */
+function matchRows(m: Library<Movie> | null, s: Library<Series> | null, rows: TmdbRow[]) {
+  if (matchCache && matchCache.m === m && matchCache.s === s && matchCache.rows === rows) return matchCache
+  const known = new Map<string, Tmdb>()
+  const index = rows.length ? indexCatalog(m?.items ?? [], s?.items ?? []) : null
+  const out = index ? rows.map((r) => {
+    const seen = new Set<string>()
+    const titles = r.items.flatMap((t) => {
+      const hit = findInCatalog(t, index)
+      if (!hit || seen.has(keyOf(hit))) return []
+      seen.add(keyOf(hit))
+      if (hit.tmdb) known.set(keyOf(hit), hit.tmdb)
+      return [hit]
     })
-  }, [index, rows])
+    return { id: r.id, title: r.title, top: r.top, titles }
+  }) : []
+  return (matchCache = { m, s, rows, out, known })
+}
 
-  /** TMDB cards already found by the rows, for the other rows. */
-  const known = useMemo(() => {
-    const m = new Map<string, Tmdb>()
-    for (const r of matched ?? []) for (const t of r.titles) if (t.tmdb) m.set(keyOf(t), t.tmdb)
-    return m
-  }, [matched])
-
-  const pass = (t: Title) => filter === 'all' || t.kind === filter
-
-  const continueRow = useMemo<Title[]>(() => {
-    if (!movies && !series) return []
-    const ms = moviesFor(CONTINUE_ID).map((e) => ({ t: { kind: 'movie', entry: e, tmdb: null } as Title, u: Math.max(...e.variants.map((m) => app.pos.positions[m.key]?.u ?? 0)) }))
-    const ss = seriesFor(CONTINUE_ID).map((e) => ({ t: { kind: 'tv', entry: e, tmdb: null } as Title, u: lastEpisode(e.item.seriesId)?.u ?? 0 }))
-    return [...ms, ...ss].sort((a, b) => b.u - a.u).map((x) => x.t)
-  }, [movies, series, app.positionsVersion])
-
-  const listRow = useMemo<Title[]>(() => {
-    if (!movies && !series) return []
-    const ms = moviesFor(MYLIST_ID).map((e): Title => ({ kind: 'movie', entry: e, tmdb: null }))
-    const ss = seriesFor(MYLIST_ID).map((e): Title => ({ kind: 'tv', entry: e, tmdb: null }))
-    return [...ms, ...ss].sort((a, b) => (app.myList[keyOf(b)] ?? 0) - (app.myList[keyOf(a)] ?? 0))
-  }, [movies, series, app.positionsVersion])
-
-  const recent = useMemo<Title[]>(() => movies
-    ? groupVariants([...movies.items].sort((a, b) => b.added - a.added).slice(0, 80), (m) => m.name).slice(0, 30).map((e) => ({ kind: 'movie', entry: e, tmdb: null }))
-    : [], [movies])
-
-  const scroller = useRef<HTMLDivElement>(null)
-  // Back to where it was, once the page is as long as before (catalog and TMDB rows there).
-  const restored = useRef(false)
-  const ready = (movies != null || series != null) && (matched != null || error != null)
+/** Page that remembers its scroll; ready when it is as long as before. */
+function Page({ section, hero, ready = true, children }: { section: Section; hero?: boolean; ready?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const done = useRef(false)
   useEffect(() => {
-    if (restored.current || !ready || !scroller.current) return
-    scroller.current.scrollTop = saved.scroll
-    restored.current = true
-  }, [ready])
+    if (done.current || !ready || !ref.current) return
+    ref.current.scrollTop = scrolls.get(section) ?? 0
+    done.current = true
+  }, [ready, section])
+  return <div ref={ref} data-page className={'nx-page' + (hero ? ' hero' : '')} onScroll={(e) => { if (e.target === e.currentTarget && done.current) scrolls.set(section, e.currentTarget.scrollTop) }}>{children}</div>
+}
 
-  // Before the early return below: hooks must run on every render.
-  const [catSeries, setCatSeriesState] = useState(saved.catSeries)
-  const setCatSeries = (v: boolean) => { saved.catSeries = v; setCatSeriesState(v) }
-
-  if (!movies && !series) return <><DiscoverSkeleton wide={wide} /><LoadingBadge /></>
-  // TMDB lists still on their way: pulsing tiles in their place, the rest of the page is already usable.
-  const tmdbPending = matched == null && !error
-
-  // The provider's categories: a grid of tiles (name and how many titles), empty ones left out.
-  const movieCats = (filter !== 'tv' && movies ? movies.categories.map((c) => ({ kind: 'movie' as Kind, id: c.id, name: c.name, count: movies.byCategory.get(c.id)?.length ?? 0 })) : []).filter((c) => c.count > 0)
-  const seriesCats = (filter !== 'movie' && series ? series.categories.map((c) => ({ kind: 'tv' as Kind, id: c.id, name: c.name, count: series.byCategory.get(c.id)?.length ?? 0 })) : []).filter((c) => c.count > 0)
-  // With "Tutto" a Film / Serie TV switch: one kind of category at a time.
-  const catSwitch = movieCats.length > 0 && seriesCats.length > 0
-  const providerCats = (catSwitch ? catSeries : movieCats.length === 0) ? seriesCats : movieCats
-  const tmdbRows = (matched ?? []).map((r) => ({ ...r, titles: r.titles.filter(pass) })).filter((r) => r.titles.length >= (r.top ? 5 : 4))
-  const recentRow = filter !== 'tv' && recent.length > 0 && (
-    <Row title="Aggiunti di recente" onAll={() => openCategory('Discover', `m:${ALL_ID}`)}>
-      {recent.map((t) => <PosterTile key={keyOf(t)} t={t} known={known.get(keyOf(t))} lookup />)}
-    </Row>
-  )
-
+type Removing = { t: Title; from: 'continue' | 'list' }
+function RemoveDialog({ r, close }: { r: Removing | null; close: () => void }) {
   return (
-    <div ref={scroller} className="scroll" style={{ flex: 1, paddingBottom: 30, position: 'relative' }} onScroll={(e) => { saved.scroll = e.currentTarget.scrollTop }}>
-      <LoadingBadge extra={tmdbPending ? 'Preparo le tendenze…' : null} />
-      <div className="hscroll" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 2px 14px', overflowX: 'auto', flexShrink: 0 }}>
-        <Pill text="Tutto" selected={filter === 'all'} onClick={() => setFilter('all')} />
-        <Pill text="Film" selected={filter === 'movie'} onClick={() => setFilter('movie')} />
-        <Pill text="Serie TV" selected={filter === 'tv'} onClick={() => setFilter('tv')} />
-        <Pill text="Categorie" icon="keyboard_arrow_down" selected={false} onClick={() => setCategories(true)} />
-        <div style={{ flex: 1 }} />
-        {/* In alto a destra: cataloghi e posizioni di nuovo dal server, così "Continua a guardare" si aggiorna. */}
-        <Pill text="Ricarica" icon="refresh" selected={false} onClick={() => { refreshAll(); void flush().then(pull) }} />
-      </div>
-
-      {error && <div style={{ color: 'var(--danger)', fontSize: 14, padding: '0 2px 12px' }}>{error} Controlla la chiave in Impostazioni → TMDB.</div>}
-      {continueRow.filter(pass).length > 0 && (
-        <Row title="Continua a guardare">
-          {continueRow.filter(pass).map((t) => <WideTile key={keyOf(t)} t={t} known={known.get(keyOf(t))} onLong={() => setRemove({ t, from: 'continue' })} />)}
-        </Row>
-      )}
-      {listRow.filter(pass).length > 0 && (
-        <Row title="La mia lista">
-          {listRow.filter(pass).map((t) => <PosterTile key={keyOf(t)} t={t} known={known.get(keyOf(t))} lookup onLong={() => setRemove({ t, from: 'list' })} />)}
-        </Row>
-      )}
-      {tmdbPending && [0, 1, 2].map((n) => <RowSkeleton key={n} wide={wide} />)}
-      {tmdbRows.map((r, i) => (
-        <div key={r.id}>
-          <Row title={r.top ? `${r.title} in Italia` : r.title}>
-            {r.top
-              ? r.titles.slice(0, 10).map((t, n) => <TopTile key={keyOf(t)} t={t} n={n + 1} />)
-              : r.titles.slice(0, 40).map((t) => <PosterTile key={keyOf(t)} t={t} known={t.tmdb} />)}
-          </Row>
-          {i === 1 && recentRow}
-        </div>
-      ))}
-      {!tmdbPending && tmdbRows.length < 2 && recentRow}
-      {k && matched != null && tmdbRows.length === 0 && !error && (
-        <div style={{ color: 'var(--text2)', fontSize: 14, padding: '20px 2px 0' }}>Nessun titolo di TMDB trovato nel catalogo: sotto ci sono le categorie della lista.</div>
-      )}
-
-      <div style={{ color: 'var(--text)', fontSize: wide ? 24 : 20, fontWeight: 800, padding: `${wide ? 44 : 32}px 2px 0` }}>Le categorie della lista</div>
-      {catSwitch && (
-        <div style={{ display: 'flex', gap: 8, padding: `${wide ? 14 : 10}px 2px 0` }}>
-          <Pill text="Film" selected={!catSeries} onClick={() => setCatSeries(false)} />
-          <Pill text="Serie TV" selected={catSeries} onClick={() => setCatSeries(true)} />
-        </div>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 200 : 150}px, 1fr))`, gap: wide ? 14 : 10, padding: '14px 2px 0' }}>
-        {providerCats.map((c) => (
-          <Clickable key={c.kind + c.id} onClick={() => openCategory('Discover', `${c.kind === 'movie' ? 'm' : 's'}:${c.id}`)}
-            style={{ height: 96, padding: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <Icon name={c.kind === 'movie' ? 'movie' : 'tv'} size={20} color="var(--text2)" />
-              <div style={{ flex: 1 }} />
-              <div style={{ color: 'var(--text3)', fontSize: 13 }}>{c.count}</div>
-            </div>
-            <div className="clamp2" style={{ color: 'var(--text)', fontWeight: 600, fontSize: 15, lineHeight: '20px' }}>{c.name}</div>
-          </Clickable>
-        ))}
-      </div>
-
-      <CategoriesDialog open={categories} filter={filter} onDismiss={() => setCategories(false)} />
-      <AlertDialog open={remove != null} title={remove?.from === 'list' ? 'Rimuovere dalla mia lista?' : 'Rimuovere da Continua a guardare?'}
-        text={remove ? nameOf(remove.t) : undefined} confirm="Rimuovi" confirmColor="var(--danger)" onDismiss={() => setRemove(null)}
-        onConfirm={() => {
-          const r = remove
-          setRemove(null)
-          if (!r) return
-          if (r.from === 'list') toggleMyList(r.t.entry.item)
-          else if (r.t.kind === 'movie') removeMovieFromContinue(r.t.entry)
-          else removeSeriesFromContinue(r.t.entry)
-        }} />
-    </div>
+    <AlertDialog open={r != null} title={r?.from === 'list' ? 'Rimuovere dalla mia lista?' : 'Rimuovere da Continua a guardare?'}
+      text={r ? nameOf(r.t) : undefined} confirm="Rimuovi" confirmColor="var(--danger)" onDismiss={close}
+      onConfirm={() => {
+        close()
+        if (!r) return
+        if (r.from === 'list') toggleMyList(r.t.entry.item)
+        else if (r.t.kind === 'movie') removeMovieFromContinue(r.t.entry)
+        else removeSeriesFromContinue(r.t.entry)
+      }} />
   )
 }
 
-// --- rows ------------------------------------------------------------------------------------------------
+const continueTitles = () => [...moviesFor(CONTINUE_ID).map(film), ...seriesFor(CONTINUE_ID).map(serie)].sort((a, b) => watchedAt(b) - watchedAt(a))
+const listTitles = () => [...moviesFor(MYLIST_ID).map(film), ...seriesFor(MYLIST_ID).map(serie)].sort((a, b) => (app.myList[keyOf(b)] ?? 0) - (app.myList[keyOf(a)] ?? 0))
 
-function Row({ title, onAll, captions = false, children }: { title: string; onAll?: () => void; captions?: boolean; children: ReactNode }) {
+export function DiscoverSection() { return <TitlesPage section="Discover" /> }
+
+export function KindSection({ kind }: { kind: Kind }) {
+  useApp()
+  const section: Section = kind === 'movie' ? 'Movies' : 'Series'
+  const open = app.open[section]
+  return open ? <CategoryGrid key={open} kind={kind} id={open} /> : <TitlesPage key={kind} section={section} kind={kind} />
+}
+
+function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
+  useApp()
   const wide = useWide()
-  const ref = useRef<HTMLDivElement>(null)
-  // Coming back from "Guarda tutto" the row is scrolled as it was left.
-  useEffect(() => { const x = saved.rows.get(title); if (x && ref.current) ref.current.scrollTo({ left: x, behavior: 'instant' }) }, [title])
-  const scroll = (d: number) => ref.current?.scrollBy({ left: d * ref.current.clientWidth * 0.85, behavior: 'smooth' })
+  const { rows, error } = useTmdbRows()
+  const [remove, setRemove] = useState<Removing | null>(null)
+  const { movies, series } = app
+  const pass = (t: Title) => !kind || t.kind === kind
+
+  const cont = useMemo(() => continueTitles().filter(pass), [movies, series, app.positionsVersion, kind])
+  const mine = useMemo(() => listTitles().filter(pass), [movies, series, app.positionsVersion, app.myList, kind])
+  const recent = useMemo(() => (movies && kind !== 'tv'
+    ? groupVariants([...movies.items].sort((a, b) => b.added - a.added).slice(0, 120), (m) => m.name).slice(0, 40).map(film) : []), [movies, kind])
+  const match = useMemo(() => (rows && (movies || series) ? matchRows(movies, series, rows) : null), [movies, series, rows])
+  const charts = useMemo(() => (match?.out ?? []).map((r) => ({ ...r, titles: r.titles.filter(pass) })).filter((r) => r.titles.length >= (r.top ? 5 : 4)), [match, kind])
+  const topKeys = useMemo(() => new Set(charts.find((r) => r.top)?.titles.slice(0, 10).map(keyOf)), [charts])
+  const recentKeys = useMemo(() => new Set(recent.filter((t) => t.kind === 'movie' && Date.now() / 1000 - t.entry.item.added < 14 * 86400).map(keyOf)), [recent])
+  const cats = useMemo(() => {
+    const of = (k: Kind, l: Library<Movie> | Library<Series> | null) => (l?.categories ?? []).map((c) => ({ kind: k, id: c.id, name: c.name, n: l!.byCategory.get(c.id)?.length ?? 0 })).filter((c) => c.n > 0)
+    const m = kind === 'tv' ? [] : of('movie', movies)
+    const s = kind === 'movie' ? [] : of('tv', series)
+    // Home: a category of films, one of series, and so on.
+    return Array.from({ length: Math.max(m.length, s.length) }, (_, i) => [m[i], s[i]]).flat().filter((c) => c != null)
+  }, [movies, series, kind])
+
+  const lib = kind === 'movie' ? movies : kind === 'tv' ? series : movies ?? series
+  const loading = kind === 'movie' ? app.moviesLoading : kind === 'tv' ? app.seriesLoading : app.moviesLoading || app.seriesLoading
+  const heading = kind && (
+    <div className="nx-title">
+      <h1 className="dup">{kind === 'movie' ? 'Film' : 'Serie TV'}</h1>
+      <DropMenu label="Generi" onPick={(id) => openCategory(section, id)}
+        items={[{ id: ALL_ID, name: kind === 'movie' ? 'Tutti i film' : 'Tutte le serie' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]} />
+    </div>
+  )
+  if (!lib) {
+    return (
+      <Page section={section} ready={false}>
+        {heading}
+        {loading || !app.error ? <><div className="nx-hero" style={{ animation: 'nx-pulse 3.6s infinite' }} /><RowSkeleton /><RowSkeleton /></> : <Empty text={app.error} />}
+      </Page>
+    )
+  }
+  const pending = rows == null && !error
+  const card = (t: Title) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} top={topKeys.has(keyOf(t))} badge={recentKeys.has(keyOf(t)) ? 'Aggiunto di recente' : null} />
+  const id = (s: string) => `${section}:${s}`
   return (
-    <section className="drow" style={{ marginTop: wide ? 26 : 20 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, padding: '0 2px 2px' }}>
-        <div className="ellipsis" style={{ color: 'var(--text)', fontSize: wide ? 20 : 17, fontWeight: 700 }}>{title}</div>
-      </div>
-      <div style={{ position: 'relative' }}>
-        <div ref={ref} className="hscroll" style={{ display: 'flex', gap: wide ? 10 : 8, overflowX: 'auto', overflowY: 'hidden', padding: '10px 2px 12px' }}
-          onScroll={(e) => { saved.rows.set(title, e.currentTarget.scrollLeft) }}>
-          {children}
-          {onAll && <SeeAllTile captions={captions} onClick={onAll} />}
+    <Page section={section} hero ready={!pending}>
+      {heading}
+      <Hero section={section} charts={charts} spare={recent.length ? recent : seriesFor(ALL_ID).slice(0, 12).map(serie)} recent={recentKeys} pending={pending} />
+      {error && <div style={{ color: 'var(--danger)', fontSize: 14, padding: '20px var(--pad) 0' }}>{error} Controlla la chiave in Impostazioni → TMDB.</div>}
+      {cont.length > 0 && <Row id={id('cont')} title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>}
+      {pending && [0, 1].map((n) => <RowSkeleton key={n} />)}
+      {charts.slice(0, 2).map((r) => <ChartRow key={r.id} r={r} id={id(r.id)} card={card} kind={kind} />)}
+      {mine.length > 0 && <Row id={id('mine')} title="La mia lista">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} onLong={() => setRemove({ t, from: 'list' })} />)}</Row>}
+      {recent.length > 0 && <Row id={id('recent')} title="Aggiunti di recente" onAll={() => openCategoryHit({ section: 'Movies', id: ALL_ID, name: '', count: 0 })}>{recent.map(card)}</Row>}
+      {charts.slice(2).map((r) => <LazyRow key={r.id}>{() => <ChartRow r={r} id={id(r.id)} card={card} kind={kind} />}</LazyRow>)}
+      {cats.map((c) => (
+        <LazyRow key={c.kind + c.id}>{() => (
+          <Row id={id(c.kind + c.id)} title={c.name} onAll={() => openCategoryHit({ section: c.kind === 'movie' ? 'Movies' : 'Series', id: c.id, name: c.name, count: c.n })}>
+            {(c.kind === 'movie' ? moviesFor(c.id).slice(0, wide ? 36 : 24).map(film) : seriesFor(c.id).slice(0, wide ? 36 : 24).map(serie)).map(card)}
+          </Row>
+        )}</LazyRow>
+      ))}
+      <RemoveDialog r={remove} close={() => setRemove(null)} />
+    </Page>
+  )
+}
+
+function ChartRow({ r, id, card, kind }: { r: Matched; id: string; card: (t: Title) => ReactNode; kind?: Kind }) {
+  if (!r.top) return <Row id={id} title={r.title}>{r.titles.slice(0, 40).map(card)}</Row>
+  return <Row id={id} title={`Top 10 ${kind === 'movie' ? 'dei film ' : kind === 'tv' ? 'delle serie TV ' : ''}di oggi`}>{r.titles.slice(0, 10).map((t, n) => <RankCard key={keyOf(t)} t={t} n={n + 1} />)}</Row>
+}
+
+/** The big title of each page: chosen once, it changes the next time the app opens. */
+const heroPick = new Map<Section, string>()
+
+function Hero({ section, charts, spare, recent, pending }: { section: Section; charts: Matched[]; spare: Title[]; recent: Set<string>; pending: boolean }) {
+  const wide = useWide()
+  const pool = useMemo(() => {
+    const good = charts.slice(0, 3).flatMap((r) => r.titles.slice(0, 12)).filter((t) => t.tmdb?.backdrop && t.tmdb.overview)
+    return good.length ? good : spare.slice(0, 12)
+  }, [charts, spare])
+  const chosen = pool.find((t) => keyOf(t) === heroPick.get(section))
+  const t = chosen ?? pool[Math.floor(Math.random() * pool.length)]
+  if (t && !pending) heroPick.set(section, keyOf(t))
+  if (pending || !t) return <div className="nx-hero" />
+  return <HeroCard key={keyOf(t)} t={t} rank={(charts.find((r) => r.top)?.titles.findIndex((x) => keyOf(x) === keyOf(t)) ?? -1) + 1} fresh={recent.has(keyOf(t))} wide={wide} />
+}
+
+function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boolean; wide: boolean }) {
+  const it = t.entry.item
+  const tm = useLookup(t.kind, nameOf(t), it.year, t.tmdb)
+  const art = useArt(tm)
+  const poster = posterOf(t) || img(tm?.poster, 'w780')
+  // Phone: a poster without its title, which goes over it; else the usual poster, and no title twice.
+  const bare = img(art?.bare, 'w780')
+  const scene = wide ? img(tm?.backdrop, 'original') : tm && !art ? null : bare ?? poster
+  const titled = !wide && !bare && !!poster
+  const plot = tm?.overview || (t.kind === 'tv' ? t.entry.item.plot : '')
+  const mine = inMyList(it)
+  return (
+    <section className="nx-hero">
+      <Pic src={scene ?? (wide ? poster : null)} />
+      <div className="shade" />
+      <div className="in">
+        {titled ? null : art?.logo ? <img className="mark" src={img(art.logo, 'w500')!} alt={nameOf(t)} /> : <h2>{tm?.title || nameOf(t)}</h2>}
+        <div className="nx-dots"><span>{t.kind === 'movie' ? 'Film' : 'Serie'}</span>{tm?.genres?.[0] && <span>{tm.genres[0]}</span>}{(tm?.year ?? it.year) && <span>{(tm?.year ?? it.year)!.slice(0, 4)}</span>}{it.rating > 0 && <span>★ {it.rating.toFixed(1)}</span>}</div>
+        {plot && <p className="clamp3">{plot}</p>}
+        <div className="acts">
+          <button type="button" className="nx-btn white" onClick={() => playTitle(t)}><Icon name="play_arrow" size={30} />Riproduci</button>
+          {wide ? <button type="button" className="nx-btn" onClick={() => openTitle(t)}>Altre info</button>
+            : <button type="button" className="nx-btn" onClick={() => toggleMyList(it)}><Icon name={mine ? 'check' : 'add'} />La mia lista</button>}
+          {(fresh || rank > 0) && <div className="nx-calls">{fresh && <span>Aggiunto di recente</span>}{rank > 0 && rank <= 10 && <span><b style={{ color: 'var(--accent)' }}>TOP 10</b>Al n° {rank} di oggi</span>}</div>}
         </div>
-        {wide && (['left', 'right'] as const).map((side) => (
-          <div key={side} className="drow-arrow" role="button" onClick={() => scroll(side === 'left' ? -1 : 1)}
-            style={{
-              position: 'absolute', top: 10, bottom: 12, [side]: 0, width: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 3,
-              background: `linear-gradient(${side === 'left' ? 90 : 270}deg, rgba(0,0,0,.75), rgba(0,0,0,0))`,
-            }}>
-            <Icon name={side === 'left' ? 'chevron_left' : 'chevron_right'} size={36} color="#fff" />
-          </div>
-        ))}
       </div>
     </section>
   )
 }
 
-// La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
-const posterOf = (t: Title) => (t.kind === 'movie' ? t.entry.item.poster : t.entry.item.cover)
-const yearOf = (t: Title) => t.entry.item.year
-const progressOf = (t: Title) => (t.kind === 'movie' ? entryProgress(t.entry) : 0)
-
-function PosterTile({ t, known, lookup = false, caption = false, onLong }: { t: Title; known?: Tmdb | null; lookup?: boolean; caption?: boolean; onLong?: () => void }) {
-  const wide = useWide()
-  const tm = useLookup(t.kind, nameOf(t), yearOf(t), known, lookup)
-  const p = progressOf(t)
-  return (
-    <Clickable onClick={() => openTitle(t)} onLongClick={onLong} title={nameOf(t)} background="transparent" radius={8} className="dtile" style={{ flexShrink: 0, width: wide ? 154 : 112 }}>
-      <div style={{ position: 'relative' }}>
-        <Artwork url={posterOf(t) || img(tm?.poster)} initials={t.entry.item.initials} fontSize={20} style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 8 }} />
-        {p > 0 && p < 1 && <ProgressLine progress={p} style={{ position: 'absolute', left: 6, right: 6, bottom: 6 }} />}
-        {t.kind === 'tv' && !caption && <KindBadge />}
-      </div>
-      {caption && <div className="clamp2" style={{ marginTop: 6, color: 'var(--text2)', fontSize: 12, lineHeight: '16px' }}>{nameOf(t)}</div>}
-    </Clickable>
-  )
-}
-
-/** At the end of the row, as big as a poster: opens every title of the category. */
-function SeeAllTile({ captions, onClick }: { captions: boolean; onClick: () => void }) {
-  const wide = useWide()
-  return (
-    <Clickable onClick={onClick} title="Guarda tutto" background="transparent" radius={8} className="dtile" style={{ flexShrink: 0, width: wide ? 154 : 112 }}>
-      <div style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 8, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <div style={{ width: wide ? 46 : 38, height: wide ? 46 : 38, borderRadius: '50%', border: '2px solid var(--text2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="arrow_forward" size={wide ? 24 : 20} color="var(--text)" />
-        </div>
-        <div style={{ color: 'var(--text)', fontSize: wide ? 15 : 13, fontWeight: 700 }}>Guarda tutto</div>
-      </div>
-      {captions && <div style={{ height: 38 }} />}
-    </Clickable>
-  )
-}
-
-function KindBadge() {
-  return (
-    <div style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.7)', color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: 1, padding: '2px 5px', borderRadius: 4 }}>SERIE</div>
-  )
-}
-
-function TopTile({ t, n }: { t: Title; n: number }) {
-  const wide = useWide()
-  const h = wide ? 210 : 150
-  return (
-    <Clickable onClick={() => openTitle(t)} title={nameOf(t)} background="transparent" radius={8} className="dtile"
-      style={{ flexShrink: 0, display: 'flex', alignItems: 'flex-end', height: h, paddingRight: 4 }}>
-      <div style={{
-        fontSize: h * 0.95, lineHeight: `${h * 0.8}px`, fontWeight: 900, letterSpacing: n === 10 ? -h * 0.12 : 0, color: 'var(--bg)',
-        WebkitTextStroke: '3px var(--text3)', marginRight: -h * 0.12, fontFamily: 'system-ui, sans-serif', userSelect: 'none',
-      }}>{n}</div>
-      <Artwork url={posterOf(t) || img(t.tmdb?.poster)} initials={t.entry.item.initials} fontSize={18}
-        style={{ height: h, aspectRatio: '2 / 3', borderRadius: 8, position: 'relative', boxShadow: '-6px 0 14px rgba(0,0,0,.45)' }} />
-    </Clickable>
-  )
-}
-
-/** Continue watching: the picture of the scene with the progress, like the players do. */
-function WideTile({ t, known, onLong }: { t: Title; known?: Tmdb; onLong: () => void }) {
-  const wide = useWide()
-  const tm = useLookup(t.kind, nameOf(t), yearOf(t), known)
-  const p = progressOf(t)
-  const le = t.kind === 'tv' ? lastEpisode(t.entry.item.seriesId) : null
-  return (
-    <Clickable onClick={() => playTitle(t)} onLongClick={onLong} title={nameOf(t)} background="transparent" radius={8} className="dtile" style={{ flexShrink: 0, width: wide ? 290 : 220 }}>
-      <div style={{ position: 'relative' }}>
-        <Artwork url={img(tm?.backdrop, 'w780') ?? posterOf(t)} initials={t.entry.item.initials} fontSize={20} style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 8 }} />
-        <div style={{ position: 'absolute', inset: 0, borderRadius: 8, background: 'linear-gradient(0deg, rgba(0,0,0,.7), rgba(0,0,0,0) 55%)' }} />
-        <div style={{ position: 'absolute', left: 10, bottom: 12, width: 34, height: 34, borderRadius: '50%', border: '2px solid #fff', background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="play_arrow" size={22} color="#fff" />
-        </div>
-        {p > 0 && p < 1 && <ProgressLine progress={p} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 0 }} height={4} />}
-      </div>
-      <div className="ellipsis" style={{ marginTop: 6, color: 'var(--text)', fontSize: 13, fontWeight: 600 }}>{tm?.title || nameOf(t)}</div>
-      <div className="ellipsis" style={{ color: 'var(--text3)', fontSize: 12 }}>{t.kind === 'movie' ? 'Film' : le ? 'Serie TV · riprendi l\'episodio' : 'Serie TV'}</div>
-    </Clickable>
-  )
-}
-
 // --- every title of a category -------------------------------------------------------------------------------
 
-function CategoryGrid({ id }: { id: string }) {
+function CategoryGrid({ kind, id }: { kind: Kind; id: string }) {
   const wide = useWide()
-  const kind: Kind = id.startsWith('m:') ? 'movie' : 'tv'
-  const catId = id.slice(2)
+  const section: Section = kind === 'movie' ? 'Movies' : 'Series'
   const lib = kind === 'movie' ? app.movies : app.series
-  const name = catId === ALL_ID ? (kind === 'movie' ? 'Tutti i film' : 'Tutte le serie') : lib?.categories.find((c) => c.id === catId)?.name ?? ''
-  const list = useMemo<Title[]>(() => kind === 'movie'
-    ? moviesFor(catId).map((e) => ({ kind: 'movie', entry: e, tmdb: null }))
-    : seriesFor(catId).map((e) => ({ kind: 'tv', entry: e, tmdb: null })), [lib, catId, app.positionsVersion, app.settings.sorts])
+  const all = kind === 'movie' ? 'Tutti i film' : 'Tutte le serie'
+  const list = useMemo<Title[]>(() => (kind === 'movie' ? moviesFor(id).map(film) : seriesFor(id).map(serie)), [lib, id, app.positionsVersion, app.settings.sorts])
   if (!lib) return <Loading text="Caricamento…" />
-  const n = list.length
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', paddingBottom: 8 }}>
-        <Clickable onClick={() => closeCategory('Discover')} title="Indietro" radius="50%" background="transparent" style={{ padding: 10 }}>
-          <Icon name="arrow_back" color="var(--text)" />
-        </Clickable>
-        <div style={{ flex: 1, minWidth: 0, marginLeft: 6 }}>
-          <div className="ellipsis" style={{ color: 'var(--text)', fontSize: wide ? 24 : 20, fontWeight: 700 }}>{name}</div>
-          <div style={{ color: 'var(--text2)', fontSize: 12 }}>{kind === 'movie' ? (n === 1 ? '1 film' : `${n} film`) : n === 1 ? '1 serie' : `${n} serie`}</div>
-        </div>
-        <SortButton section={kind === 'movie' ? 'Movies' : 'Series'} compact={!wide} />
+    <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
+      <div className="nx-title">
+        <IconButton icon="arrow_back" title="Indietro" onClick={() => closeCategory(section)} />
+        <h1 className="ellipsis">{id === ALL_ID ? all : lib.categories.find((c) => c.id === id)?.name ?? ''}</h1>
+        {wide && <DropMenu label="Generi" onPick={(c) => openCategory(section, c)} items={[{ id: ALL_ID, name: all, on: id === ALL_ID }, ...lib.categories.map((c) => ({ id: c.id, name: c.name, on: c.id === id }))]} />}
+        <div style={{ flex: 1 }} />
+        <SortButton section={section} compact={!wide} />
       </div>
-      {n === 0 ? <Empty text="Nessun contenuto." /> : (
-        <VirtualGrid key={id} count={n} minCell={wide ? 150 : 110} gap={12} rowGap={14} padding={[12, 12]}
-          rowHeight={(w) => 4 + (w - 8) * 1.5 + 6 + 48 + 24 + 2 + 4}
-          keyOf={(i) => keyOf(list[i])}
-          render={(i) => {
-            const t = list[i]
-            const it = t.entry.item
-            return <Poster title={it.name} meta={it.meta} url={posterOf(t)} initials={it.initials} progress={progressOf(t)}
-              badge={t.entry.variants.length > 1 ? `${t.entry.variants.length} versioni` : null} onClick={() => openTitle(t)} />
-          }} />
+      {list.length === 0 ? <Empty text="Nessun contenuto." /> : (
+        <VirtualGrid count={list.length} minCell={wide ? 230 : 100} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]}
+          rowHeight={(w) => (wide ? w * 0.5625 : w * 1.5)} keyOf={(i) => keyOf(list[i])} render={(i) => <TitleCard t={list[i]} />} />
       )}
     </div>
   )
 }
 
-function CategoriesDialog({ open, filter, onDismiss }: { open: boolean; filter: Filter; onDismiss: () => void }) {
-  const groups: { kind: Kind; title: string; all: string; cats: { id: string; name: string }[] }[] = [
-    ...(filter !== 'tv' ? [{ kind: 'movie' as Kind, title: 'Film', all: 'Tutti i film', cats: app.movies?.categories ?? [] }] : []),
-    ...(filter !== 'movie' ? [{ kind: 'tv' as Kind, title: 'Serie TV', all: 'Tutte le serie', cats: app.series?.categories ?? [] }] : []),
-  ]
-  const go = (kind: Kind, id: string) => { onDismiss(); openCategory('Discover', `${kind === 'movie' ? 'm' : 's'}:${id}`) }
-  return (
-    <Dialog open={open} onDismiss={onDismiss} width={520}>
-      <div className="scroll" style={{ maxHeight: '70vh', padding: '8px 0' }}>
-        {groups.map((g) => (
-          <div key={g.kind}>
-            <div style={{ color: 'var(--text3)', fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', padding: '12px 20px 6px' }}>{g.title}</div>
-            {[{ id: ALL_ID, name: g.all }, ...g.cats].map((c) => (
-              <Clickable key={c.id} onClick={() => go(g.kind, c.id)} background="transparent" radius={0} style={{ padding: '11px 20px' }}>
-                <div className="ellipsis" style={{ color: 'var(--text)', fontSize: 15, fontWeight: c.id === ALL_ID ? 700 : 400 }}>{c.name}</div>
-              </Clickable>
-            ))}
-          </div>
-        ))}
-      </div>
-    </Dialog>
-  )
-}
+// --- Nuovi e popolari, Il mio D Vision ---------------------------------------------------------------------------
 
-// --- loading ---------------------------------------------------------------------------------------------
-
-function RowSkeleton({ wide }: { wide: boolean }) {
-  return (
-    <div style={{ marginTop: wide ? 26 : 20 }}>
-      <div className="skeleton" style={{ width: wide ? 220 : 160, height: 18, borderRadius: 6, margin: '0 2px' }} />
-      <div style={{ display: 'flex', gap: wide ? 10 : 8, padding: '12px 2px 10px', overflow: 'hidden' }}>
-        {Array.from({ length: wide ? 8 : 4 }, (_, i) => <div key={i} className="skeleton" style={{ flexShrink: 0, width: wide ? 154 : 112, aspectRatio: '2 / 3', borderRadius: 8 }} />)}
-      </div>
-    </div>
-  )
-}
-
-/** The page as it will be, with pulsing tiles: it is clear at once what is coming and where. */
-function DiscoverSkeleton({ wide }: { wide: boolean }) {
-  return (
-    <div style={{ flex: 1, overflow: 'hidden' }}>
-      {[0, 1, 2].map((n) => <RowSkeleton key={n} wide={wide} />)}
-    </div>
-  )
-}
-
-/** What is loading, always in sight at the top right. Nothing when nothing loads. */
-function LoadingBadge({ extra = null }: { extra?: string | null }) {
+export function NewSection() {
   useApp()
-  const text = app.moviesLoading && !app.movies ? 'Carico i film…'
-    : app.seriesLoading && !app.series ? 'Carico le serie…'
-      : app.catalogUpdating > 0 || app.moviesLoading || app.seriesLoading ? 'Cerco titoli nuovi…'
-        : extra
-  if (!text) return null
+  const { rows, error } = useTmdbRows()
+  const { movies, series } = app
+  const match = useMemo(() => (rows && (movies || series) ? matchRows(movies, series, rows) : null), [movies, series, rows])
+  const recent = useMemo(() => (movies ? groupVariants([...movies.items].sort((a, b) => b.added - a.added).slice(0, 160), (m) => m.name).slice(0, 60).map(film) : []), [movies])
+  const kindTop = (k: Kind) => { const seen = new Set<string>(); return (match?.out ?? []).filter((r) => ['top', 'trend', k === 'movie' ? 'popm' : 'popt'].includes(r.id)).flatMap((r) => r.titles).filter((t) => t.kind === k && !seen.has(keyOf(t)) && seen.add(keyOf(t))).slice(0, 10) }
+  if (!movies && !series) return <Page section="New" ready={false}><RowSkeleton /><RowSkeleton /><RowSkeleton /></Page>
+  const more = (match?.out ?? []).filter((r) => ['trend', 'popm', 'popt', 'best'].includes(r.id) && r.titles.length > 3)
   return (
-    <div style={{ position: 'sticky', top: 0, height: 0, zIndex: 20, display: 'flex', justifyContent: 'flex-end' }}>
-      <div style={{ marginTop: 6, marginRight: 8, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderRadius: 999, background: 'rgba(0,0,0,.85)', color: '#fff', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', height: 'fit-content' }}>
-        <div style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid rgba(255,255,255,.3)', borderTopColor: '#fff', animation: 'spin .8s linear infinite' }} />
-        {text}
-      </div>
-    </div>
+    <Page section="New" ready={rows != null || error != null}>
+      {recent.length > 0 && <Row id="New:recent" title="Aggiunti di recente">{recent.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} badge="Aggiunto di recente" />)}</Row>}
+      {rows == null && <><RowSkeleton /><RowSkeleton /></>}
+      {(['tv', 'movie'] as Kind[]).map((k) => { const l = kindTop(k); return l.length >= 5 && <Row key={k} id={`New:${k}`} title={k === 'tv' ? 'Top 10 delle serie TV di oggi' : 'Top 10 dei film di oggi'}>{l.map((t, i) => <RankCard key={keyOf(t)} t={t} n={i + 1} />)}</Row> })}
+      {more.map((r) => <Row key={r.id} id={`New:${r.id}`} title={r.title}>{r.titles.slice(0, 40).map((t) => <TitleCard key={keyOf(t)} t={t} />)}</Row>)}
+    </Page>
   )
 }
 
-// --- my list -------------------------------------------------------------------------------------------------
-
-/** With a TMDB key: films and series added with +, in a page of their own, in the order they were added. */
+/** What this profile left halfway and saved. */
 export function MyListSection() {
   useApp()
-  const wide = useWide()
-  const [remove, setRemove] = useState<Title | null>(null)
-  const list = useMemo<Title[]>(() => {
-    if (!app.movies && !app.series) return []
-    const ms = moviesFor(MYLIST_ID).map((e): Title => ({ kind: 'movie', entry: e, tmdb: null }))
-    const ss = seriesFor(MYLIST_ID).map((e): Title => ({ kind: 'tv', entry: e, tmdb: null }))
-    return [...ms, ...ss].sort((a, b) => (app.myList[keyOf(b)] ?? 0) - (app.myList[keyOf(a)] ?? 0))
-  }, [app.movies, app.series, app.positionsVersion])
-  if (!app.movies && !app.series) return <Loading text="Caricamento della tua lista…" />
+  const [remove, setRemove] = useState<Removing | null>(null)
+  const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
+  const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion, app.myList])
+  if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
+  const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>
   return (
-    <div className="scroll" style={{ flex: 1, paddingBottom: 30 }}>
-      <div style={{ color: 'var(--text)', fontSize: wide ? 28 : 22, fontWeight: 800, padding: '0 2px' }}>La mia lista</div>
-      <div style={{ color: 'var(--text2)', fontSize: 14, padding: '2px 2px 8px' }}>{list.length === 1 ? '1 titolo' : `${list.length} titoli`}</div>
-      {list.length === 0 ? <Empty text="La lista è vuota: aggiungi film e serie con + dalla loro scheda." /> : (
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, ${wide ? 154 : 112}px)`, gap: wide ? '18px 10px' : '14px 8px', padding: '10px 2px' }}>
-          {list.map((t) => <PosterTile key={keyOf(t)} t={t} lookup caption onLong={() => setRemove(t)} />)}
-        </div>
-      )}
-      <AlertDialog open={remove != null} title="Rimuovere dalla mia lista?" text={remove ? nameOf(remove) : undefined} confirm="Rimuovi" confirmColor="var(--danger)"
-        onDismiss={() => setRemove(null)} onConfirm={() => { const t = remove; setRemove(null); if (t) toggleMyList(t.entry.item) }} />
-    </div>
+    <Page section="MyList">
+      {cont.length > 0 ? <Row id="MyList:cont" title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>
+        : <section className="nx-row"><header><h2>Continua a guardare</h2></header>{nothing('history', 'Riprendi da dove hai lasciato.')}</section>}
+      <section className="nx-row"><header><h2>La mia lista</h2></header>
+        {mine.length ? <div className="nx-grid">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda.')}
+      </section>
+      <RemoveDialog r={remove} close={() => setRemove(null)} />
+    </Page>
   )
 }

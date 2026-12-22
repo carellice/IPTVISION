@@ -174,7 +174,6 @@ public sealed partial class CategoryItem : ObservableObject
     public bool IsMyList => Id == MyListId;
 
     [ObservableProperty] private int _count;
-    [ObservableProperty] private bool _isTvFocused;
 
     public string Glyph => Id switch
     {
@@ -191,7 +190,6 @@ public sealed partial class SeasonItem(int number, string name, int count) : Obs
     public string Name { get; } = name;
     public int Count { get; } = count;
 
-    [ObservableProperty] private bool _isTvFocused;
     [ObservableProperty] private bool _isActive;
 }
 
@@ -210,26 +208,7 @@ public sealed partial class SearchHit(object item, string kind, string title, st
     public string? Subtitle { get; } = subtitle;
     public string Initials => TextHelpers.Initials(Title);
     public bool IsPoster => Item is ArtworkItem;
-
-    [ObservableProperty] private bool _isTvFocused;
 }
-
-public enum TvSection { Live, Movies, Series, Search, Exit }
-public enum TvScreen { Categories, Items, Series, Search }
-public enum TvZone { Tabs, Search, Seasons, Grid }
-
-public sealed partial class TvTab(TvSection section, string title, string glyph) : ObservableObject
-{
-    public TvSection Section { get; } = section;
-    public string Title { get; } = title;
-    public string Glyph { get; } = glyph;
-
-    [ObservableProperty] private bool _isTvFocused;
-    [ObservableProperty] private bool _isActive;
-}
-
-/// <summary>Una riga della griglia in modalità TV (le righe sono virtualizzate, non i singoli riquadri).</summary>
-public sealed record TvRow(IReadOnlyList<object> Items, int Columns);
 
 public static class TextHelpers
 {
@@ -382,7 +361,6 @@ public sealed partial class Channel : ObservableObject
 
     [ObservableProperty] private bool _isFavorite;
     [ObservableProperty] private bool _isPlaying;
-    [ObservableProperty] private bool _isTvFocused;
     [ObservableProperty] private bool _isGridSelected;
     [ObservableProperty] private string? _nowTitle;
     [ObservableProperty] private double _nowProgress;
@@ -444,7 +422,6 @@ public abstract partial class ArtworkItem : ObservableObject
     private double _progress;
 
     [ObservableProperty] private bool _isPlaying;
-    [ObservableProperty] private bool _isTvFocused;
     [ObservableProperty] private bool _isGridSelected;
 
     public bool HasProgress => Progress > 0 && Progress < 1;

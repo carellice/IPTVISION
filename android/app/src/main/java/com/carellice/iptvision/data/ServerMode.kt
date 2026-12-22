@@ -26,8 +26,12 @@ class ServerException(message: String) : Exception(message)
 
 data class ServerLogin(val username: String, val token: String, val hasXtream: Boolean)
 
-/** Un profilo dell'account del server: preferiti, Continua a guardare e La mia lista suoi; [pinLength] 0 se il server non la conosce. */
-data class Profile(val id: Int, val name: String, val hasPin: Boolean, val pinLength: Int = 0)
+/** Un profilo dell'account del server: preferiti, Continua a guardare e La mia lista suoi; [pinLength] 0 se il server non la conosce, [avatar] l'immagine scelta ("gruppo/personaggio"). */
+data class Profile(val id: Int, val name: String, val hasPin: Boolean, val pinLength: Int = 0, val avatar: String? = null)
+
+/** Le immagini tra cui scegliere, divise per film, serie o franchise. */
+data class Avatar(val id: String, val name: String)
+data class AvatarGroup(val name: String, val avatars: List<Avatar>)
 
 /** Profili dell'account e quello in uso su questo dispositivo, da {"current", "profiles"} del server. */
 data class Profiles(val current: Int, val list: List<Profile>) {
@@ -35,7 +39,7 @@ data class Profiles(val current: Int, val list: List<Profile>) {
         fun from(o: JSONObject): Profiles {
             val a = o.optJSONArray("profiles") ?: JSONArray()
             return Profiles(o.optInt("current"), (0 until a.length()).map { i ->
-                a.getJSONObject(i).let { Profile(it.getInt("id"), it.getString("name"), it.optBoolean("hasPin"), it.optInt("pinLength")) }
+                a.getJSONObject(i).let { Profile(it.getInt("id"), it.getString("name"), it.optBoolean("hasPin"), it.optInt("pinLength"), it.optString("avatar").ifEmpty { null }) }
             })
         }
     }
@@ -47,6 +51,7 @@ object ServerApi {
 
     /** Porta di IPTVISION su CasaOS quando nell'indirizzo non c'è. */
     const val DEFAULT_PORT = 8765
+    private const val NOT_DVISION = "A questo indirizzo non risponde D Vision. Controlla indirizzo e porta."
 
     /** "192.168.1.10" → "http://192.168.1.10:8765"; con https o con la porta resta com'è, senza "/" finale. */
     fun normalizeUrl(input: String): String {
@@ -115,6 +120,22 @@ object ServerApi {
     suspend fun editProfile(url: String, token: String, id: Int, name: String, pin: String?): Profiles =
         Profiles.from(call(url, "POST", "/api/profiles/$id", token, JSONObject().put("name", name).apply { if (pin != null) put("pin", pin) }))
 
+    /** Immagine di un profilo ("" = la lettera); arriva da sola agli altri dispositivi. */
+    suspend fun setAvatar(url: String, token: String, id: Int, avatar: String): Profiles =
+        Profiles.from(call(url, "POST", "/api/profiles/$id/avatar", token, JSONObject().put("avatar", avatar)))
+
+    suspend fun avatars(url: String, token: String): List<AvatarGroup> {
+        // Un server più vecchio risponde con la sua pagina web al posto dell'elenco.
+        val a = try { call(url, "GET", "/avatars/index.json", token, null).getJSONArray("list") } catch (e: ServerException) {
+            throw if (e.message == NOT_DVISION) ServerException("Per scegliere un'immagine aggiorna D Vision sul server di casa.") else e
+        }
+        return (0 until a.length()).map { i ->
+            val g = a.getJSONObject(i)
+            val l = g.getJSONArray("avatars")
+            AvatarGroup(g.getString("name"), (0 until l.length()).map { n -> l.getJSONObject(n).let { Avatar(it.getString("id"), it.getString("name")) } })
+        }
+    }
+
     suspend fun removeProfile(url: String, token: String, id: Int, pin: String): Profiles =
         Profiles.from(call(url, "POST", "/api/profiles/$id/delete", token, JSONObject().put("pin", pin)))
 
@@ -142,7 +163,7 @@ object ServerApi {
                 if (resp.code == 401 && token != null) throw ServerException("Sessione del server scaduta: ricollega il server dalle impostazioni.")
                 // Le risposte che sono un elenco arrivano dentro "list".
                 val o = try { if (text.trimStart().startsWith("[")) JSONObject().put("list", JSONArray(text)) else JSONObject(text.ifEmpty { "{}" }) } catch (_: Exception) {
-                    throw ServerException("A questo indirizzo non risponde D Vision. Controlla indirizzo e porta.")
+                    throw ServerException(NOT_DVISION)
                 }
                 if (!resp.isSuccessful) throw ServerException(o.optString("error").ifEmpty { "Errore del server (${resp.code})." })
                 o
