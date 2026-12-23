@@ -13,12 +13,12 @@ html[data-skin='netflix'] {
   --pad: clamp(24px, 3.76vw, 60px);
   --gap: 8px;
   --n: 6;
-  --head: 80px;
+  --head: calc(80px + env(safe-area-inset-top));  /* includes the iPhone/iPad status bar */
   --page: cubic-bezier(.5, 0, .1, 1);
 }
 @media (max-width: 1399px) { html[data-skin='netflix'] { --n: 5; } }
-@media (max-width: 1099px) { html[data-skin='netflix'] { --n: 4; --head: 68px; } }
-@media (max-width: 719px) { html[data-skin='netflix'] { --pad: 16px; --n: 3.25; --head: 104px; } }
+@media (max-width: 1099px) { html[data-skin='netflix'] { --n: 4; --head: calc(68px + env(safe-area-inset-top)); } }
+@media (max-width: 719px) { html[data-skin='netflix'] { --pad: 16px; --n: 3.25; --head: calc(104px + env(safe-area-inset-top)); } }
 
 html[data-skin='netflix'] body { font-family: Inter, 'Roboto', system-ui, sans-serif; letter-spacing: 0; background: var(--bg); }
 html[data-skin='netflix'] .click::after { display: none; }
@@ -33,7 +33,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 
 /* --- header ------------------------------------------------------------------------------------------ */
 .nx-shell { position: relative; height: 100%; }
-.nx-head { position: absolute; inset: 0 0 auto; z-index: 20; height: var(--head); padding: 0 var(--pad); display: flex; align-items: center; gap: 24px;
+.nx-head { position: absolute; inset: 0 0 auto; z-index: 20; height: var(--head); padding: env(safe-area-inset-top) var(--pad) 0; display: flex; align-items: center; gap: 24px;
   background: linear-gradient(rgba(0,0,0,.8), transparent); transition: background-color .4s linear; }
 .nx-head.solid { background-color: #000; }
 .nx-logo { display: flex; align-items: center; gap: 8px; color: var(--accent) !important; font-size: 21px !important; font-weight: 900 !important; letter-spacing: -.03em; text-transform: uppercase; white-space: nowrap; }
@@ -69,14 +69,14 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-bar button { flex: 1; min-width: 0; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 10px; line-height: 12px; font-weight: 500; color: var(--text3); transition: color .2s; }
 .nx-bar .on { color: var(--text); }
 @media (max-width: 719px) {
-  .nx-head { height: calc(var(--head) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; }
+  .nx-head { flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; }
 }
 
 /* --- pages and rows ---------------------------------------------------------------------------------- */
 .nx-page { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; padding: var(--head) 0 60px; animation: nx-fade .25s; }
 .nx-page.hero { background: radial-gradient(120vw 70vh at 50% -14vh, #6b521bb0 19%, #3a2c0f73 60%, transparent) no-repeat 0 0 / 100% 900px local; }
 .nx-page::-webkit-scrollbar { width: 10px; } .nx-page::-webkit-scrollbar-thumb { background: var(--surfacePressed); border-radius: 5px; }
-@media (max-width: 719px) { .nx-page { padding-top: calc(var(--head) + env(safe-area-inset-top)); padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-width: 719px) { .nx-page { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
 .nx-title { display: flex; align-items: center; gap: 16px; min-height: 66px; padding: 0 var(--pad); }
 .nx-title h1 { margin: 0; font-size: 24px; line-height: 31px; font-weight: 500; }
 .nx-menu { position: relative; }
