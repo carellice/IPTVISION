@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -83,6 +84,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -94,6 +96,7 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -104,6 +107,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -314,7 +318,12 @@ private fun Page(vm: AppViewModel, section: Section, open: String?, onVoiceSearc
         val film = section == Section.Movies
         if (open == null) TitlesPage(vm, if (film) Tmdb.Kind.Movie else Tmdb.Kind.Tv) else TitleGrid(vm, film, open) { vm.closeCategory(section) }
     }
-    Section.Live -> if (open == null) LivePage(vm) else ChannelsPage(vm, open)
+    Section.Live -> if (open == null) LivePage(vm) else ChannelsPage(vm, section, open)
+    Section.Categories -> when {
+        open == null -> CategoriesPage(vm)
+        open.startsWith("l:") -> ChannelsPage(vm, section, open.drop(2))
+        else -> TitleGrid(vm, open.startsWith("m:"), open.drop(2)) { vm.closeCategory(section) }
+    }
     Section.MyList -> MyPage(vm)
     Section.Search -> SearchPage(vm, onVoiceSearch)
     Section.Downloads -> SubPage(vm, "Download") { DownloadsSection(vm) }
@@ -332,11 +341,12 @@ private fun BoxScope.BottomBar(vm: AppViewModel) {
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.width(326.dp).height(63.dp).clip(CircleShape).background(Nx.Bar).border(1.dp, Nx.Line, CircleShape).padding(horizontal = 8.dp),
+            Modifier.padding(horizontal = 8.dp).widthIn(max = 380.dp).fillMaxWidth().height(63.dp).clip(CircleShape).background(Nx.Bar).border(1.dp, Nx.Line, CircleShape).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
         ) {
             BarItem(vm, Section.Discover, "Home", setOf(Section.Discover, Section.Movies, Section.Series)) { on, tint -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Live, "Canali", setOf(Section.Live)) { on, tint -> Icon(if (on) Icons.Filled.LiveTv else Icons.Outlined.LiveTv, null, tint = tint, modifier = Modifier.size(24.dp)) }
+            BarItem(vm, Section.Categories, "Categorie", setOf(Section.Categories)) { on, tint -> Icon(if (on) Icons.Filled.Category else Icons.Outlined.Category, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Search, "Cerca", setOf(Section.Search)) { _, tint -> Icon(Icons.Outlined.Search, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.MyList, "Il mio D Vision", setOf(Section.MyList, Section.Downloads, Section.Settings)) { on, _ ->
                 Box(if (on) Modifier.border(1.5.dp, C.Text, RoundedCornerShape(6.dp)) else Modifier) { ProfileTile(vm, vm.currentProfile, 24.dp, 6.dp) }
@@ -346,13 +356,13 @@ private fun BoxScope.BottomBar(vm: AppViewModel) {
 }
 
 @Composable
-private fun BarItem(vm: AppViewModel, s: Section, label: String, own: Set<Section>, icon: @Composable (Boolean, Color) -> Unit) {
+private fun RowScope.BarItem(vm: AppViewModel, s: Section, label: String, own: Set<Section>, icon: @Composable (Boolean, Color) -> Unit) {
     val on = vm.section in own
     val a by animateFloatAsState(if (on) 1f else 0f, tween(260, easing = Nx.Ease), label = "bar")
     val pop by animateFloatAsState(if (on) 1.08f else 0.94f, spring(0.4f, 450f), label = "pop")
     val tint = if (on) C.Text else C.Text2
     Column(
-        Modifier.width(76.dp).height(48.dp).tap { vm.openRoot(s) }.drawBehind {
+        Modifier.weight(if (s == Section.MyList) 1.25f else 1f).height(48.dp).tap { vm.openRoot(s) }.drawBehind {
             // La pastiglia si allarga dal centro.
             val w = size.width * (0.5f + 0.5f * a)
             drawRoundRect(Nx.BarOn, Offset((size.width - w) / 2, 0f), Size(w, size.height), CornerRadius(size.height / 2), alpha = a)
@@ -415,25 +425,26 @@ private fun RowScope.HeadTitle(text: String, back: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun Chip(text: String, arrow: Boolean = false, first: Boolean = false, onClick: () -> Unit) {
+private fun Chip(text: String, arrow: Boolean = false, first: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
     // Sul tablet il primo e l'ultimo filtro (quello con la freccia) chiudono la fila con un lato tondo.
     val l = if (wide && first) 24.dp else 12.dp
     val r = if (wide && arrow) 24.dp else 12.dp
     val shape = RoundedCornerShape(l, r, r, l)
-    Row(Modifier.height(48.dp).clip(shape).tap(onClick = onClick).background(Color(0x14FFFAF0)).border(1.dp, Nx.Line, shape).padding(start = 16.dp, end = if (arrow) 10.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        NxText(text, 15, 600, Nx.Soft)
+    Row(Modifier.height(48.dp).clip(shape).tap(onClick = onClick).background(if (on) Nx.Glass else Color(0x14FFFAF0)).border(1.dp, if (on) Nx.Soft else Nx.Line, shape).padding(start = 16.dp, end = if (arrow) 10.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        NxText(text, 15, 600, if (on) C.Text else Nx.Soft)
         if (arrow) Icon(Icons.Default.ArrowDropDown, null, tint = Nx.Soft)
     }
 }
 
-/** Filtro con l'elenco delle categorie: un pannello scuro sopra la pagina, che scorre. */
+/** Filtro con l'elenco delle categorie: un pannello scuro sopra la pagina, che scorre. Una voce senza id è il titolo di un gruppo. */
 @Composable
 internal fun DropChip(label: String, items: List<Pair<String, String>>, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val panel = @Composable { modifier: Modifier ->
         LazyColumn(modifier.width(260.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xF7242016)), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(items) { (id, name) ->
-                Box(Modifier.fillMaxWidth().height(56.dp).tap { open = false; onPick(id) }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { NxText(name, 15) }
+                if (id.isEmpty()) NxText(name, 13, 700, C.Accent, modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp))
+                else Box(Modifier.fillMaxWidth().height(56.dp).tap { open = false; onPick(id) }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { NxText(name, 15) }
             }
         }
     }
@@ -624,7 +635,13 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
                     Chip("Novità e popolari") { vm.openCategory(Section.Discover, NEW_ID) }
                 }
                 val all = listOfNotNull(Cat(true, ALL_ID, "Tutti i film").takeIf { kind != Tmdb.Kind.Tv }, Cat(false, ALL_ID, "Tutte le serie").takeIf { kind != Tmdb.Kind.Movie }) + cats
-                DropChip("Tutte le categorie", all.mapIndexed { i, c -> "$i" to c.name }) { open(all[it.toInt()]) }
+                // In home prima tutte quelle dei film, poi quelle delle serie.
+                val groups = listOf(true to "Film", false to "Serie").flatMap { (film, label) ->
+                    val (whole, own) = all.filter { it.film == film }.partition { it.id == ALL_ID }
+                    val l = (whole + own.sortedWith(compareBy(byName) { it.name })).map { (if (film) "m:" else "s:") + it.id to it.name }
+                    if (l.isEmpty() || kind != null) l else listOf("" to label) + l
+                }
+                DropChip("Tutte le categorie", groups) { open(Cat(it.startsWith("m:"), it.drop(2), "")) }
             },
         ) {
             if (movies == null && series == null) {
@@ -923,34 +940,74 @@ private fun ChannelHero(vm: AppViewModel, ch: Channel, playlist: List<Channel>) 
 internal fun LiveDot() = Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(C.Live, CircleShape)); HSpace(6.dp); NxText("In diretta", 13, 600) }
 
 @Composable
-private fun ChannelsPage(vm: AppViewModel, id: String) {
+private fun ChannelsPage(vm: AppViewModel, section: Section, id: String) {
     val lib = vm.live
     if (lib == null) { if (vm.error != null) Empty(vm.error!!) else Loading("Caricamento canali…"); return }
-    val locked = vm.categoryLocked(Section.Live)
+    val locked = section == Section.Live && vm.settings.singleChannelList && id == ALL_ID
     val list = remember(lib, id, vm.favorites, vm.sortOf(Section.Live)) { vm.channelsFor(id) }
     val name = if (locked) "Canali live" else when (id) { FAVORITES_ID -> "Preferiti"; ALL_ID -> "Tutti i canali"; else -> lib.categories.firstOrNull { it.id == id }?.name ?: "" }
-    val last = (vm.playing as? com.carellice.iptvision.Playing.Live)?.channel?.streamId ?: vm.settings.lastStreamId
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SubHead(name, if (locked) null else ({ vm.closeCategory(Section.Live) })) {
+        SubHead(name, if (locked) null else ({ vm.closeCategory(section) })) {
             if (locked) NxIcon(Icons.Default.Refresh, "Aggiorna la playlist", 22.dp) { vm.refreshAll() }
-            SortButton(vm, Section.Live, compact = true); HSpace(6.dp); ViewToggle(vm, Section.Live)
+            SortButton(vm, Section.Live, compact = true)
+        }
+        val cats = remember(lib) { listOf(FAVORITES_ID to "Preferiti", ALL_ID to "Tutti i canali") + vm.categoriesOf(Section.Live).map { it.id to it.name } }
+        Box(Modifier.padding(start = edge, top = 4.dp, bottom = 8.dp)) {
+            DropChip("Tutte le categorie", cats) { if (section == Section.Categories) vm.openFromCategories(Section.Live, it) else vm.openCategory(section, it) }
         }
         if (list.isEmpty()) { Empty(if (id == FAVORITES_ID) "Nessun preferito. Tieni premuto un canale e aggiungilo dalla sua scheda." else "Nessun canale."); return }
-        if (vm.isGrid(Section.Live)) {
-            val state = rememberLazyGridState()
-            ScrollTopEffect(vm) { state.scrollToItem(0) }
-            LazyVerticalGrid(if (wide) GridCells.Adaptive(225.dp) else GridCells.Fixed(2), state = state, contentPadding = PaddingValues(start = edge, end = edge, top = 6.dp, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                gridItems(list, key = { it.streamId }) { ChannelCard(vm, it, list, Modifier.fillMaxWidth()) }
+        val state = rememberLazyGridState()
+        ScrollTopEffect(vm) { state.scrollToItem(0) }
+        LazyVerticalGrid(if (wide) GridCells.Adaptive(225.dp) else GridCells.Fixed(2), state = state, contentPadding = PaddingValues(start = edge, end = edge, top = 6.dp, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            gridItems(list, key = { it.streamId }) { ChannelCard(vm, it, list, Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+// ---------- Categorie ----------
+
+/** Le voci della pagina "Categorie", su ogni schermo. */
+internal fun categoryTiles(vm: AppViewModel, kind: Section): List<Pair<String, String>> =
+    (if (kind == Section.Live) listOf(FAVORITES_ID to "Preferiti") else emptyList()) +
+        (ALL_ID to when (kind) { Section.Live -> "Tutti i canali"; Section.Movies -> "Tutti i film"; else -> "Tutte le serie" }) +
+        // I canali restano nell'ordine della lista, che di solito mette prima quelli del proprio Paese.
+        vm.categoriesOf(kind).let { l -> if (kind == Section.Live) l else l.sortedWith(compareBy(byName) { it.name }) }.map { it.id to it.name }
+
+/** Ordine alfabetico senza badare a maiuscole e accenti. */
+private val byName: java.util.Comparator<String> = java.text.Collator.getInstance().let { c -> java.util.Comparator { a, b -> c.compare(a, b) } }
+
+internal val categoryKinds = listOf(Section.Movies to "Film", Section.Series to "Serie", Section.Live to "Canali")
+
+/** Film, serie o canali, e sotto le loro categorie. */
+@Composable
+private fun CategoriesPage(vm: AppViewModel) {
+    val kind = vm.categoryKind
+    val lib = when (kind) { Section.Live -> vm.live; Section.Movies -> vm.movies; else -> vm.series }
+    val tiles = remember(lib) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
+    val cols = if (wide) (LocalConfiguration.current.screenWidthDp / 230).coerceAtLeast(3) else 2
+    key(kind) {
+        NxPage(vm, title = { HeadTitle("Categorie") }, chips = {
+            categoryKinds.forEachIndexed { i, (s, name) -> Chip(name, first = i == 0, on = s == kind) { vm.categoryKind = s } }
+        }) {
+            if (lib == null) {
+                item { if (vm.error != null) Empty(vm.error!!) else Box(Modifier.fillMaxWidth().padding(top = 80.dp), Alignment.Center) { Loading("Caricamento categorie…") } }
+                return@NxPage
             }
-        } else {
-            val state = rememberLazyListState()
-            ScrollTopEffect(vm) { state.scrollToItem(0) }
-            LazyColumn(state = state, contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = navSpace())) {
-                items(list, key = { it.streamId }) { ChannelRow(vm, it, list, it.streamId == last) }
+            items(tiles.chunked(cols), key = { it.first().first }) { row ->
+                Row(Modifier.padding(horizontal = edge).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (id, name) -> CategoryTile(name, Modifier.weight(1f).height(76.dp).tap { vm.openFromCategories(kind, id) }) }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
+
+@Composable
+internal fun CategoryTile(name: String, modifier: Modifier) = Box(
+    modifier.clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A3220), Color(0xFF14110B)))).border(1.dp, Nx.Line, RoundedCornerShape(8.dp)).padding(horizontal = 14.dp),
+    Alignment.CenterStart,
+) { NxText(name, 15, 600, lines = 2) }
 
 // ---------- Cerca ----------
 

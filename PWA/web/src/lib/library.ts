@@ -4,10 +4,10 @@ import { type Entry, channelKey, groupVariants, initials, joinMeta, normalize, q
 // The catalog as in AppViewModel: libraries per section, the lists of a category with their sort,
 // and the search over channels, films, series and categories.
 
-export type Section = 'Live' | 'Movies' | 'Series' | 'Discover' | 'New' | 'MyList' | 'Search' | 'Settings'
+export type Section = 'Live' | 'Movies' | 'Series' | 'Categories' | 'Discover' | 'New' | 'MyList' | 'Search' | 'Settings'
 
 export const sectionTitle: Record<Section, string> = {
-  Live: 'Canali live', Movies: 'Film', Series: 'Serie', Discover: 'Home', New: 'Nuovi e popolari', MyList: 'Il mio D Vision', Search: 'Cerca', Settings: 'Impostazioni',
+  Live: 'Canali live', Movies: 'Film', Series: 'Serie', Categories: 'Categorie', Discover: 'Home', New: 'Nuovi e popolari', MyList: 'Il mio D Vision', Search: 'Cerca', Settings: 'Impostazioni',
 }
 
 export type ListSort = 'Default' | 'Number' | 'NameAsc' | 'NameDesc' | 'Recent' | 'Year' | 'Rating'
@@ -74,6 +74,12 @@ export function groupChannels(items: Channel[], favorites: Set<number>, single =
       ranks: [main, ...g.filter((c) => c !== main)].map((c) => qualityRank(c.name)),
     }
   })
+}
+
+/** The categories with the channels of the single list in place of each version, every channel once. */
+export function joinedCategories(raw: Map<string | null, Channel[]>, joined: Channel[]): Map<string | null, Channel[]> {
+  const of = new Map(joined.flatMap((c) => [c.streamId, ...(c.alternates ?? [])].map((id) => [id, c] as const)))
+  return new Map([...raw].map(([k, l]) => [k, [...new Set(l.flatMap((c) => of.get(c.streamId) ?? []))]]))
 }
 
 export function toMovies(l: CompactMovies): { categories: Category[]; items: Movie[] } {

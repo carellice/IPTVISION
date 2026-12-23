@@ -345,6 +345,7 @@ public sealed partial class Channel : ObservableObject
     {
         Data = data;
         Name = name ?? data.Name;
+        Categories = new[] { data }.Concat(alternates ?? []).Select(d => d.CategoryId).ToHashSet();
         Alternates = alternates?.Select(a => a.StreamId).ToArray() ?? [];
         Ranks = new[] { data }.Concat(alternates ?? []).Select(d => TextHelpers.QualityRank(d.Name)).ToArray();
         EpgId = data.EpgId ?? alternates?.Select(a => a.EpgId).FirstOrDefault(e => e != null);
@@ -360,6 +361,8 @@ public sealed partial class Channel : ObservableObject
     /// <summary>QualityRank di ogni versione: prima questa, poi gli <see cref="Alternates"/>.</summary>
     public IReadOnlyList<int> Ranks { get; }
     public string? CategoryId => Data.CategoryId;
+    /// <summary>Le categorie di tutte le sue versioni: nell'elenco unico possono essere più di una.</summary>
+    public IReadOnlySet<string?> Categories { get; }
     public string? EpgId { get; }
     public string SearchKey { get; }
     public string Initials { get; }

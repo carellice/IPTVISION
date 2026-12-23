@@ -16,7 +16,7 @@ see the last section.
 | Xtream login (server or M3U link, user, password) | account without IPTV account | `ui/LoginScreen.kt` | `web/src/screens/Login.tsx` | done |
 | Home: bottom bar (phone) / side nav + clock (≥ 720 px) | after login | `ui/HomeScreen.kt` | `web/src/screens/Home.tsx` | done |
 | Category browser: list (phone), grid of 96 dp cards (wide) | each library section | `ui/Browse.kt` CategoryBrowser | `web/src/screens/Browse.tsx` | done |
-| Open category header: back, title, count, sort menu, list/grid toggle | tap category | `ui/Browse.kt` ListHeader | `web/src/screens/Browse.tsx` | done |
+| Open category header: back, title, count, sort menu, list/grid toggle (channels, PC only) | tap category | `ui/Browse.kt` ListHeader | `web/src/screens/Browse.tsx` | done |
 | Live channels: rows / tiles with EPG now + progress, favorite star | TV | `ui/Browse.kt` LiveSection | `web/src/screens/Browse.tsx` | done |
 | Movies / Series: Poster grid / MediaRow list, "N versioni", "Visto" | Film, Serie TV | `ui/Browse.kt` | `web/src/screens/Browse.tsx` | done |
 | Remove from Continua a guardare (long press) | Continue category | `ui/Browse.kt` RemoveContinueDialog | `web/src/screens/Browse.tsx` | done |

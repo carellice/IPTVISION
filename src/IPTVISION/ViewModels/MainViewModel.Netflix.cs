@@ -5,7 +5,7 @@ using IPTVISION.Services;
 
 namespace IPTVISION.ViewModels;
 
-public enum Section { Home, Series, Movies, Live, New, MyList, Search, Settings, Downloads }
+public enum Section { Home, Series, Movies, Live, Categories, New, MyList, Search, Settings, Downloads }
 
 /// <summary>
 /// Le pagine in stile Netflix (stesse della PWA): sezione aperta, righe di titoli, scheda sopra la pagina e
@@ -22,6 +22,11 @@ public sealed partial class MainViewModel
     [ObservableProperty] private VodInfo? _detailInfo;
 
     private Section _backTo;
+    /// <summary>Pagina "Categorie": cosa si sfoglia, film, serie o canali.</summary>
+    public LibraryMode CategoryKind { get; set; } = LibraryMode.Movies;
+    /// <summary>La categoria aperta viene dalla pagina "Categorie": Indietro torna lì.</summary>
+    private bool _fromCategories;
+    public bool IsFromCategories => _fromCategories;
 
     /// <summary>Catalogo, classifiche, posizioni o preferiti cambiati: la pagina aperta si rifà allo stesso punto.</summary>
     public event Action? BrowseChanged;
@@ -60,10 +65,14 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Apre una sezione; quella già aperta esce dalla categoria aperta in essa.</summary>
-    public void Go(Section s)
+    public void Go(Section s) => Go(s, false);
+
+    /// <param name="back">Si torna in Categorie da una sua categoria: la pagina ritrova il punto.</param>
+    private void Go(Section s, bool back)
     {
         CloseDetail();
         IsQuizOpen = false;
+        _fromCategories = back;
         if (s == Section && s is Section.Movies or Section.Series or Section.Live) CloseCategory();
         LibraryMode? mode = s switch { Section.Live => LibraryMode.Live, Section.Movies => LibraryMode.Movies, Section.Series => LibraryMode.Series, _ => null };
         if (mode is { } m && Mode != m) Mode = m;
@@ -150,7 +159,7 @@ public sealed partial class MainViewModel
         {
             LibraryMode.Movies => (_vodCats, _movies.Select(m => m.CategoryId)),
             LibraryMode.Series => (_seriesCats, _series.Select(s => s.CategoryId)),
-            _ => (_liveCats, _all.Select(c => c.CategoryId)),
+            _ => (_liveCats, _all.SelectMany(c => c.Categories)),
         };
         var used = ids.ToHashSet();
         return cats.Where(c => used.Contains(c.Id)).ToList();
@@ -162,17 +171,20 @@ public sealed partial class MainViewModel
 
     public void OpenCategoryPage(LibraryMode mode, string id)
     {
+        var to = mode switch { LibraryMode.Movies => Section.Movies, LibraryMode.Series => Section.Series, _ => Section.Live };
+        // Da una categoria all'altra col menu si resta "dentro" Categorie.
+        _fromCategories = Section == Section.Categories || _fromCategories && Section == to;
         _modeCategory[mode] = id;
         if (Mode != mode) Mode = mode;
         else SelectedCategory = Categories.FirstOrDefault(c => c.Id == id);
         CloseDetail();
-        Section = mode switch { LibraryMode.Movies => Section.Movies, LibraryMode.Series => Section.Series, _ => Section.Live };
+        Section = to;
     }
 
     // ---------- Canali ----------
 
     public IReadOnlyList<Channel> FavoriteChannels() => _all.Where(c => c.IsFavorite).ToList();
-    public IReadOnlyList<Channel> ChannelsOf(string? category) => category is null or CategoryItem.AllId ? _all : _all.Where(c => c.CategoryId == category).ToList();
+    public IReadOnlyList<Channel> ChannelsOf(string? category) => category is null or CategoryItem.AllId ? _all : _all.Where(c => c.Categories.Contains(category)).ToList();
     public bool IsLast(Channel c) => _settings.LastStreamId == c.StreamId;
 
     /// <summary>In cima ai canali: l'ultimo visto, poi un preferito, poi il primo con un programma in onda.</summary>

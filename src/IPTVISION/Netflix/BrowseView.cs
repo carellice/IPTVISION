@@ -19,7 +19,7 @@ namespace IPTVISION.Netflix;
 internal sealed partial class BrowseView : Grid
 {
     private static readonly (Section S, string Name)[] Tabs =
-        [(Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali live"), (Section.New, "Nuovi e popolari"), (Section.MyList, "Il mio D Vision")];
+        [(Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali live"), (Section.Categories, "Categorie"), (Section.New, "Nuovi e popolari"), (Section.MyList, "Il mio D Vision")];
 
     private readonly Grid _pages = new(), _modals = new();
     private readonly Canvas _pop = new();

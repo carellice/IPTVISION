@@ -36,6 +36,9 @@ export function SortButton({ section, compact }: { section: Section; compact: bo
   )
 }
 
+/** On phones and tablets the channels are only a grid. */
+const touchOnly = () => matchMedia('(pointer: coarse)').matches
+
 function ViewToggle({ section }: { section: Section }) {
   const grid = isGrid(section)
   return (
@@ -57,17 +60,18 @@ function ViewToggle({ section }: { section: Section }) {
 
 type Info = { ch: Channel; playlist: Channel[] }
 
-export function LiveSection() {
+/** [open] and [section] come from the page "Categorie", which shows the same grid. */
+export function LiveSection({ section = 'Live', id }: { section?: Section; id?: string }) {
   useApp()
   const lib = app.live
   const [info, setInfo] = useState<Info | null>(null)
   useBack(info != null, () => setInfo(null))
-  const open = app.open.Live ?? (liveLocked('Live') ? ALL_ID : null)
+  const open = id ?? app.open.Live ?? (liveLocked('Live') ? ALL_ID : null)
   if (!lib) return <div className="nx-page">{app.error ? <Empty text={app.error} /> : <><div className="nx-title"><h1>Canali live</h1></div><RowSkeleton /><RowSkeleton /><RowSkeleton /></>}</div>
   const onInfo = (ch: Channel, playlist: Channel[]) => setInfo({ ch, playlist })
   return (
     <>
-      {open ? <ChannelGrid key={open} id={open} onInfo={onInfo} /> : <LiveHome onInfo={onInfo} />}
+      {open ? <ChannelGrid key={open} section={section} id={open} onInfo={onInfo} /> : <LiveHome onInfo={onInfo} />}
       {info && <ChannelDetail {...info} onClose={() => setInfo(null)} />}
     </>
   )
@@ -127,25 +131,26 @@ function LiveHero({ ch, playlist, last, onInfo }: Info & { last: boolean; onInfo
   )
 }
 
-function ChannelGrid({ id, onInfo }: { id: string; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+function ChannelGrid({ section, id, onInfo }: { section: Section; id: string; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
   const wide = useWide()
   const lib = app.live!
   const list = useMemo(() => channelsFor(id), [lib, id, app.favorites, app.settings.sorts.Live])
+  const touch = !wide || touchOnly()
   const start = Math.max(0, list.findIndex((c) => c.streamId === app.settings.lastStreamId))
   const name = menuItems().find((i) => i.id === id)?.name ?? ''
   return (
     <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
       <div className="nx-title">
-        {!liveLocked('Live') && <IconButton icon="arrow_back" title="Categorie" onClick={() => closeCategory('Live')} />}
-        <h1 className="ellipsis">{liveLocked('Live') ? 'Canali live' : name}</h1>
-        {wide && !liveLocked('Live') && <DropMenu label="Categorie" items={menuItems(id)} onPick={(c) => openCategory('Live', c)} />}
+        {!liveLocked(section) && <IconButton icon="arrow_back" title="Categorie" onClick={() => closeCategory(section)} />}
+        <h1 className="ellipsis">{liveLocked(section) ? 'Canali live' : name}</h1>
+        <DropMenu label="Categorie" right={!wide} items={menuItems(id)} onPick={(c) => openCategory(section, section === 'Live' ? c : `Live:${c}`)} />
         <div style={{ flex: 1 }} />
         {wide && <RefreshButton />}
         <SortButton section="Live" compact={!wide} />
-        <ViewToggle section="Live" />
+        {!touch && <ViewToggle section="Live" />}
       </div>
       {list.length === 0 ? <Empty text={id === FAVORITES_ID ? 'Nessun preferito. Aggiungi un canale con + dalla sua anteprima o dalla sua scheda.' : 'Nessun canale.'} />
-        : isGrid('Live') ? (
+        : touch || isGrid('Live') ? (
           <VirtualGrid key="g" count={list.length} minCell={wide ? 230 : 150} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]} initialIndex={start}
             rowHeight={(w) => w * 0.5625} keyOf={(i) => list[i].streamId} render={(i) => <ChannelCard ch={list[i]} playlist={list} onInfo={onInfo} />} />
         ) : (

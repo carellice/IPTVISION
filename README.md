@@ -49,7 +49,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 ## Funzioni
 
 ### 📺 TV in diretta
-- Prima scegli la categoria, poi il canale. Ci sono anche i Preferiti e l'elenco Tutti.
+- Prima scegli la categoria, poi il canale. Ci sono anche i Preferiti e l'elenco Tutti. Con **Elenco unico dei canali** si parte da Tutti, e le categorie restano a portata nel menu.
 - In quale categoria della lista si trova un canale: tienilo premuto (Android, PWA), clic destro (Windows). Dallo stesso menu lo aggiungi o lo togli dai preferiti.
 - La guida TV indica il programma in onda e il successivo, con una barra di avanzamento. La guida viene da `xmltv.php`, oppure da `get_short_epg` se la prima non c'è.
 - Cambi canale con le frecce, con PagSu/PagGiù o digitando il numero. Backspace torna al canale visto prima.
@@ -74,8 +74,10 @@ Film ed episodi si possono scaricare e guardare senza connessione, per esempio i
 - Si scarica un file alla volta, gli altri aspettano in coda: molti servizi IPTV accettano una sola connessione per account. Per lo stesso motivo, mentre scarichi la TV in diretta potrebbe non partire.
 - Un titolo scaricato si apre sempre dal file, anche dalle liste normali, e la posizione di ripresa è la stessa della versione in streaming.
 
-### 🗂️ Elenco o griglia, in ordine
-Prima scegli la categoria, poi vedi canali, film o serie. Ogni sezione si può mostrare come **elenco** o come **griglia** e **ordinare** per nome (A-Z o Z-A), numero di canale, anno, voto o film aggiunti di recente. La scelta resta salvata per ogni sezione.
+### 🗂️ Categorie, in ordine
+La pagina **Categorie** chiede se vuoi film, serie o canali e mostra le categorie di quello che hai scelto (film e serie dalla A alla Z, i canali nell'ordine della lista). C'è su Windows, web, telefoni, tablet e TV.
+
+Su telefoni e tablet i canali sono sempre a **griglia**; su PC si può scegliere anche l'**elenco**. Ogni sezione si può **ordinare** per nome (A-Z o Z-A), numero di canale, anno, voto o film aggiunti di recente. La scelta resta salvata per ogni sezione.
 
 ### ⚙️ Impostazioni
 Su ogni dispositivo le impostazioni hanno le stesse sezioni, nello stesso ordine: **Account**, **Server di casa**, **TV in diretta**, **Riproduzione**, **Film e serie**, **Contenuti**, **Aspetto** e **App** (versione, aggiornamenti, cache). In cima ci sono i pulsanti che portano dritti a ogni sezione, anche col telecomando.

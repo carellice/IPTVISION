@@ -6,11 +6,11 @@ import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../compo
 import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
+  type CategoryKind, app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setCategoryKind, toggleMyList, useApp,
 } from '../lib/app.ts'
-import { ALL_ID, CONTINUE_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
+import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
 import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
-import { SortButton } from './Browse.tsx'
+import { LiveSection, SortButton } from './Browse.tsx'
 
 // Home, Serie, Film, Nuovi e popolari and Il mio D Vision: a big title on top and rows of cards under it.
 // Rows: continue watching, my list, the TMDB charts found in the catalog, then every category of the provider.
@@ -94,7 +94,7 @@ export function KindSection({ kind }: { kind: Kind }) {
   useApp()
   const section: Section = kind === 'movie' ? 'Movies' : 'Series'
   const open = app.open[section]
-  return open ? <CategoryGrid key={open} kind={kind} id={open} /> : <TitlesPage key={kind} section={section} kind={kind} />
+  return open ? <CategoryGrid key={open} section={section} kind={kind} id={open} /> : <TitlesPage key={kind} section={section} kind={kind} />
 }
 
 function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
@@ -127,7 +127,7 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
     <div className="nx-title">
       <h1 className="dup">{kind === 'movie' ? 'Film' : 'Serie TV'}</h1>
       <DropMenu label="Generi" onPick={(id) => openCategory(section, id)}
-        items={[{ id: ALL_ID, name: kind === 'movie' ? 'Tutti i film' : 'Tutte le serie' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]} />
+        items={[{ id: ALL_ID, name: kind === 'movie' ? 'Tutti i film' : 'Tutte le serie' }, ...byName(cats).map((c) => ({ id: c.id, name: c.name }))]} />
     </div>
   )
   if (!lib) {
@@ -217,9 +217,9 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
 
 // --- every title of a category -------------------------------------------------------------------------------
 
-function CategoryGrid({ kind, id }: { kind: Kind; id: string }) {
+function CategoryGrid({ section, kind, id }: { section: Section; kind: Kind; id: string }) {
   const wide = useWide()
-  const section: Section = kind === 'movie' ? 'Movies' : 'Series'
+  const own: Section = kind === 'movie' ? 'Movies' : 'Series'
   const lib = kind === 'movie' ? app.movies : app.series
   const all = kind === 'movie' ? 'Tutti i film' : 'Tutte le serie'
   const list = useMemo<Title[]>(() => (kind === 'movie' ? moviesFor(id).map(film) : seriesFor(id).map(serie)), [lib, id, app.positionsVersion, app.settings.sorts])
@@ -229,15 +229,49 @@ function CategoryGrid({ kind, id }: { kind: Kind; id: string }) {
       <div className="nx-title">
         <IconButton icon="arrow_back" title="Indietro" onClick={() => closeCategory(section)} />
         <h1 className="ellipsis">{id === ALL_ID ? all : lib.categories.find((c) => c.id === id)?.name ?? ''}</h1>
-        {wide && <DropMenu label="Generi" onPick={(c) => openCategory(section, c)} items={[{ id: ALL_ID, name: all, on: id === ALL_ID }, ...lib.categories.map((c) => ({ id: c.id, name: c.name, on: c.id === id }))]} />}
+        {wide && <DropMenu label="Generi" onPick={(c) => openCategory(section, section === own ? c : `${own}:${c}`)} items={[{ id: ALL_ID, name: all, on: id === ALL_ID }, ...byName(lib.categories).map((c) => ({ id: c.id, name: c.name, on: c.id === id }))]} />}
         <div style={{ flex: 1 }} />
-        <SortButton section={section} compact={!wide} />
+        <SortButton section={own} compact={!wide} />
       </div>
       {list.length === 0 ? <Empty text="Nessun contenuto." /> : (
         <VirtualGrid count={list.length} minCell={wide ? 230 : 100} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]}
           rowHeight={(w) => (wide ? w * 0.5625 : w * 1.5)} keyOf={(i) => keyOf(list[i])} render={(i) => <TitleCard t={list[i]} />} />
       )}
     </div>
+  )
+}
+
+// --- Categorie ------------------------------------------------------------------------------------------------
+
+const kinds: [CategoryKind, string, string][] = [['Movies', 'Film', 'Tutti i film'], ['Series', 'Serie', 'Tutte le serie'], ['Live', 'Canali', 'Tutti i canali']]
+
+/** Films and series list their categories from A to Z; channels keep the order of the provider. */
+const byName = <T extends { name: string }>(l: T[]) => [...l].sort((a, b) => a.name.localeCompare(b.name))
+
+/** What the page "Categorie" shows; on the phone they are in the header. */
+export function KindChips() {
+  return <>{kinds.map(([k, name]) => <button type="button" key={k} className={'nx-chip' + (k === app.categoryKind ? ' on' : '')} aria-pressed={k === app.categoryKind} onClick={() => setCategoryKind(k)}>{name}</button>)}</>
+}
+
+/** Films, series or channels, and under them their categories. */
+export function CategoriesSection() {
+  useApp()
+  const wide = useWide()
+  const open = app.open.Categories
+  if (open) {
+    const at = open.indexOf(':')
+    const [k, id] = [open.slice(0, at) as CategoryKind, open.slice(at + 1)]
+    return k === 'Live' ? <LiveSection section="Categories" id={id} /> : <CategoryGrid key={open} section="Categories" kind={k === 'Movies' ? 'movie' : 'tv'} id={id} />
+  }
+  const kind = app.categoryKind
+  const lib = kind === 'Live' ? app.live : kind === 'Movies' ? app.movies : app.series
+  const tiles = [...(kind === 'Live' ? [{ id: FAVORITES_ID, name: 'Preferiti' }] : []), { id: ALL_ID, name: kinds.find(([k]) => k === kind)![2] }, ...(kind === 'Live' ? lib?.categories ?? [] : byName(lib?.categories ?? []))]
+  return (
+    <Page key={kind} section="Categories" ready={lib != null}>
+      {wide && <div className="nx-title"><h1>Categorie</h1><div className="nx-chips"><KindChips /></div></div>}
+      {lib ? <div className="nx-cats">{tiles.map((c) => <button type="button" key={c.id} onClick={() => openCategory('Categories', `${kind}:${c.id}`)}><span className="clamp2">{c.name}</span></button>)}</div>
+        : app.error ? <Empty text={app.error} /> : <Loading text="Caricamento categorie…" />}
+    </Page>
   )
 }
 

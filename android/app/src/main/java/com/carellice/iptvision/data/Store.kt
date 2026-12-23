@@ -88,10 +88,6 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     fun sort(section: String): String? = p.getString("sort_$section", null)
     fun setSort(section: String, value: String) = p.edit().putString("sort_$section", value).apply()
 
-    /** Griglia o elenco per una sezione; senza scelta: griglia per film e serie, elenco per i canali. */
-    fun isGrid(section: String): Boolean = p.getBoolean("grid_$section", section != "Live")
-    fun setGrid(section: String, value: Boolean) = p.edit().putBoolean("grid_$section", value).apply()
-
     // ---------- Server di casa (IPTVISION su CasaOS) ----------
 
     /** Indirizzo del server di casa; null = l'app parla direttamente col provider IPTV. */

@@ -32,6 +32,14 @@ class GroupChannelsTest {
     }
 
     @Test
+    fun singleListKeepsWholeCategories() {
+        val list = listOf(ch(1, "Rai 1 SD"), ch(2, "Rai 1 HD"), ch(3, "Rai 1 4K", cat = "2"), ch(4, "Rai 2", cat = "2"))
+        val by = joinedCategories(list.groupBy { it.categoryId }, groupChannels(list, emptySet(), single = true))
+        assertEquals(listOf(3), by["1"]!!.map { it.streamId })
+        assertEquals(listOf(3, 4), by["2"]!!.map { it.streamId })
+    }
+
+    @Test
     fun speedPicksTheBestQualityTheConnectionCarries() {
         val g = groupChannels(listOf(ch(1, "Rai 1 SD"), ch(2, "Rai 1 4K"), ch(3, "Rai 1 FHD")), emptySet(), single = true).single()
         assertEquals(listOf(4, 3, 0), g.ranks)

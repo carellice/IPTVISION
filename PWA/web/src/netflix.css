@@ -101,8 +101,11 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-arrow:hover { background: #000 !important; }
 .nx-row:hover .nx-arrow { opacity: 1; }
 @media (hover: none) { .nx-arrow { display: none; } }
-@media (max-width: 719px) { .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-title { min-height: 52px; } .nx-title .dup { display: none; } }
+@media (max-width: 719px) { .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-title { min-height: 52px; gap: 8px; } .nx-menu.right .nx-drop { width: 240px; } .nx-title .dup { display: none; } }
 
+.nx-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 17vw, 240px), 1fr)); gap: 8px; padding: 8px var(--pad); }
+.nx-cats button { height: 84px; padding: 0 16px; border: 1px solid #fffaf026; border-radius: 12px; background: linear-gradient(135deg, #3a3220, #14110b); text-align: left; font-size: 16px; line-height: 21px; font-weight: 600; transition: border-color .2s; }
+.nx-cats button:hover, .nx-cats button:focus-visible { border-color: var(--text); }
 .nx-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 8px; padding: 0 var(--pad); }
 @media (max-width: 1099px) { .nx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 719px) { .nx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .nx-grid.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -304,6 +304,13 @@ fun groupChannels(items: List<Channel>, favorites: Set<Int>, single: Boolean = f
     }
 }
 
+/** Le categorie con i canali dell'elenco unico al posto delle singole versioni, ognuno una volta sola. */
+fun joinedCategories(raw: Map<String?, List<Channel>>, joined: List<Channel>): Map<String?, List<Channel>> {
+    val of = HashMap<Int, Channel>()
+    for (c in joined) { of[c.streamId] = c; c.alternates.forEach { of[it] = c } }
+    return raw.mapValues { (_, l) -> l.mapNotNull { of[it.streamId] }.distinctBy { it.streamId } }
+}
+
 /** Un titolo nelle liste: se è pubblicato più volte (per esempio in FHD e in 4K) raccoglie tutte le versioni. */
 data class Entry<T>(val item: T, val variants: List<T>) {
     val hasVariants get() = variants.size > 1

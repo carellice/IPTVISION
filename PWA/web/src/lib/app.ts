@@ -7,7 +7,7 @@ import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, 
 import { ApiError, api } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
-  groupChannels, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
+  groupChannels, joinedCategories, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
 } from './library.ts'
 import { PlayerController } from './player.ts'
 import { hasTmdb, setTmdbKey, tmdbKey } from './tmdb.ts'
@@ -31,7 +31,7 @@ export type Playing =
 
 /** With a TMDB key films and series become one screen, "Film e serie". */
 // Films and series always on one page like streaming apps (as on Android); TMDB only adds trends and artwork.
-export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'New', 'MyList']
+export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'Categories', 'New', 'MyList']
 
 // --- per device settings (SharedPreferences "settings" of the phone) ---------------------------------
 
@@ -84,6 +84,8 @@ const cacheClear = () => idbDo('readwrite', (s) => s.clear())
 
 type Raw<T> = { categories: Category[]; items: T[] }
 
+export type CategoryKind = 'Movies' | 'Series' | 'Live'
+
 export const app = {
   version: 0,
   username: '',
@@ -94,6 +96,8 @@ export const app = {
   stack: [{ kind: 'Home' }] as Screen[],
   section: 'Discover' as Section,
   open: {} as Partial<Record<Section, string | null>>,
+  /** Page "Categorie": what is being browsed; the category open there is "Movies:<id>", "Series:<id>" or "Live:<id>". */
+  categoryKind: 'Movies' as CategoryKind,
   lastCategory: {} as Partial<Record<Section, string>>,
 
   status: null as string | null,
@@ -250,7 +254,7 @@ export function setSection(s: Section) {
   app.section = s
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
-  if (s === 'Discover' || s === 'New' || s === 'MyList') { ensureMovies(); ensureSeries() }
+  if (s === 'Discover' || s === 'Categories' || s === 'New' || s === 'MyList') { ensureMovies(); ensureSeries() }
   // Films and series: "Continua a guardare" with the positions just saved by the other devices.
   if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'New' || s === 'MyList') void flush().then(pull)
   emit()
@@ -270,8 +274,16 @@ function applyTmdb(key: string) {
 
 export function openCategory(s: Section, id: string) {
   app.lastCategory[s] = id
-  app.open = { ...app.open, [s]: id }
+  // Single list: "Tutti i canali" is the page itself.
+  app.open = { ...app.open, [s]: s === 'Live' && id === ALL_ID && app.settings.singleChannelList ? null : id }
   if (s === 'Live') updateSettings({ lastCategoryId: id })
+  emit()
+}
+
+export function setCategoryKind(kind: CategoryKind) {
+  app.categoryKind = kind
+  app.open = { ...app.open, Categories: null }
+  pageScroll.delete('Categories')
   emit()
 }
 
@@ -442,7 +454,13 @@ const cacheKey = (kind: string) => `${app.username.toLowerCase()}|${app.xtream?.
 
 function rebuildLibraries() {
   const h = app.hideAdult
-  if (app.rawLive) app.live = library(app.rawLive.categories, groupChannels(app.rawLive.items, app.favorites, app.settings.singleChannelList, app.settings.groupQualities), (c) => c.categoryId, h)
+  if (app.rawLive) {
+    const { singleChannelList: single, groupQualities } = app.settings
+    const lib = library(app.rawLive.categories, single ? app.rawLive.items : groupChannels(app.rawLive.items, app.favorites, false, groupQualities), (c) => c.categoryId, h)
+    // Single list: the categories stay whole, a channel is in those of all its versions.
+    const items = single ? groupChannels(lib.items, app.favorites, true, groupQualities) : lib.items
+    app.live = single ? { ...lib, items, byCategory: joinedCategories(lib.byCategory, items) } : lib
+  }
   if (app.rawMovies) app.movies = library(app.rawMovies.categories, app.rawMovies.items, (m) => m.categoryId, h)
   if (app.rawSeries) app.series = library(app.rawSeries.categories, app.rawSeries.items, (s) => s.categoryId, h)
 }
@@ -564,9 +582,9 @@ export function ensureSeries(force = false) {
     'serie nuova', 'serie nuove', 'seriesLoading', 'Impossibile caricare le serie.')
 }
 
-/** Live TV with the single list: always "Tutti", no categories to go back to. */
+/** Live TV with the single list, on "Tutti": nowhere to go back to. */
 export function liveLocked(s: Section): boolean {
-  return s === 'Live' && app.settings.singleChannelList
+  return s === 'Live' && app.settings.singleChannelList && app.open.Live == null
 }
 
 export function setGroupQualities(value: boolean) {

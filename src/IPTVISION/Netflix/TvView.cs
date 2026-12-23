@@ -19,7 +19,7 @@ namespace IPTVISION.Netflix;
 internal sealed class TvView : Grid
 {
     private static readonly (Section S, string Name)[] Tabs =
-        [(Section.Search, "Cerca"), (Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali"), (Section.MyList, "Il mio D Vision")];
+        [(Section.Search, "Cerca"), (Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali"), (Section.Categories, "Categorie"), (Section.MyList, "Il mio D Vision")];
 
     private readonly Grid _stage = new() { ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid _base = new(), _host = new(), _cards = new();
@@ -128,7 +128,7 @@ internal sealed class TvView : Grid
     // ---------- Pagine e schede ----------
 
     /// <summary>L'elenco unico dei canali è già tutta la pagina: non c'è dove tornare.</summary>
-    private bool Locked => _sec == Section.Live && Vm.SingleChannelList;
+    private bool Locked => _sec == Section.Live && Vm.SingleChannelList && _cat is null or { Id: CategoryItem.AllId };
 
     private void Go(int i)
     {
@@ -142,7 +142,7 @@ internal sealed class TvView : Grid
     {
         while (_stack.Count > 0) Pop();
         _sec = s;
-        _cat = cat ?? (Locked ? (LibraryMode.Live, CategoryItem.AllId) : null);
+        _cat = cat ?? (s == Section.Live && Vm.SingleChannelList ? (LibraryMode.Live, CategoryItem.AllId) : null);
         _page?.Activate(false);
         _host.Children.Clear();
         if (_cat is { } c) Vm.OpenCategoryPage(c.Mode, c.Id);
@@ -151,6 +151,7 @@ internal sealed class TvView : Grid
         {
             Section.Search => new TvSearch(this, _voice),
             Section.Settings => new TvSettings(this),
+            Section.Categories => new TvCategories(this),
             _ => new TvShelves(this, s),
         };
         _host.Children.Add(_page);
@@ -168,6 +169,15 @@ internal sealed class TvView : Grid
         _open.Stop();
         (SettingsPage.Parent as Panel)?.Children.Remove(SettingsPage);
     }
+
+    /// <summary>La pagina "Categorie" già sui canali.</summary>
+    public void OpenChannelCategories()
+    {
+        Vm.CategoryKind = LibraryMode.Live;
+        Tv.Forget(Section.Categories.ToString());
+        Show(Section.Categories, null);
+    }
+    public bool OnChannels => _sec == Section.Live;
 
     public void OpenCategory(LibraryMode mode, string id) => Show(_sec == Section.Search ? mode switch { LibraryMode.Live => Section.Live, LibraryMode.Series => Section.Series, _ => Section.Movies } : _sec, (mode, id));
 

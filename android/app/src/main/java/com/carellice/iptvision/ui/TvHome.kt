@@ -164,7 +164,7 @@ private class Tab(val section: Section, val label: String)
 
 private val tabs = listOf(
     Tab(Section.Search, "Cerca"), Tab(Section.Discover, "Home"), Tab(Section.Series, "Serie"), Tab(Section.Movies, "Film"),
-    Tab(Section.Live, "Canali"), Tab(Section.MyList, "Il mio D Vision"),
+    Tab(Section.Live, "Canali"), Tab(Section.Categories, "Categorie"), Tab(Section.MyList, "Il mio D Vision"),
 )
 
 @Composable
@@ -262,6 +262,11 @@ private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: Strin
     Section.Movies -> if (open == null) TitleShelves(vm, front, Tmdb.Kind.Movie, active, away) else TvTitleGrid(vm, front, true, open, active, away)
     Section.Series -> if (open == null) TitleShelves(vm, front, Tmdb.Kind.Tv, active, away) else TvTitleGrid(vm, front, false, open, active, away)
     Section.Live -> if (open == null) LiveShelves(vm, front, active, away) else TvChannelGrid(vm, front, open, active, away)
+    Section.Categories -> when {
+        open == null -> TvCategories(vm, front, active, away)
+        open.startsWith("l:") -> TvChannelGrid(vm, front, open.drop(2), active, away)
+        else -> TvTitleGrid(vm, front, open.startsWith("m:"), open.drop(2), active, away)
+    }
     Section.MyList, Section.Downloads -> MyShelves(vm, front, active, away)
     Section.Settings -> TvSettings(vm, front, active, away)
 }
@@ -330,7 +335,7 @@ internal class Shelf(val id: String, val title: String, val all: (() -> Unit)? =
 
 internal object SeeAll
 
-private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; else -> "all" }
+private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; is Pair<*, *> -> o.first!!; else -> "all" }
 
 @Composable
 private fun TitleShelves(vm: AppViewModel, front: Front, kind: Tmdb.Kind?, active: Boolean, away: Boolean) {
@@ -647,23 +652,29 @@ internal fun gridStep(k: Key, at: Int, cols: Int, count: Int): Int? = when (k) {
     else -> null
 }
 
+@Composable
+private fun TopPill(text: String, on: Boolean) =
+    Box(Modifier.height(27.dp).clip(CircleShape).background(if (on) C.Text else Color(0x40FFFAF0)).padding(horizontal = 14.dp), Alignment.Center) { NxText(text, 12, 600, if (on) Color.Black else C.Text) }
+
 /** Pagina con titolo, ordinamento e griglia. */
 @Composable
-private fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, cell: @Composable (Any) -> Unit) {
+private fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, onCategories: (() -> Unit)? = null, cell: @Composable (Any) -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") version
     val at = (TvMemory.col[page] ?: 0).coerceIn(0, (list.size - 1).coerceAtLeast(0))
     var sorting by remember { mutableStateOf(false) }
+    var cats by remember { mutableStateOf(false) } // in alto: "Categorie" invece di "Ordine"
     SideEffect {
         if (active) front.pad = Pad(
             key = { k ->
-                if (sorting) when (k) { Key.DirectionDown -> { sorting = false; true }; Key.DirectionUp, Key.Back -> { sorting = false; false }; else -> true }
+                if (sorting) when (k) { Key.DirectionDown -> { sorting = false; true }; Key.DirectionUp, Key.Back -> { sorting = false; false }; else -> { cats = k == Key.DirectionLeft && onCategories != null; true } }
                 else if (k == Key.DirectionUp && at < cols) { sorting = true; true }
                 else if (k == Key.Back) { TvMemory.col.remove(page); false }
                 else { gridStep(k, at, cols, list.size)?.let { TvMemory.col[page] = it; version++ }; true }
             },
             ok = {
-                if (sorting) { val o = com.carellice.iptvision.ListSort.optionsFor(section); vm.setSort(section, o[(o.indexOf(vm.sortOf(section)) + 1) % o.size]); TvMemory.col.remove(page) }
+                if (sorting && cats) onCategories?.invoke()
+                else if (sorting) { val o = com.carellice.iptvision.ListSort.optionsFor(section); vm.setSort(section, o[(o.indexOf(vm.sortOf(section)) + 1) % o.size]); TvMemory.col.remove(page) }
                 else list.getOrNull(at)?.let(onOk)
             },
             hold = onHold?.let { f -> { if (!sorting) list.getOrNull(at)?.let(f) } },
@@ -672,7 +683,10 @@ private fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, sec
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = Tv.Edge + 1.dp, end = Tv.Edge, top = 58.dp).fillMaxWidth().height(28.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             NxText(title, 18, 600)
-            Box(Modifier.height(27.dp).clip(CircleShape).background(if (sorting) C.Text else Color(0x40FFFAF0)).padding(horizontal = 14.dp), Alignment.Center) { NxText("Ordine: ${vm.sortOf(section).label}", 12, 600, if (sorting) Color.Black else C.Text) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onCategories != null) TopPill("Categorie", sorting && cats)
+                TopPill("Ordine: ${vm.sortOf(section).label}", sorting && !cats)
+            }
         }
         if (list.isEmpty()) Empty("Nessun contenuto.")
         else TvGrid(list, at, !away && !sorting, cols, Tv.Edge, 94.dp, (960.dp - Tv.Edge * 2 - 5.dp * (cols - 1)) / cols, h, step, cell)
@@ -695,7 +709,55 @@ private fun TvChannelGrid(vm: AppViewModel, front: Front, id: String, active: Bo
     val list = remember(lib, id, vm.favorites, vm.sortOf(Section.Live)) { if (lib == null) emptyList() else vm.channelsFor(id) }
     val name = when (id) { FAVORITES_ID -> "Preferiti"; ALL_ID -> "Tutti i canali"; else -> lib?.categories?.firstOrNull { it.id == id }?.name ?: "" }
     if (lib == null) { SideEffect { if (active) front.pad = Pad({ false }, {}) }; if (vm.error != null) Empty(vm.error!!) else Loading("Caricamento canali…"); return }
-    GridPage(vm, front, "grid|live|$id", Section.Live, name, list, active, away, 4, 126.dp, 176.dp, { vm.playChannel(it, list) }, { vm.push(Screen.ChannelDetail(it, list)) }) { ChannelCell(vm, it as Channel, 126.dp) }
+    GridPage(vm, front, "grid|live|$id", Section.Live, name, list, active, away, 4, 126.dp, 176.dp, { vm.playChannel(it, list) }, { vm.push(Screen.ChannelDetail(it, list)) },
+        onCategories = if (vm.section == Section.Live) ({ vm.categoryKind = Section.Live; vm.closeCategory(Section.Categories); TvMemory.forget(Section.Categories.name); vm.section = Section.Categories }) else null) { ChannelCell(vm, it as Channel, 126.dp) }
+}
+
+/** Categorie: in alto film, serie o canali, sotto le loro categorie. */
+@Composable
+private fun TvCategories(vm: AppViewModel, front: Front, active: Boolean, away: Boolean) {
+    val kind = vm.categoryKind
+    val lib = when (kind) { Section.Live -> vm.live; Section.Movies -> vm.movies; else -> vm.series }
+    val tiles = remember(lib, kind) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
+    val page = "${Section.Categories.name}|$kind"
+    var version by remember { mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") version
+    val at = (TvMemory.col[page] ?: 0).coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
+    // Tornando da una categoria si riparte dal suo riquadro.
+    var choosing by remember { mutableStateOf(TvMemory.col[page] == null) }
+    val here = categoryKinds.indexOfFirst { it.first == kind }
+    SideEffect {
+        if (active) front.pad = Pad(
+            key = { k ->
+                if (choosing) when (k) {
+                    Key.DirectionLeft, Key.DirectionRight -> { vm.categoryKind = categoryKinds[(here + if (k == Key.DirectionRight) 1 else -1).coerceIn(0, categoryKinds.lastIndex)].first; true }
+                    Key.DirectionDown -> { if (tiles.isNotEmpty()) choosing = false; true }
+                    else -> false
+                }
+                else if (k == Key.Back || k == Key.DirectionUp && at < 4) { choosing = true; true }
+                else { gridStep(k, at, 4, tiles.size)?.let { TvMemory.col[page] = it; version++ }; true }
+            },
+            ok = {
+                if (choosing) { if (tiles.isNotEmpty()) choosing = false }
+                else tiles.getOrNull(at)?.let { TvMemory.col[page] = at; vm.openFromCategories(kind, it.first) }
+            },
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = Tv.Edge, top = 58.dp), Arrangement.spacedBy(8.dp)) {
+            categoryKinds.forEach { (s, name) ->
+                val on = choosing && !away && s == kind
+                Box(
+                    Modifier.height(29.dp).clip(CircleShape).background(if (on) C.Text else if (s == kind) Color(0x40FFFAF0) else Color.Transparent).padding(horizontal = 16.dp),
+                    Alignment.Center,
+                ) { NxText(name, 13, 600, if (on) Color.Black else C.Text) }
+            }
+        }
+        if (lib == null) { if (vm.error != null) Empty(vm.error!!) else Loading("Caricamento categorie…") }
+        else key(kind) { TvGrid(tiles, at, !away && !choosing, 4, Tv.Edge, 100.dp, (960.dp - Tv.Edge * 2 - 15.dp) / 4, 76.dp, 81.dp) { CategoryTile((it as Pair<*, *>).second as String, Modifier.fillMaxWidth().height(76.dp)) } }
+        val said = if (choosing) categoryKinds[here].second else tiles.getOrNull(at)?.second
+        if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite })
+    }
 }
 
 @Composable

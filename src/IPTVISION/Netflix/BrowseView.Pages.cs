@@ -65,11 +65,12 @@ internal sealed partial class BrowseView
         }
         _fixed = null;
         var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen;
-        var key = s + (open ? "/" + Vm.SelectedCategory!.Id : "");
+        var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + Vm.SelectedCategory!.Id : "");
         var (blocks, start) = s switch
         {
             Section.Live => open ? ChannelGrid() : (LiveHome(), -1),
             Section.Movies or Section.Series => (open ? TitleGrid() : TitlesPage(s), -1),
+            Section.Categories => (CategoriesPage(), -1),
             Section.New => (NewPage(), -1),
             Section.MyList => (MyListPage(), -1),
             Section.Search => (SearchPage(), -1),
@@ -84,11 +85,11 @@ internal sealed partial class BrowseView
             return;
         }
         // Una pagina nuova parte dall'alto; il punto si ritrova solo tornando da una categoria.
-        if (s != _scrollsOf) Scrolls.Clear();
+        if (s != _scrollsOf && !Vm.IsFromCategories) Scrolls.Clear();
         else if (open && key != _lastKey) Scrolls.Remove(key);
         (_scrollsOf, _lastKey) = (s, key);
         ClosePreview();
-        var page = new Page(this, !open && s is not (Section.New or Section.MyList or Section.Search)) { Key = key };
+        var page = new Page(this, !open && s is not (Section.Categories or Section.New or Section.MyList or Section.Search)) { Key = key };
         _page = page;
         _pages.Children.Clear();
         _pages.Children.Add(page);
@@ -196,7 +197,7 @@ internal sealed partial class BrowseView
         var items = new List<(string, string, bool)>();
         if (mode == LibraryMode.Live) items.Add((CategoryItem.FavoritesId, "Preferiti", current == CategoryItem.FavoritesId));
         items.Add((CategoryItem.AllId, all, current == CategoryItem.AllId));
-        items.AddRange(Vm.CategoriesOf(mode).Select(c => (c.Id, c.Name, c.Id == current)));
+        items.AddRange(Ordered(Vm, mode).Select(c => (c.Id, c.Name, c.Id == current)));
         return new DropMenu(mode == LibraryMode.Live ? "Categorie" : "Generi", items, id => Vm.OpenCategoryPage(mode, id), maxHeight: DropHeight);
     }
 
@@ -501,11 +502,11 @@ internal sealed partial class BrowseView
             Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Normal = Vm.IsGridView == grid ? Nx.B("#24FFD84D") : Nx.Surface, Hover = Nx.SurfacePressed,
             Child = new Glyph(grid ? "grid_view" : "view_list", 20, Vm.IsGridView == grid ? Nx.Accent : Nx.Text2) { HorizontalAlignment = HorizontalAlignment.Center },
         };
-        var single = Vm.IsSingleChannelList;
+        var single = Vm.IsSingleChannelList && !Vm.IsFromCategories;
         var name = single ? "Canali live" : cat.Id switch { CategoryItem.AllId => "Tutti i canali", CategoryItem.FavoritesId => "Preferiti", _ => cat.Name };
         var blocks = new List<Block>
         {
-            TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.IsGridView}|{single}", name, single ? null : Genres(LibraryMode.Live, cat.Id), single ? null : () => Vm.CloseCategoryCommand.Execute(null), RefreshButton(), SortButton(), View(false), View(true)),
+            TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.IsGridView}|{single}", name, Genres(LibraryMode.Live, cat.Id), single ? null : () => Vm.CloseCategoryCommand.Execute(null), RefreshButton(), SortButton(), View(false), View(true)),
         };
         if (list.Count == 0) blocks.Add(Note(cat.IsFavorites ? "Nessun preferito. Aggiungi un canale con + dalla sua anteprima o dalla sua scheda." : "Nessun canale."));
         var at = -1;
@@ -542,6 +543,66 @@ internal sealed partial class BrowseView
         var row = new Tap(() => Play(ch, playlist), ch.Name) { Height = 75, Margin = new Thickness(Pad, 0, Pad, 4), Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Hover = Nx.SurfaceHover, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { box, text, fav } } };
         row.MouseRightButtonUp += (_, e) => { e.Handled = true; ItemMenu?.Invoke(ch, row); };
         return row;
+    }
+
+    // ---------- Categorie ----------
+
+    public static readonly (LibraryMode Mode, string Name)[] Kinds = [(LibraryMode.Movies, "Film"), (LibraryMode.Series, "Serie"), (LibraryMode.Live, "Canali")];
+
+    /// <summary>Le voci della pagina "Categorie": tutto, i preferiti per i canali, poi le categorie della lista.</summary>
+    public static List<Category> CategoryTiles(MainViewModel vm, LibraryMode mode)
+    {
+        var l = new List<Category> { new(CategoryItem.AllId, mode switch { LibraryMode.Movies => "Tutti i film", LibraryMode.Series => "Tutte le serie", _ => "Tutti i canali" }) };
+        if (mode == LibraryMode.Live) l.Insert(0, new Category(CategoryItem.FavoritesId, "Preferiti"));
+        l.AddRange(Ordered(vm, mode));
+        return l;
+    }
+
+    /// <summary>Film e serie in ordine alfabetico; i canali restano nell'ordine della lista.</summary>
+    private static IEnumerable<Category> Ordered(MainViewModel vm, LibraryMode mode) =>
+        mode == LibraryMode.Live ? vm.CategoriesOf(mode) : vm.CategoriesOf(mode).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>Il catalogo scelto nella pagina "Categorie" è pronto, si sta scaricando, o non c'è.</summary>
+    public static (bool Ready, bool Loading) CatalogState(MainViewModel vm) => vm.CategoryKind switch
+    {
+        LibraryMode.Movies => (vm.HasMovies, vm.MoviesLoading),
+        LibraryMode.Series => (vm.HasSeries, vm.SeriesLoading),
+        _ => (vm.HasChannels, vm.IsBusy || vm.IsRefreshing),
+    };
+
+    public static Border TileBox(string name, double w, double h, double size, double radius)
+    {
+        var t = Nx.T(name, size, FontWeights.SemiBold, line: size * 1.3, clamp: 2, margin: new Thickness(14, 0, 14, 0));
+        t.VerticalAlignment = VerticalAlignment.Center;
+        return new Border { Width = w, Height = h, CornerRadius = new CornerRadius(radius), BorderBrush = Nx.B("#26FFFAF0"), BorderThickness = new Thickness(1), Background = Nx.Linear(135, w, h, ("#3A3220", 0), ("#14110B", 1)), Child = t };
+    }
+
+    private List<Block> CategoriesPage()
+    {
+        var kind = Vm.CategoryKind;
+        var chips = Nx.Row(0, Kinds.Select(k => (UIElement)Nx.Chip(k.Name, null, k.Mode == kind, () => { Vm.CategoryKind = k.Mode; Refresh(); })).ToArray());
+        chips.Margin = new Thickness(0, 8, 0, 0);
+        var blocks = new List<Block> { TitleBar("cats" + kind, "Categorie", chips) };
+        var (ready, loading) = CatalogState(Vm);
+        if (!ready) { blocks.Add(Note(loading ? "Caricamento categorie…" : "Nessun contenuto su questo account.")); return blocks; }
+        var tiles = CategoryTiles(Vm, kind);
+        var inner = W - 2 * Pad;
+        var columns = Math.Max(1, (int)((inner + 8) / 238));
+        var w = Math.Floor((inner - (columns - 1) * 8) / columns);
+        foreach (var part in tiles.Chunk(columns))
+            blocks.Add(new Block("tiles|" + string.Join(',', part.Select(c => c.Id + c.Name)), 92, () =>
+            {
+                var row = new Canvas();
+                for (var n = 0; n < part.Length; n++)
+                {
+                    var c = part[n];
+                    var tap = new Tap(() => Vm.OpenCategoryPage(kind, c.Id), c.Name) { Width = w, Height = 84, CornerRadius = new CornerRadius(12), Child = TileBox(c.Name, w, 84, 16, 12) };
+                    Canvas.SetLeft(tap, Pad + n * (w + 8));
+                    row.Children.Add(tap);
+                }
+                return row;
+            }));
+        return blocks;
     }
 
     // ---------- Ricerca ----------

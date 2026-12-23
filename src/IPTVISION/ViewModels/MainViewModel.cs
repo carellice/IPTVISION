@@ -452,15 +452,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             case LibraryMode.Live:
                 if (_all.Count > 0 && _settings.SingleChannelList)
                 {
-                    // Elenco unico: solo "Tutti", già aperto.
-                    Categories.Add(new CategoryItem(CategoryItem.AllId, "Tutti i canali") { Count = _all.Count });
-                    _modeCategory[Mode] = CategoryItem.AllId;
+                    // Elenco unico: si parte da "Tutti", già aperto.
+                    _modeCategory[Mode] ??= CategoryItem.AllId;
                 }
-                else if (_all.Count > 0)
+                if (_all.Count > 0)
                 {
                     Categories.Add(new CategoryItem(CategoryItem.FavoritesId, "Preferiti") { Count = _all.Count(c => c.IsFavorite) });
                     Categories.Add(new CategoryItem(CategoryItem.AllId, "Tutti") { Count = _all.Count });
-                    AddCategories(_liveCats, _all.Select(c => c.CategoryId));
+                    AddCategories(_liveCats, _all.SelectMany(c => c.Categories));
                 }
                 break;
             case LibraryMode.Movies:
@@ -567,11 +566,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void CloseCategory()
     {
-        if (!IsSingleChannelList) SelectedCategory = null;
+        if (IsSingleChannelList && !_fromCategories) return;
+        SelectedCategory = Mode == LibraryMode.Live && _settings.SingleChannelList ? Categories.FirstOrDefault(c => c.Id == CategoryItem.AllId) : null;
+        if (_fromCategories) Go(Section.Categories, true);
     }
 
-    /// <summary>TV in diretta con l'elenco unico: niente categorie a cui tornare.</summary>
-    public bool IsSingleChannelList => Mode == LibraryMode.Live && _settings.SingleChannelList;
+    /// <summary>TV in diretta con l'elenco unico, su "Tutti": non c'è dove tornare.</summary>
+    public bool IsSingleChannelList => Mode == LibraryMode.Live && _settings.SingleChannelList && SelectedCategory is null or { Id: CategoryItem.AllId };
 
     public bool SingleChannelList
     {
@@ -635,7 +636,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 VisibleChannels = cat == null ? []
                     : SortChannels(cat.IsFavorites ? _all.Where(c => c.IsFavorite).ToList()
                         : cat.Id == CategoryItem.AllId ? _all
-                        : _all.Where(c => c.CategoryId == cat.Id).ToList());
+                        : _all.Where(c => c.Categories.Contains(cat.Id)).ToList());
                 // Elenco unico: i preferiti restano in cima, nell'ordine scelto.
                 if (cat?.Id == CategoryItem.AllId && _settings.SingleChannelList)
                     VisibleChannels = [.. VisibleChannels.Where(c => c.IsFavorite), .. VisibleChannels.Where(c => !c.IsFavorite)];

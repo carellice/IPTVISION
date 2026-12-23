@@ -20,6 +20,7 @@ import com.carellice.iptvision.data.Downloads
 import com.carellice.iptvision.data.EpgService
 import com.carellice.iptvision.data.Entry
 import com.carellice.iptvision.data.groupChannels
+import com.carellice.iptvision.data.joinedCategories
 import com.carellice.iptvision.data.groupVariants
 import com.carellice.iptvision.data.Episode
 import com.carellice.iptvision.data.Log
@@ -60,7 +61,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), MyList("La mia lista"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
+enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), Categories("Categorie"), MyList("La mia lista"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
 
 enum class ListSort(val label: String) {
     Default("Predefinito"), Number("Numero"), NameAsc("Nome (A-Z)"), NameDesc("Nome (Z-A)"),
@@ -281,14 +282,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var moviesOpen by mutableStateOf<String?>(null)
     private var seriesOpen by mutableStateOf<String?>(null)
 
-    /** TV in diretta con l'elenco unico: sempre "Tutti", niente categorie a cui tornare. */
-    fun categoryLocked(s: Section) = s == Section.Live && settings.singleChannelList
+    /** Pagina "Categorie": cosa si sfoglia (film, serie o canali) e la categoria aperta, "m:<id>", "s:<id>" o "l:<id>". */
+    var categoryKind by mutableStateOf(Section.Movies)
+    private var categoriesOpen by mutableStateOf<String?>(null)
+
+    /** Le categorie di film, serie o canali con almeno un contenuto. */
+    fun categoriesOf(s: Section): List<CategoryHit> {
+        val l: Library<*>? = when (s) { Section.Live -> live; Section.Movies -> movies; else -> series }
+        return l?.categories.orEmpty().mapNotNull { c -> l?.byCategory?.get(c.id)?.size?.takeIf { it > 0 }?.let { CategoryHit(s, c.id, c.name, it) } }
+    }
+
+    /** Apre una categoria dalla pagina "Categorie": Indietro torna lì. */
+    fun openFromCategories(s: Section, id: String) =
+        openCategory(Section.Categories, when (s) { Section.Live -> "l:"; Section.Movies -> "m:"; else -> "s:" } + id)
+
+    /** TV in diretta con l'elenco unico: su "Tutti" non c'è dove tornare. */
+    fun categoryLocked(s: Section) = s == Section.Live && settings.singleChannelList && openCategory(s) == ALL_ID
 
     fun openCategory(s: Section): String? = when (s) {
-        Section.Live -> if (settings.singleChannelList) ALL_ID else liveOpen
+        Section.Live -> liveOpen ?: if (settings.singleChannelList) ALL_ID else null
         Section.Movies -> moviesOpen
         Section.Series -> seriesOpen
         Section.Discover -> discoverOpen
+        Section.Categories -> categoriesOpen
         else -> null
     }
 
@@ -299,6 +315,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Movies -> moviesOpen = id
             Section.Series -> seriesOpen = id
             Section.Discover -> discoverOpen = id
+            Section.Categories -> categoriesOpen = id
             else -> {}
         }
     }
@@ -309,11 +326,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Movies -> moviesOpen = null
             Section.Series -> seriesOpen = null
             Section.Discover -> discoverOpen = null
+            Section.Categories -> categoriesOpen = null
             else -> {}
         }
     }
 
-    // ---------- Ordinamento ed elenco/griglia, ricordati per sezione ----------
+    // ---------- Ordinamento, ricordato per sezione ----------
     private var sorts by mutableStateOf(Section.entries.associateWith { s ->
         settings.sort(s.name)?.let { v -> ListSort.entries.firstOrNull { it.name == v } } ?: ListSort.Default
     })
@@ -322,13 +340,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setSort(s: Section, value: ListSort) {
         sorts = sorts + (s to value)
         settings.setSort(s.name, value.name)
-    }
-
-    private var grids by mutableStateOf(Section.entries.associateWith { settings.isGrid(it.name) })
-    fun isGrid(s: Section): Boolean = grids[s] == true
-    fun setGrid(s: Section, value: Boolean) {
-        grids = grids + (s to value)
-        settings.setGrid(s.name, value)
     }
 
     /** Titolo in più versioni (FHD, 4K…): si apre la qualità migliore, la versione da guardare si sceglie al Play. */
@@ -680,7 +691,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!f.exists()) return null
         return try {
             val cats = file("live_cats", key).takeIf { it.exists() }?.let(XtreamClient::parseCategories) ?: emptyList()
-            library(cats, groupChannels(XtreamClient.parseChannels(f), settings.favorites, settings.singleChannelList, settings.groupQualities), Channel::categoryId)
+            val all = XtreamClient.parseChannels(f)
+            if (!settings.singleChannelList) return library(cats, groupChannels(all, settings.favorites, byQuality = settings.groupQualities), Channel::categoryId)
+            // Elenco unico: le categorie restano intere, ogni canale sta in tutte quelle delle sue versioni.
+            val raw = library(cats, all, Channel::categoryId)
+            val items = groupChannels(raw.items, settings.favorites, true, settings.groupQualities)
+            Library(raw.categories, items, joinedCategories(raw.byCategory, items))
         } catch (e: Exception) {
             Log.w("Cache canali illeggibile", e); null
         }

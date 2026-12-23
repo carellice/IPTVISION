@@ -491,8 +491,8 @@ internal sealed class TvGridPage : TvPage
     private readonly string _id, _key;
     private IReadOnlyList<object> _list = [];
     private TvGrid? _grid;
-    private Choice? _sort;
-    private bool _sorting;
+    private Choice? _sort, _cats;
+    private bool _sorting, _onCats; // in alto: "Categorie" invece di "Ordine"
 
     public TvGridPage(TvView v, LibraryMode mode, string id) : base(v)
     {
@@ -517,10 +517,13 @@ internal sealed class TvGridPage : TvPage
         Children.Clear();
         Children.Add(Tv.T(name, 18, 600).At(Tv.Edge + 1, 60));
         _sort = new Choice(Tv.T("Ordine: " + Vm.SelectedSort?.Label, 12, 600), 27, 13.5, Tv.Here).Tap(NextSort);
-        SetRight(_sort, Tv.Edge);
-        SetTop(_sort, 58);
+        // Dai canali si va alle loro categorie anche quando la lista è una sola.
+        _cats = Live && V.OnChannels ? new Choice(Tv.T("Categorie", 12, 600), 27, 13.5, Tv.Here).Tap(V.OpenChannelCategories) : null;
+        var top = Nx.Row(8, _cats, _sort);
+        SetRight(top, Tv.Edge);
+        SetTop(top, 58);
         Width = Tv.W;
-        Children.Add(_sort);
+        Children.Add(top);
         var w = (Tv.W - Tv.Edge * 2 - 5 * (Cols - 1)) / Cols;
         var (h, step) = Live ? (126.0, 176.0) : (200.0, 205.0);
         _grid = new TvGrid(_list, At, Cols, w, h, step, Cell, i => { var same = i == At; At = i; _sorting = false; Sync(); if (same) Ok(); }) { Width = Tv.W - Tv.Edge, Height = Tv.H - 88 };
@@ -541,15 +544,16 @@ internal sealed class TvGridPage : TvPage
     protected override void Sync()
     {
         _grid?.Set(At, Active && !_sorting);
-        _sort?.Set(Active && _sorting);
-        if (Active) V.Say(_sorting ? "Ordine: " + Vm.SelectedSort?.Label : Tv.NameOf(_list.ElementAtOrDefault(At)));
+        _sort?.Set(Active && _sorting && !_onCats);
+        _cats?.Set(Active && _sorting && _onCats);
+        if (Active) V.Say(_sorting && _onCats ? "Categorie" : _sorting ? "Ordine: " + Vm.SelectedSort?.Label : Tv.NameOf(_list.ElementAtOrDefault(At)));
     }
 
     public override bool Press(Key k)
     {
         if (_sorting)
         {
-            if (k is Key.Left or Key.Right) return true;
+            if (k is Key.Left or Key.Right) { _onCats = k == Key.Left && _cats != null; Sync(); return true; }
             _sorting = false;
             Sync();
             return k == Key.Down;
@@ -572,12 +576,88 @@ internal sealed class TvGridPage : TvPage
 
     public override void Ok()
     {
-        if (_sorting) NextSort();
+        if (_sorting && _onCats) V.OpenChannelCategories();
+        else if (_sorting) NextSort();
         else if (_list.ElementAtOrDefault(At) is Channel c) Vm.PlayChannel(c, Vm.VisibleChannels);
         else if (_list.ElementAtOrDefault(At) is Title t) V.Open(t);
     }
 
     public override void Hold() { if (!_sorting && _list.ElementAtOrDefault(At) is Channel c) V.Open(c, Vm.VisibleChannels); }
+}
+
+/// <summary>Categorie: in alto film, serie o canali, sotto le loro categorie.</summary>
+internal sealed class TvCategories : TvPage
+{
+    private const int Cols = 4;
+    private readonly List<Choice> _kinds = [];
+    private List<Category> _tiles = [];
+    private TvGrid? _grid;
+    private bool _choosing;
+
+    public TvCategories(TvView v) : base(v)
+    {
+        // Tornando da una categoria si riparte dal suo riquadro.
+        _choosing = !Tv.Col.ContainsKey(Page);
+        Refresh();
+    }
+
+    private string Page => $"{Section.Categories}|{Vm.CategoryKind}";
+    private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault(Page), 0, Math.Max(0, _tiles.Count - 1)); set => Tv.Col[Page] = value; }
+    private int Kind => Array.FindIndex(BrowseView.Kinds, k => k.Mode == Vm.CategoryKind);
+
+    public override void Refresh()
+    {
+        Children.Clear();
+        _kinds.Clear();
+        var row = Nx.Row(8, BrowseView.Kinds.Select((k, i) =>
+        {
+            var c = new Choice(Tv.T(k.Name, 13, 600), 29, 14.5, i == Kind ? Tv.Here : null, 16).Tap(() => Pick(i));
+            _kinds.Add(c);
+            return (UIElement)c;
+        }).ToArray());
+        Children.Add(row.At(Tv.Edge, 58));
+        var (ready, loading) = BrowseView.CatalogState(Vm);
+        _tiles = ready ? BrowseView.CategoryTiles(Vm, Vm.CategoryKind) : [];
+        if (!ready) { _choosing = true; Children.Add(Tv.T(loading ? "Caricamento categorie…" : "Nessun contenuto.", 15, color: Nx.Text2).At(Tv.Edge + 1, 108)); }
+        var w = (Tv.W - Tv.Edge * 2 - 5 * (Cols - 1)) / Cols;
+        _grid = new TvGrid(_tiles, At, Cols, w, 76, 81, o => BrowseView.TileBox(((Category)o).Name, w, 76, 15, 5), i => { At = i; _choosing = false; Ok(); }) { Width = Tv.W - Tv.Edge, Height = Tv.H - 94 };
+        Children.Add(_grid.At(Tv.Edge, 94));
+        Sync();
+    }
+
+    private void Pick(int i)
+    {
+        _choosing = true;
+        Vm.CategoryKind = BrowseView.Kinds[Math.Clamp(i, 0, BrowseView.Kinds.Length - 1)].Mode;
+        Refresh();
+    }
+
+    protected override void Sync()
+    {
+        for (var i = 0; i < _kinds.Count; i++) _kinds[i].Set(Active && _choosing && i == Kind);
+        _grid?.Set(At, Active && !_choosing);
+        if (Active) V.Say(_choosing ? BrowseView.Kinds[Kind].Name : _tiles.ElementAtOrDefault(At)?.Name ?? "");
+    }
+
+    public override bool Press(Key k)
+    {
+        if (_choosing)
+        {
+            if (k is Key.Left or Key.Right) { Pick(Kind + (k == Key.Right ? 1 : -1)); return true; }
+            if (k != Key.Down) return false;
+            _choosing = _tiles.Count == 0;
+        }
+        else if (k == Key.Escape || k == Key.Up && At < Cols) _choosing = true;
+        else if (Tv.Step(k, At, Cols, _tiles.Count) is { } n) At = n;
+        Sync();
+        return true;
+    }
+
+    public override void Ok()
+    {
+        if (_choosing) { _choosing = _tiles.Count == 0; Sync(); }
+        else if (_tiles.ElementAtOrDefault(At) is { } c) { At = At; V.OpenCategory(Vm.CategoryKind, c.Id); }
+    }
 }
 
 /// <summary>Cerca: tastiera a sinistra coi suggerimenti sotto, risultati a destra. Va bene anche la tastiera vera e la voce.</summary>
