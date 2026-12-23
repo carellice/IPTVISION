@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -133,10 +134,12 @@ internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open
             } else SeekBar(pc.positionMs, pc.durationMs, pc.bufferedPercent, onAny) { pc.seekTo(it) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceEvenly) {
                 if (live != null) Labeled(Icons.Outlined.LiveTv, "Canali") { open(PlayerPage.Channels) }
-                else Labeled(Icons.Outlined.Speed, "Velocità (${speedText(pc.speed)})") { onAny(); open(PlayerPage.Speed) }
+                // Con i due pulsanti degli episodi lo spazio è poco: della velocità resta il numero.
+                else Labeled(Icons.Outlined.Speed, speedText(pc.speed).let { if (p is Playing.Ep) it else "Velocità ($it)" }, "Velocità") { onAny(); open(PlayerPage.Speed) }
+                if (p is Playing.Ep && vm.previousEpisode() != null) Labeled(Icons.Outlined.SkipPrevious, "Prec. ep.", "Episodio precedente") { vm.playEpisodeOffset(-1) }
                 if (p is Playing.Ep) Labeled(Icons.Outlined.VideoLibrary, "Episodi") { open(PlayerPage.Episodes) }
                 Labeled(Icons.Outlined.Subtitles, if (vm.liveQualities().isEmpty()) "Audio e sottotitoli" else "Qualità, audio e sottotitoli") { open(PlayerPage.Tracks) }
-                if (p is Playing.Ep && vm.nextEpisode() != null) Labeled(Icons.Outlined.SkipNext, "Pross. ep.") { vm.playEpisodeOffset(+1) }
+                if (p is Playing.Ep && vm.nextEpisode() != null) Labeled(Icons.Outlined.SkipNext, "Pross. ep.", "Prossimo episodio") { vm.playEpisodeOffset(+1) }
             }
         }
     }
@@ -174,8 +177,8 @@ private fun Skip(forward: Boolean, onClick: () -> Unit) = Box(Modifier.size(84.d
 }
 
 @Composable
-private fun Labeled(icon: ImageVector, text: String, onClick: () -> Unit) = Row(Modifier.height(48.dp).tap(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, null, tint = C.Text, modifier = Modifier.size(22.dp)); HSpace(8.dp); NxText(text, 14, 600)
+private fun Labeled(icon: ImageVector, text: String, desc: String? = null, onClick: () -> Unit) = Row(Modifier.height(48.dp).tap(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, desc, tint = C.Text, modifier = Modifier.size(22.dp)); HSpace(8.dp); NxText(text, 14, 600)
 }
 
 /** Colonnina verticale di luminosità o volume, sempre a portata di pollice. */

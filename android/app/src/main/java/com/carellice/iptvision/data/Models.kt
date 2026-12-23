@@ -175,6 +175,9 @@ data class SeriesInfo(
 )
 
 object TextHelpers {
+    /** Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo). */
+    fun creditsMs(durationMs: Long) = minOf(180_000L, durationMs * 7 / 100)
+
     private val marks = Regex("\\p{Mn}+")
 
     /** Minuscolo, senza accenti né punteggiatura: la ricerca non distingue "Città" da "citta". */

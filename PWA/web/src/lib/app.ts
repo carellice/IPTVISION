@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Movie, Op, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
-import { type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
+import { creditsMs, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
@@ -1176,13 +1176,30 @@ export function nextEpisode(): Episode | null {
   return p.episodes[i + 1] ?? null
 }
 
+export function previousEpisode(): Episode | null {
+  const p = app.playing
+  if (p?.kind !== 'Ep') return null
+  return p.episodes[p.episodes.findIndex((e) => e.id === p.episode.id) - 1] ?? null
+}
+
+/** The closing credits of an episode with another one after it: time to offer it. */
+export function nextEpisodeSoon(): boolean {
+  const d = player.currentDuration()
+  const left = d - player.currentPosition()
+  return player.isActive && d > 0 && left > 0 && left <= creditsMs(d) && nextEpisode() != null
+}
+
 /** Next (+1) or previous (-1) episode of the series playing. */
 export function playEpisodeOffset(delta: number) {
   const p = app.playing
   if (p?.kind !== 'Ep') return
   const i = p.episodes.findIndex((e) => e.id === p.episode.id)
   const ep = p.episodes[i + delta]
-  if (ep) playEpisode(p.series, ep, p.episodes, delta > 0)
+  if (!ep) return
+  const finished = delta > 0 && nextEpisodeSoon()
+  playEpisode(p.series, ep, p.episodes, delta > 0)
+  // Who skips the credits has watched the episode; after playEpisode, that saves its position.
+  if (finished) { markWatched(`e:${p.episode.id}`); app.positionsVersion++; emit() }
 }
 
 let countdownTimer: number | undefined

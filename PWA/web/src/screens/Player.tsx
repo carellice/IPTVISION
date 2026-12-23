@@ -7,7 +7,7 @@ import { ChannelLogo, Pic } from '../components/cards.tsx'
 import { Clickable, Icon, type IconName, Spinner } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
 import {
-  addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, playChannel, playChannelNumber, playEpisode, playEpisodeOffset, player, progress, setLiveQuality,
+  addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, nextEpisodeSoon, previousEpisode, playChannel, playChannelNumber, playEpisode, playEpisodeOffset, player, progress, setLiveQuality,
   toggleFavorite, useApp, zap,
 } from '../lib/app.ts'
 import { hasTmdb, img, useLookup } from '../lib/tmdb.ts'
@@ -29,6 +29,7 @@ const glyphs: Partial<Record<IconName, string>> = {
   volume_up: speaker + '<path d="M14 8.8a4.6 4.6 0 0 1 0 6.4M17 6.2a8.4 8.4 0 0 1 0 11.6M20 3.6a12 12 0 0 1 0 16.8"/>',
   volume_off: speaker + '<path d="M14.6 8.6l6.8 6.8M21.4 8.6l-6.8 6.8"/>',
   skip_next: '<path d="M2.8 3.8v16.4L16.6 12zM20.9 2.8v18.4"/>',
+  skip_previous: '<path d="M21.2 3.8v16.4L7.4 12zM3.1 2.8v18.4"/>',
   video_library: '<path d="M1.2 12h14.6v8.6H1.2zM5 8.4V8h14.6v8.4h-.4M8.6 4.4V4h14.2v8.6h-.4"/>',
   subtitles: '<path d="M1.6 3.4h20.8v14.4h-4.2v3.6l-4.4-3.6H1.6zM5 8.6h6M13 8.6h6M5 12.6h3.4M10.4 12.6H19"/>',
   speed: '<path d="M5.2 20.4a10.6 10.6 0 1 1 13.6 0M12 13.6l4.8-4.8"/>',
@@ -239,6 +240,7 @@ export function Player() {
                 </div>
                 <div>
                   {p.kind === 'Live' && button(app.favorites.has(p.channel.streamId) ? 'star' : 'star_border', 'Preferito', () => toggleFavorite(p.channel))}
+                  {p.kind === 'Ep' && previousEpisode() && button('skip_previous', 'Episodio precedente', () => { close(); playEpisodeOffset(-1) })}
                   {p.kind === 'Ep' && nextEpisode() && <span data-pop onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPop('next') }}>{button('skip_next', 'Episodio successivo', () => { close(); playEpisodeOffset(+1) }, pop === 'next')}</span>}
                   {p.kind !== 'Film' && popButton('list', p.kind === 'Live' ? 'list' : 'video_library', p.kind === 'Live' ? 'Canali' : 'Episodi')}
                   {popButton('audio', 'subtitles', p.kind === 'Live' ? 'Qualità e audio' : 'Audio e sottotitoli')}
@@ -260,7 +262,7 @@ export function Player() {
       </AnimatePresence>
 
       {info && <InfoPanel close={() => setInfo(false)} />}
-      {app.nextEpisodeCountdown != null && <NextEpisode />}
+      {app.nextEpisodeCountdown != null ? <NextEpisode /> : p.kind === 'Ep' && !pop && <NextSoon key={p.episode.id} />}
     </div>
   )
 }
@@ -467,6 +469,21 @@ function InfoPanel({ close }: { close: () => void }) {
         <div style={{ ...mono, padding: '0 6px' }}>{server || 'nessun errore'}</div>
       </div>
     </div>
+  )
+}
+
+/** During the closing credits: the button to go on at once, without a countdown. */
+function NextSoon() {
+  const [on, setOn] = useState(nextEpisodeSoon)
+  useEffect(() => {
+    const t = window.setInterval(() => setOn(nextEpisodeSoon()), 500)
+    return () => clearInterval(t)
+  }, [])
+  if (!on) return null
+  return (
+    <motion.div className="nx-next" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <button type="button" className="go" onClick={() => playEpisodeOffset(+1)}><Icon name="play_arrow" /><span>Prossimo episodio</span></button>
+    </motion.div>
   )
 }
 

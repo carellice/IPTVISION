@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
@@ -132,14 +133,15 @@ fun TvPlayer(vm: AppViewModel) {
     val top = listOfNotNull(
         Btn("Indietro", Icons.AutoMirrored.Filled.ArrowBack) { vm.back() },
         if (ch == null) Btn("Ricomincia", Icons.Default.Replay) { pc.seekTo(0); info() } else null,
-        if (ep != null && vm.nextEpisode() != null) Btn("Prossimo episodio", Icons.Default.SkipNext) { vm.playEpisodeOffset(+1) } else null,
         ch?.let { c -> (c.streamId in vm.favorites).let { f -> Btn(if (f) "Rimuovi dai preferiti" else "Aggiungi ai preferiti", if (f) Icons.Default.Star else Icons.Default.StarBorder) { vm.toggleFavorite(c) } } },
     )
     val pills = listOfNotNull(
         if (ch != null) Btn("Canali", null) { open("channels", p.playlist.indexOfFirst { it.streamId == ch.streamId }.coerceAtLeast(0)) } else null,
         if (ep != null) Btn("Episodi", null) { open("episodes", ep.episodes.indexOfFirst { it.id == ep.episode.id }.coerceAtLeast(0)) } else null,
+        if (vm.previousEpisode() != null) Btn("Precedente", Icons.Default.SkipPrevious) { vm.playEpisodeOffset(-1) } else null,
+        if (vm.nextEpisode() != null) Btn("Prossimo", Icons.Default.SkipNext) { vm.playEpisodeOffset(+1) } else null,
         if (vm.liveQualities().isNotEmpty()) Btn("Qualità", null) { open("quality", 0) } else null,
-    ) + (if (audio.size in 2..3) audio.map { t -> Btn(t.label, null, t.selected) { pc.selectTrack(t) } } else emptyList()) + listOfNotNull(
+    ) + (if (audio.size in 2..(if (ep != null) 2 else 3)) audio.map { t -> Btn(t.label, null, t.selected) { pc.selectTrack(t) } } else emptyList()) + listOfNotNull(
         Btn(if (sub == null) "Audio e sottotitoli" else "Sottotitoli: ${sub.label}", null) { open("tracks", 1) },
         if (ch == null) Btn("Velocità ${speedText(pc.speed)}", null) { open("speed", speeds.indexOf(pc.speed).coerceAtLeast(0)) } else null,
     )
@@ -153,9 +155,8 @@ fun TvPlayer(vm: AppViewModel) {
         else -> emptyList()
     }
 
-    val left = pc.durationMs - pc.positionMs
     val count = vm.nextEpisodeCountdown
-    val soon = count == null && ep != null && pc.durationMs > 0 && left in 1..60_000 && vm.nextEpisode() != null
+    val soon = count == null && vm.nextEpisodeSoon
 
     /** Tenendo premuto, il salto cresce: 10 s, 30 s, 1 minuto. */
     fun seek(d: Int) {
@@ -339,7 +340,7 @@ private fun Pills(l: List<Btn>, at: Int, visible: Boolean) {
                 Modifier.height(33.dp).clip(CircleShape).background(Color(0x806B6350)).background(C.Text.copy(alpha = k)).padding(horizontal = 14.dp)
                     .semantics { if (i == at) { contentDescription = b.label; liveRegion = LiveRegionMode.Polite } },
                 verticalAlignment = Alignment.CenterVertically,
-            ) { if (b.on) { Icon(Icons.Default.Check, "Scelto", tint = ink, modifier = Modifier.size(16.dp)); HSpace(6.dp) }; NxText(b.label, 13, 600, ink) }
+            ) { if (b.on) { Icon(Icons.Default.Check, "Scelto", tint = ink, modifier = Modifier.size(16.dp)); HSpace(6.dp) }; b.icon?.let { Icon(it, null, tint = ink, modifier = Modifier.size(18.dp)); HSpace(6.dp) }; NxText(b.label, 13, 600, ink) }
         }
     }
 }

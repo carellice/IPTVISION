@@ -633,7 +633,7 @@ public sealed partial class MainViewModel
         }
         var left = len - pos;
         EndsAtText = len > 0 && pos > 0 ? $"Finisce alle {DateTime.Now.AddMilliseconds(Math.Max(0, left)):HH:mm}" : null;
-        ShowNextEpisodeButton = CurrentEpisode != null && HasNextEpisode && NextEpisodeOffer == null && len > 0 && pos > 0 && left <= 60_000;
+        ShowNextEpisodeButton = CurrentEpisode != null && HasNextEpisode && NextEpisodeOffer == null && len > 0 && pos > 0 && left <= TextHelpers.CreditsMs(len);
         if (++_positionTicks % 20 == 0) // ogni 10 s
         {
             var hadProgress = CurrentMovie?.HasProgress ?? true;
@@ -713,7 +713,14 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void NextEpisode()
     {
-        if (CurrentEpisode is { } ep && EpisodeOffset(ep, +1) is { } next) PlayEpisode(next);
+        if (CurrentEpisode is not { } ep || EpisodeOffset(ep, +1) is not { } next) return;
+        var finished = ShowNextEpisodeButton;
+        PlayEpisode(next);
+        // Chi salta i titoli di coda ha visto l'episodio; dopo PlayEpisode, che ne salva la posizione.
+        if (!finished || CurrentEpisode != next) return;
+        _positions.MarkWatched(ep.Key);
+        ep.Progress = 1;
+        ep.IsWatched = true;
     }
 
     [RelayCommand]

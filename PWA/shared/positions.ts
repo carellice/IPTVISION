@@ -22,6 +22,9 @@ export function progress(s: Positions, key: string): number {
   return e && e.d > 0 ? Math.min(0.99, Math.max(0, e.p / e.d)) : 0
 }
 
+/** How long before the end "Prossimo episodio" shows: 3 minutes, less in short episodes (22 minutes: about one and a half). */
+export const creditsMs = (d: number) => Math.min(180_000, d * 0.07)
+
 /** The rule of PositionStore.update: what a reached position becomes (null = nothing to record). */
 export function positionOp(key: string, p: number, d: number): Op | null {
   if (d <= 0 || p <= 0) return null

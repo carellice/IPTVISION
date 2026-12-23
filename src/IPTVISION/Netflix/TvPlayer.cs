@@ -134,7 +134,6 @@ internal sealed class TvPlayer : Grid
         var p = _vm.Player;
         _top = [new("Indietro", "arrow_back", _back)];
         if (_vm.IsVod) _top.Add(new("Ricomincia", "replay", () => { _vm.SeekTo(0); Info(); }));
-        if (_vm.FollowingEpisode != null) _top.Add(new("Prossimo episodio", "skip_next", () => _vm.NextEpisodeCommand.Execute(null)));
         if (Ch is { } ch) _top.Add(new(ch.IsFavorite ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti", ch.IsFavorite ? "star" : "star_border", () => { _vm.ToggleFavoriteCommand.Execute(ch); Draw(); }));
 
         var audio = p.GetAudioTracks();
@@ -142,8 +141,10 @@ internal sealed class TvPlayer : Grid
         _pills = [];
         if (Ch != null) _pills.Add(new("Canali", null, () => Open("channels")));
         if (Ep != null) _pills.Add(new("Episodi", null, () => Open("episodes")));
+        if (_vm.PrecedingEpisode != null) _pills.Add(new("Precedente", "skip_previous", () => _vm.PreviousEpisodeCommand.Execute(null)));
+        if (_vm.FollowingEpisode != null) _pills.Add(new("Prossimo", "skip_next", () => _vm.NextEpisodeCommand.Execute(null)));
         if (_vm.LiveQualities().Count > 0) _pills.Add(new("Qualità", null, () => Open("quality")));
-        if (audio.Count is 2 or 3) _pills.AddRange(audio.Select(t => new Btn(t.Name, null, () => { p.CurrentAudioTrack = t.Id; Draw(); }, t.Id == p.CurrentAudioTrack)));
+        if (audio.Count == 2 || (audio.Count == 3 && Ep == null)) _pills.AddRange(audio.Select(t => new Btn(t.Name, null, () => { p.CurrentAudioTrack = t.Id; Draw(); }, t.Id == p.CurrentAudioTrack)));
         _pills.Add(new(sub == null ? "Audio e sottotitoli" : "Sottotitoli: " + sub, null, () => Open("tracks")));
         if (_vm.IsVod) _pills.Add(new("Velocità " + SpeedText(_normal.Speed), null, () => Open("speed")));
         _col = Math.Clamp(_col, 0, Math.Max(0, (_row == 0 ? _top : _pills).Count - 1));
@@ -165,7 +166,7 @@ internal sealed class TvPlayer : Grid
             for (var i = 0; i < _pills.Count; i++)
             {
                 var n = i;
-                var c = Choice.Pill(_pills[i].Label, _pills[i].On ? "check" : null, 33, 13).Set(_row == 2 && i == _col).Tap(() => { (_row, _col) = (2, n); _pills[n].Run(); });
+                var c = Choice.Pill(_pills[i].Label, _pills[i].On ? "check" : _pills[i].Icon, 33, 13).Set(_row == 2 && i == _col).Tap(() => { (_row, _col) = (2, n); _pills[n].Run(); });
                 c.Margin = new Thickness(i > 0 ? 8 : 0, 0, 0, 0);
                 row.Children.Add(c);
             }
@@ -229,7 +230,7 @@ internal sealed class TvPlayer : Grid
         void Middle(string text, double size, int weight, Brush? color, double top) { var t = Tv.T(text, size, weight, color, width: Tv.W); t.TextAlignment = TextAlignment.Center; _line.Children.Add(t.At(0, top)); }
     }
 
-    /// <summary>Fine episodio: il conto alla rovescia, o nell'ultimo minuto il pulsante per saltare i titoli di coda.</summary>
+    /// <summary>Fine episodio: il conto alla rovescia, o prima il pulsante per saltare i titoli di coda.</summary>
     private void End()
     {
         _end.Children.Clear();

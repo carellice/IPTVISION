@@ -263,7 +263,7 @@ fun PlayerScreen(vm: AppViewModel) {
 
         if (!locked && page == null) {
             vm.nextEpisodeCountdown?.let { s -> NextEpisodeCard(vm, s, Modifier.align(Alignment.BottomEnd)) }
-                ?: NextEpisodeButton(vm, p, raised = overlay != Overlay.None, Modifier.align(Alignment.BottomEnd))
+                ?: NextEpisodeButton(vm, raised = overlay != Overlay.None, Modifier.align(Alignment.BottomEnd))
         }
 
         AnimatedVisibility(locked && unlockShown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
@@ -280,22 +280,17 @@ fun PlayerScreen(vm: AppViewModel) {
 }
 
 /**
- * Nell'ultimo minuto di un episodio, come su Netflix: in basso a destra il pulsante per passare
+ * Ai titoli di coda di un episodio, come su Netflix: in basso a destra il pulsante per passare
  * subito al successivo.
  */
 @Composable
-private fun NextEpisodeButton(vm: AppViewModel, p: Playing, raised: Boolean, modifier: Modifier) {
-    val pc = vm.player
-    val dur = pc.durationMs
-    val shown = p is Playing.Ep && dur > 0 && dur - pc.positionMs in 1..NEXT_EPISODE_MS && vm.nextEpisode() != null
-    if (!shown) return
+private fun NextEpisodeButton(vm: AppViewModel, raised: Boolean, modifier: Modifier) {
+    if (!vm.nextEpisodeSoon) return
     ActionButton(
         "Prossimo episodio", Icons.Default.SkipNext, primary = true,
         modifier = modifier.safeDrawingPadding().padding(end = 28.dp, bottom = if (raised) 116.dp else 28.dp),
     ) { vm.playEpisodeOffset(+1) }
 }
-
-private const val NEXT_EPISODE_MS = 60_000L
 
 /** Volume (0..1) del dispositivo, oppure luminosità del player (quella di sistema se non è stata cambiata). */
 private fun getLevel(activity: Activity, volume: Boolean): Float {

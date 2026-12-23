@@ -238,6 +238,7 @@ internal sealed class PlayerOverlay : Grid
             star = new Ctl(ch.IsFavorite ? "star" : "star_border", 44, "Preferito (P)", () => { _vm.ToggleFavoriteCommand.Execute(ch); star.Set(ch.IsFavorite ? "star" : "star_border", "Preferito (P)"); });
             right.Add(star);
         }
+        if (_vm.PrecedingEpisode != null) right.Add(new Ctl("skip_previous", 44, "Episodio precedente (PagGiù)", () => _vm.PreviousEpisodeCommand.Execute(null)));
         if (_vm.FollowingEpisode != null) right.Add(PopButton("next", "skip_next", "Episodio successivo (PagSu)", () => { SetPop(null); _vm.NextEpisodeCommand.Execute(null); }));
         if (live) right.Add(PopButton("list", "list", "Canali (L)"));
         else if (_vm.CurrentEpisode != null) right.Add(PopButton("list", "video_library", "Episodi (L)"));
@@ -555,7 +556,7 @@ internal sealed class PlayerOverlay : Grid
 
     // ---------- Fine episodio ----------
 
-    /// <summary>Alla fine il pulsante si riempie e parte il successivo; nell'ultimo minuto c'è già, senza conto alla rovescia.</summary>
+    /// <summary>Alla fine il pulsante si riempie e parte il successivo; ai titoli di coda c'è già, senza conto alla rovescia.</summary>
     private void Next()
     {
         _next.Children.Clear();
@@ -766,6 +767,7 @@ internal sealed class LineGlyph : FrameworkElement
         ["volume_up"] = (Speaker + "M14 8.8a4.6 4.6 0 0 1 0 6.4M17 6.2a8.4 8.4 0 0 1 0 11.6M20 3.6a12 12 0 0 1 0 16.8", false, false),
         ["volume_off"] = (Speaker + "M14.6 8.6l6.8 6.8M21.4 8.6l-6.8 6.8", false, false),
         ["skip_next"] = ("M2.8 3.8v16.4L16.6 12zM20.9 2.8v18.4", false, false),
+        ["skip_previous"] = ("M21.2 3.8v16.4L7.4 12zM3.1 2.8v18.4", false, false),
         ["video_library"] = ("M1.2 12h14.6v8.6H1.2zM5 8.4V8h14.6v8.4h-.4M8.6 4.4V4h14.2v8.6h-.4", false, false),
         ["subtitles"] = ("M1.6 3.4h20.8v14.4h-4.2v3.6l-4.4-3.6H1.6zM5 8.6h6M13 8.6h6M5 12.6h3.4M10.4 12.6H19", false, false),
         ["speed"] = ("M5.2 20.4a10.6 10.6 0 1 1 13.6 0M12 13.6l4.8-4.8", false, false),

@@ -1579,6 +1579,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return p.episodes.getOrNull(i + 1)
     }
 
+    fun previousEpisode(): Episode? {
+        val p = playing as? Playing.Ep ?: return null
+        return p.episodes.getOrNull(p.episodes.indexOfFirst { it.id == p.episode.id } - 1)
+    }
+
+    /** Ai titoli di coda di un episodio che ne ha un altro dopo: è il momento di proporlo. */
+    val nextEpisodeSoon: Boolean get() = playing is Playing.Ep && player.durationMs > 0 &&
+        player.durationMs - player.positionMs in 1..TextHelpers.creditsMs(player.durationMs) && nextEpisode() != null
+
     fun playNextEpisode() = playEpisodeOffset(+1)
 
     /** Episodio successivo (+1) o precedente (-1) della serie in riproduzione. */
@@ -1586,7 +1595,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = playing as? Playing.Ep ?: return
         val i = p.episodes.indexOfFirst { it.id == p.episode.id }
         val ep = p.episodes.getOrNull(i + delta) ?: return
+        val finished = delta > 0 && nextEpisodeSoon
         playEpisode(p.series, ep, p.episodes, fromStart = delta > 0)
+        // Chi salta i titoli di coda ha visto l'episodio; dopo playEpisode, che ne salva la posizione.
+        if (finished) { positions.markWatched(p.episode.key); positionsVersion++ }
     }
 
     private fun onPlaybackEnded() {

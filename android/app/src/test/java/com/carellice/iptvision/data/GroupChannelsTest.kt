@@ -63,6 +63,13 @@ class GroupChannelsTest {
     }
 
     @Test
+    fun nextEpisodeThreeMinutesBeforeTheEndLessWhenShort() {
+        assertEquals(180_000L, TextHelpers.creditsMs(45 * 60_000L))
+        assertEquals(92_400L, TextHelpers.creditsMs(22 * 60_000L))
+        assertEquals(0L, TextHelpers.creditsMs(0))
+    }
+
+    @Test
     fun keepsLanguagesApartAndCleansName() {
         assertEquals(2, groupChannels(listOf(ch(1, "Sky Sport ITA"), ch(2, "Sky Sport ENG")), emptySet()).size)
         assertEquals("Rai 1", TextHelpers.withoutQuality("Rai 1 | FHD"))

@@ -328,6 +328,7 @@ public sealed partial class MainViewModel
     public IReadOnlyList<Episode> PlayingEpisodes =>
         CurrentEpisode is { } e ? _seriesInfo.TryGetValue(e.SeriesId, out var i) ? i.Episodes : DownloadedEpisodes(e.SeriesId) : [];
     public Episode? FollowingEpisode => CurrentEpisode is { } e ? EpisodeOffset(e, +1) : null;
+    public Episode? PrecedingEpisode => CurrentEpisode is { } e ? EpisodeOffset(e, -1) : null;
     public string? PlayingCover => _playingSeries?.Data.Cover;
     public Title? PlayingTitle => _playingSeries is { } s ? new Title(s) : CurrentMovie is { } m ? new Title(m) : null;
 }

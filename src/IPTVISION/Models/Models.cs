@@ -212,6 +212,9 @@ public sealed partial class SearchHit(object item, string kind, string title, st
 
 public static class TextHelpers
 {
+    /// <summary>Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo).</summary>
+    public static long CreditsMs(long durationMs) => Math.Min(180_000, durationMs * 7 / 100);
+
     public static string Normalize(string s)
     {
         var d = s.Normalize(NormalizationForm.FormD);
