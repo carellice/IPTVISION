@@ -43,6 +43,14 @@ public static class ServerApi
         return host.Contains(':') ? $"http://{s}" : $"http://{host}:{DefaultPort}{rest}";
     }
 
+    /// <summary>Il server risponde ed è D Vision, anche se la sessione è scaduta: non serve il gettone.</summary>
+    public static async Task<bool> ReachableAsync(string url)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try { return (JsonNode.Parse(await Http.GetStringAsync(url + "/api/session", cts.Token)) as JsonObject)?.ContainsKey("loggedIn") == true; }
+        catch (Exception) { return false; }
+    }
+
     public static async Task<ServerLogin> LoginAsync(string url, string username, string password, bool register, string invite)
     {
         var o = await CallAsync(url, HttpMethod.Post, "/api/device/login", null, new JsonObject

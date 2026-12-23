@@ -69,6 +69,14 @@ object ServerApi {
     val deviceName: String
         get() = "D Vision Android · ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(80)
 
+    /** Il server risponde ed è D Vision, anche se la sessione è scaduta: non serve il gettone. */
+    suspend fun reachable(url: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build().newCall(Request.Builder().url("$url/api/session").build()).execute()
+                .use { it.isSuccessful && JSONObject(it.body?.string() ?: "").has("loggedIn") }
+        } catch (_: Exception) { false }
+    }
+
     suspend fun login(url: String, username: String, password: String, register: Boolean, invite: String): ServerLogin {
         val body = JSONObject().put("username", username).put("password", password).put("device", deviceName)
             .put("register", register).put("invite", invite)

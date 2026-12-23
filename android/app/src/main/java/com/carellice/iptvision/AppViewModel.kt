@@ -125,6 +125,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val player = PlayerController(app)
     val downloads = Downloads.get(app)
 
+    /** All'apertura il server di casa non ha risposto: finché non torna si possono guardare solo i download. */
+    var serverDown by mutableStateOf(false); private set
+    // Qui in alto perché servono già a start(), chiamata da init.
+    private var serverCheck: Job? = null
+    private var foreground = true
+
     /** Sezioni del menu: i download ci sono solo su telefoni e tablet; con la chiave TMDB film e serie sono una sezione sola. */
     val sections: List<Section>
         get() = Section.entries.filter {
@@ -398,7 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Apre la lista, il server di casa e i download all'avvio. */
     private fun start() {
         settings.account?.let { openAccount(it, autoPlay = settings.autoPlayLastChannel) }
-        if (settings.homeServer != null) loadProfiles(atStart = true)
+        checkServer(atStart = true)
         if (settings.autoCheckUpdates) checkUpdates(silent = true)
         // Download rimasti in coda o interrotti alla chiusura: ripartono.
         downloads.pump()
@@ -1647,7 +1653,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playing = null
     }
 
+    fun onStart() {
+        foreground = true
+        checkServer(atStart = false)
+    }
+
+    /** L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando. */
+    val showServerDown get() = serverDown && screen != Screen.Player && screen != Screen.Login && (isTv || section != Section.Downloads)
+
+    /** Aprendo l'app il server di casa deve rispondere: finché non lo fa si riprova. */
+    private fun checkServer(atStart: Boolean) {
+        val url = settings.homeServer ?: return
+        if (serverCheck?.isActive == true || (!atStart && screen == Screen.Player)) return
+        serverCheck = viewModelScope.launch {
+            if (!ServerApi.reachable(url)) {
+                serverDown = true
+                // Un download in corso di visione non si interrompe con "Chi guarda?".
+                do delay(3_000) while (settings.homeServer == url && (!foreground || screen == Screen.Player || !ServerApi.reachable(url)))
+                serverDown = false
+                if (settings.homeServer != url) { profilesPending = false; return@launch }
+                refreshAll()
+                if (!atStart) pullServer()
+            }
+            if (atStart) loadProfiles(atStart = true)
+        }
+    }
+
     fun onStop() {
+        foreground = false
         savePosition(force = true)
     }
 

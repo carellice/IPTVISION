@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Section
+import com.carellice.iptvision.data.Downloads
 
 /**
  * "Server di casa": collega l'app a IPTVISION installato su CasaOS. Da lì passano liste, guida e
@@ -84,6 +86,35 @@ fun ServerDialog(vm: AppViewModel) {
                     "Lo trovi anche in D Vision nel browser, in Impostazioni → Server di casa.",
                 color = C.Text3, fontSize = 12.sp,
             )
+        }
+    }
+}
+
+/** Il server di casa non risponde: non si chiude, sparisce da solo quando torna. Intanto si guardano solo i titoli scaricati. */
+@Composable
+fun ServerDownDialog(vm: AppViewModel) {
+    if (!vm.showServerDown) return
+    val offline = vm.isTouch && vm.downloads.items.any { it.state == Downloads.State.Done }
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(skinCorners(18.dp)).material(C.Panel).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Server non raggiungibile", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "D Vision non riesce a collegarsi al server di casa (${vm.settings.homeServer}). " +
+                    "Controlla che sia acceso e che questo dispositivo sia nella stessa rete o su Tailscale.",
+                color = C.Text2, fontSize = 14.sp,
+            )
+            Text(
+                "Riprovo da solo ogni pochi secondi: appena il server risponde, questo avviso si chiude." +
+                    if (offline) " Intanto puoi guardare i titoli scaricati." else "",
+                color = C.Text2, fontSize = 14.sp,
+            )
+            if (offline) ActionButton("Vai ai download", Icons.Default.DownloadDone, primary = true, modifier = Modifier.fillMaxWidth()) {
+                vm.backToHome()
+                vm.section = Section.Downloads
+            }
         }
     }
 }

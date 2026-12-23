@@ -39,13 +39,39 @@ public sealed partial class MainViewModel
         _serverTimer.Start();
     }
 
-    /// <summary>Server di casa all'avvio: profili e novità.</summary>
-    private void StartServer()
+    /// <summary>All'apertura il server di casa non ha risposto: finché non torna si possono guardare solo i download.</summary>
+    [ObservableProperty] private bool _serverDown;
+    /// <summary>L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando.</summary>
+    public bool ShowServerDown => ServerDown && IsLoggedIn && !IsWatching && (IsTvMode || Section != Section.Downloads);
+    public bool HasFinishedDownloads => DownloadService.Items.Any(i => i.IsDone);
+    partial void OnServerDownChanged(bool value) => OnPropertyChanged(nameof(ShowServerDown));
+
+    /// <summary>Server di casa all'avvio: si aspetta che risponda, poi profili e novità.</summary>
+    private async Task StartServerAsync()
     {
-        if (!IsHomeServer) return;
+        if (_settings.HomeServer is not { } url) return;
         _profilesPending = true;
+        if (!await ServerApi.ReachableAsync(url))
+        {
+            ServerDown = true;
+            do await Task.Delay(3000);
+            // Un download in corso di visione non si interrompe con "Chi guarda?".
+            while (_settings.HomeServer == url && (IsWatching || !await ServerApi.ReachableAsync(url)));
+            ServerDown = false;
+            if (_settings.HomeServer != url) { _profilesPending = false; return; }
+            if (!HasMovies) _moviesTask = null;
+            if (!HasSeries) _seriesTask = null;
+            _ = InitializeAsync();
+        }
         _ = LoadProfilesAsync(atStart: true);
         _ = PullServerAsync(force: true);
+    }
+
+    [RelayCommand]
+    private void OpenOffline()
+    {
+        ExitTvMode();
+        Go(Section.Downloads);
     }
 
     private void NotifyServer()

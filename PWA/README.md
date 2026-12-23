@@ -64,8 +64,8 @@ Su Android e Windows, in **Impostazioni → Server di casa → Collega il server
 
 Da quel momento l'app usa il server come se fosse il pannello IPTV: nessuna altra differenza
 nelle schermate. **Scollega il server** riporta l'app all'account IPTV di prima, direttamente dal
-provider. Senza server raggiungibile l'app collegata non carica liste nuove né flussi: usa la
-connessione di casa o Tailscale.
+provider. Se all'apertura il server non è raggiungibile, l'app mostra un avviso che resta finché il
+server non risponde; intanto si possono guardare solo i titoli scaricati.
 
 ## Aggiornamenti
 

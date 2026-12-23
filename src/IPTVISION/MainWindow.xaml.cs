@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly TvPlayer _tvPlayer;
     private readonly TvGate _tvGate;
     private readonly AvatarView _avatars;
+    private readonly ServerDownView _serverDown;
 
     private bool _fullscreen;
     private WindowState _stateBeforeFullscreen;
@@ -58,6 +59,11 @@ public partial class MainWindow : Window
         Grid.SetRow(gate, 1);
         Panel.SetZIndex(gate, 60);
         Root.Children.Add(gate);
+        // Sotto la barra del titolo: la finestra si può sempre chiudere.
+        _serverDown = new ServerDownView(vm);
+        Grid.SetRow(_serverDown, 1);
+        Panel.SetZIndex(_serverDown, 70);
+        Root.Children.Add(_serverDown);
         LoginPage.SizeChanged += (_, _) => LoginPage.Background = GateView.Golden(LoginPage.ActualWidth, LoginPage.ActualHeight);
 
         // libVLC disegna direttamente nella finestra nativa: nessuna copia dei fotogrammi.
@@ -260,6 +266,7 @@ public partial class MainWindow : Window
         if (!_vm.IsLoggedIn) return false;
         var ctrl = mods.HasFlag(ModifierKeys.Control);
 
+        if (_vm.ShowServerDown) return _serverDown.Press(key, mods);
         if (_vm.AvatarProfile != null)
         {
             if (_vm.IsTvMode) { if (!TooSoon(key, repeat)) _avatars.Press(key); return true; }
@@ -280,7 +287,7 @@ public partial class MainWindow : Window
 
         if (ctrl && key == Key.T) { ToggleTvMode(); return true; }
         if (ctrl && key == Key.M) { StartVoiceSearch(); return true; }
-        if (ctrl && key == Key.G) { if (_vm.IsTvMode) { LeaveVideo(); _tv.Quiz(false); return true; } LeaveVideo(); _vm.OpenQuizCommand.Execute(null); return true; }
+        if (ctrl && key == Key.G && !_vm.ServerDown) { if (_vm.IsTvMode) { LeaveVideo(); _tv.Quiz(false); return true; } LeaveVideo(); _vm.OpenQuizCommand.Execute(null); return true; }
         if (_vm.IsTvMode) return !ctrl && HandleTvKey(key, repeat);
 
         // LB/RB del controller e tasti multimediali del telecomando.

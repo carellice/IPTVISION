@@ -77,7 +77,7 @@ public sealed partial class MainViewModel
         await InitializeAsync();
     }
 
-    partial void OnIsLoggedInChanged(bool value) => RefreshSavedLists();
+    partial void OnIsLoggedInChanged(bool value) { RefreshSavedLists(); OnPropertyChanged(nameof(ShowServerDown)); }
 
     /// <summary>Dopo un accesso riuscito: aggiunge la lista o aggiorna quella con stesso server e utente.</summary>
     private void SaveList(string server, string user, string protectedPassword, AuthInfo auth)

@@ -52,6 +52,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowTvLayer));
         OnPropertyChanged(nameof(ShowVideo));
         OnPropertyChanged(nameof(ShowBrowse));
+        OnPropertyChanged(nameof(ShowServerDown));
     }
 
     partial void OnSectionChanged(Section oldValue, Section newValue)
@@ -60,6 +61,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsSettingsOpen));
         OnPropertyChanged(nameof(IsDownloadsOpen));
         OnPropertyChanged(nameof(IsSearchOpen));
+        OnPropertyChanged(nameof(ShowServerDown));
         if (newValue == Section.Settings) RefreshSavedLists();
         if (newValue == Section.Downloads) OnPropertyChanged(nameof(DownloadsSummary));
     }

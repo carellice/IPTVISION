@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
     public async Task StartupAsync()
     {
         _started = true;
-        StartServer();
+        _ = StartServerAsync();
         DownloadService.Resume();
         await InitializeAsync();
     }

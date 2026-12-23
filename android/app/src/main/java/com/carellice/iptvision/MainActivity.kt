@@ -38,6 +38,7 @@ import com.carellice.iptvision.ui.TvPlayer
 import com.carellice.iptvision.ui.TvShell
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.ServerDialog
+import com.carellice.iptvision.ui.ServerDownDialog
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
                     QuizDialog(vm)
                     ServerDialog(vm)
                     ProfilePicker(vm)
+                    ServerDownDialog(vm)
                 }
             }
         }
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        vm.onStart()
         if (resumeOnStart && vm.screen == Screen.Player) vm.player.togglePause()
         resumeOnStart = false
     }

@@ -38,7 +38,8 @@ D Vision si può installare anche sul proprio server di casa (CasaOS, Raspberry 
 
 - dal telefono o dal PC si usa **nel browser**, uguale all'app Android, con un account per ogni persona di casa;
 - le app di Android e Windows si collegano al server da **Impostazioni → Server di casa**: l'account IPTV resta sul server e preferiti e "Continua a guardare" sono gli stessi su ogni dispositivo. Dentro casa basta l'indirizzo IP del server, fuori casa si usa Tailscale;
-- nelle app canali, film e serie arrivano sempre dal provider direttamente sul dispositivo (flusso diretto), mentre il server resta per liste, preferiti, "La mia lista" e "Continua a guardare".
+- nelle app canali, film e serie arrivano sempre dal provider direttamente sul dispositivo (flusso diretto), mentre il server resta per liste, preferiti, "La mia lista" e "Continua a guardare";
+- se all'apertura il server non risponde compare **Server non raggiungibile**: l'avviso non si chiude, sparisce da solo appena il server torna. Nel frattempo si possono guardare solo i titoli scaricati (Windows, telefoni e tablet Android).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/carellice/IPTVISION/main/PWA/casaos/installa.sh | sudo bash
