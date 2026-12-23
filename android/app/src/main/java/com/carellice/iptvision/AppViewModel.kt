@@ -201,12 +201,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         set(v) {
             if (v != sectionState) {
                 enteredSection = v
+                sectionVisit++
                 if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList) refreshContinue()
             }
             sectionState = v
         }
     /** Sezione appena aperta arrivando da un'altra pagina: la sua lista parte dall'inizio, non dal canale in onda. */
     var enteredSection: Section? = null
+    private var sectionVisit by mutableIntStateOf(0)
+    private var categoryVisit by mutableIntStateOf(0)
+    /** La pagina a schermo, diversa a ogni apertura: una pagina nuova parte dall'alto, tornando da una categoria si ritrova il punto. */
+    val pageKey: String get() = "$section:$sectionVisit" + (openCategory(section)?.let { ":$it:$categoryVisit" } ?: "")
+
+    /** Dalla barra in basso: sempre la radice della sezione, dall'inizio. */
+    fun openRoot(s: Section) {
+        val inside = section == s && openCategory(s) != null && !categoryLocked(s)
+        backToHome()
+        if (!categoryLocked(s)) closeCategory(s)
+        if (inside) sectionVisit++ else selectSection(s)
+    }
 
     fun push(s: Screen) { stack.add(s) }
 
@@ -280,6 +293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openCategory(s: Section, id: String) {
+        categoryVisit++
         when (s) {
             Section.Live -> { liveOpen = id; settings.lastCategoryId = id }
             Section.Movies -> moviesOpen = id
@@ -872,16 +886,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun movieKeys(m: Movie) = ((movies?.items?.filter { it.variantKey == m.variantKey } ?: emptyList()).map { it.key } + m.key).distinct()
     private fun seriesKeys(s: Series) = ((series?.items?.filter { it.variantKey == s.variantKey } ?: emptyList()).map { it.key } + s.key).distinct()
 
-    fun inMyList(m: Movie) = movieKeys(m).any(positions::inMyList)
-    fun inMyList(s: Series) = seriesKeys(s).any(positions::inMyList)
+    /** Cambia subito al tocco: ridisegna solo il + e la spunta. Le liste si rifanno dopo, con [positionsVersion]. */
+    private var myListVersion by mutableIntStateOf(0)
+    private var myListJob: Job? = null
+
+    fun inMyList(m: Movie) = inMyList(movieKeys(m))
+    fun inMyList(s: Series) = inMyList(seriesKeys(s))
+    private fun inMyList(keys: List<String>): Boolean {
+        myListVersion; positionsVersion // letti per ridisegnare chi chiama
+        return keys.any(positions::inMyList)
+    }
 
     fun toggleMyList(m: Movie) = setMyList(movieKeys(m), m.key, !inMyList(m))
     fun toggleMyList(s: Series) = setMyList(seriesKeys(s), s.key, !inMyList(s))
 
     private fun setMyList(keys: List<String>, key: String, on: Boolean) {
         if (on) positions.setMyList(key, true) else keys.forEach { positions.setMyList(it, false) }
-        positions.save(force = true)
-        positionsVersion++
+        myListVersion++
+        // Salvare e rifare le righe della pagina sotto pesa: si aspetta che l'animazione del + sia finita.
+        myListJob?.cancel()
+        myListJob = viewModelScope.launch {
+            delay(600)
+            withContext(Dispatchers.IO) { positions.save(force = true) }
+            positionsVersion++
+        }
     }
 
     /** Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista". */

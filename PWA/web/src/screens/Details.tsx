@@ -1,9 +1,9 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import type { Episode, Movie, Series } from '../../../shared/model.ts'
 import { episodeDuration, episodeLabel, episodeTitle, formatTime, variantKey } from '../../../shared/text.ts'
-import { DropMenu, Modal, Pic, RoundButton, TitleCard, openTitle } from '../components/cards.tsx'
+import { DropMenu, ListButton, Modal, Pic, RoundButton, TitleCard, openTitle } from '../components/cards.tsx'
 import { Icon, Spinner, toast } from '../components/ui.tsx'
-import { app, back, categoryOf, inMyList, moviesFor, playEpisode, playMovie, progress, resumeEpisode, resumeMs, seriesFor, toggleMyList, useApp } from '../lib/app.ts'
+import { app, back, categoryOf, moviesFor, playEpisode, playMovie, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
 import { ALL_ID } from '../lib/library.ts'
 import { type Title, type Tmdb, hasTmdb, img, useArt, useLookup } from '../lib/tmdb.ts'
 
@@ -14,7 +14,6 @@ function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
   facts: [string, string | null | undefined][]; children?: ReactNode
 }) {
   const art = useArt(tm)
-  const mine = inMyList(item)
   const scene = img(tm?.backdrop, 'w1280')
   return (
     <Modal label={item.name} onClose={() => back()}>
@@ -29,7 +28,7 @@ function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
           {left}
           <div className="acts">
             {play}
-            <RoundButton icon={mine ? 'check' : 'add'} title={mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'} onClick={() => toggleMyList(item)} />
+            <ListButton item={item} />
             <RoundButton icon="folder" title="Categoria" onClick={() => toast('Categoria: ' + categoryOf(item))} />
           </div>
         </div>
@@ -130,14 +129,13 @@ function Similar({ item }: { item: Movie | Series }) {
 function SimilarCard({ t }: { t: Title }) {
   const it = t.entry.item
   const tm = useLookup(t.kind, it.name, it.year, null, hasTmdb())
-  const mine = inMyList(it)
   const plot = (t.kind === 'tv' ? t.entry.item.plot : null) || tm?.overview
   return (
     <div className="nx-sim" onClick={() => openTitle(t)}>
       <TitleCard t={t} known={tm} still />
       <div>
         <div className="row"><div className="nx-meta">{it.rating > 0 && <span className="nx-box">★ {it.rating.toFixed(1)}</span>}<span>{it.year?.slice(0, 4)}</span></div>
-          <RoundButton icon={mine ? 'check' : 'add'} title={mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'} onClick={() => toggleMyList(it)} /></div>
+          <ListButton item={it} /></div>
         <p className="clamp6">{plot || it.name}</p>
       </div>
     </div>

@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // Le immagini sfumano quando arrivano dalla rete; quelle già in memoria compaiono subito.
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).crossfade(220).build())
         // Un solo aspetto: Dueffe, chiaro o scuro come il sistema; su Android TV sempre scuro.
         Skin.set("dueffe")
         Skin.netflix = true

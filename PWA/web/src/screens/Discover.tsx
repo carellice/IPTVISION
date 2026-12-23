@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Movie, Series } from '../../../shared/model.ts'
 import { groupVariants } from '../../../shared/text.ts'
-import { DropMenu, LazyRow, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, watchedAt } from '../components/cards.tsx'
+import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, watchedAt } from '../components/cards.tsx'
 import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
+import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
+  app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, toggleMyList, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
 import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
@@ -16,9 +17,6 @@ import { SortButton } from './Browse.tsx'
 
 const film = (e: ReturnType<typeof moviesFor>[number]): Title => ({ kind: 'movie', entry: e, tmdb: null })
 const serie = (e: ReturnType<typeof seriesFor>[number]): Title => ({ kind: 'tv', entry: e, tmdb: null })
-
-/** Where each page was, to come back to the same place. */
-const scrolls = new Map<Section, number>()
 
 let lastRows: { key: string; rows: TmdbRow[] | null } = { key: '', rows: null }
 
@@ -66,10 +64,10 @@ function Page({ section, hero, ready = true, children }: { section: Section; her
   const done = useRef(false)
   useEffect(() => {
     if (done.current || !ready || !ref.current) return
-    ref.current.scrollTop = scrolls.get(section) ?? 0
+    ref.current.scrollTop = pageScroll.get(section) ?? 0
     done.current = true
   }, [ready, section])
-  return <div ref={ref} data-page className={'nx-page' + (hero ? ' hero' : '')} onScroll={(e) => { if (e.target === e.currentTarget && done.current) scrolls.set(section, e.currentTarget.scrollTop) }}>{children}</div>
+  return <div ref={ref} data-page className={'nx-page' + (hero ? ' hero' : '')} onScroll={(e) => { if (e.target === e.currentTarget && done.current) pageScroll.set(section, e.currentTarget.scrollTop) }}>{children}</div>
 }
 
 type Removing = { t: Title; from: 'continue' | 'list' }
@@ -108,7 +106,7 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
   const pass = (t: Title) => !kind || t.kind === kind
 
   const cont = useMemo(() => continueTitles().filter(pass), [movies, series, app.positionsVersion, kind])
-  const mine = useMemo(() => listTitles().filter(pass), [movies, series, app.positionsVersion, app.myList, kind])
+  const mine = useMemo(() => listTitles().filter(pass), [movies, series, app.positionsVersion, kind])
   const recent = useMemo(() => (movies && kind !== 'tv'
     ? groupVariants([...movies.items].sort((a, b) => b.added - a.added).slice(0, 120), (m) => m.name).slice(0, 40).map(film) : []), [movies, kind])
   const match = useMemo(() => (rows && (movies || series) ? matchRows(movies, series, rows) : null), [movies, series, rows])
@@ -209,7 +207,7 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
         <div className="acts">
           <button type="button" className="nx-btn white" onClick={() => playTitle(t)}><Icon name="play_arrow" size={30} />Riproduci</button>
           {wide ? <button type="button" className="nx-btn" onClick={() => openTitle(t)}>Altre info</button>
-            : <button type="button" className="nx-btn" onClick={() => toggleMyList(it)}><Icon name={mine ? 'check' : 'add'} />La mia lista</button>}
+            : <button type="button" className="nx-btn" onClick={() => { haptic(); toggleMyList(it) }}><ListMark on={mine} size={24} />La mia lista</button>}
           {(fresh || rank > 0) && <div className="nx-calls">{fresh && <span>Aggiunto di recente</span>}{rank > 0 && rank <= 10 && <span><b style={{ color: 'var(--accent)' }}>TOP 10</b>Al n° {rank} di oggi</span>}</div>}
         </div>
       </div>
@@ -269,7 +267,7 @@ export function MyListSection() {
   useApp()
   const [remove, setRemove] = useState<Removing | null>(null)
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
-  const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion, app.myList])
+  const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
   if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
   const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>
   return (

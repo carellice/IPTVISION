@@ -1,14 +1,24 @@
 package com.carellice.iptvision.ui
 
 import androidx.activity.compose.BackHandler
+import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -98,6 +108,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -182,13 +193,42 @@ private val columns: Int @Composable get() = if (wide) (LocalConfiguration.curre
 internal fun NxText(text: String, size: Int = 14, weight: Int = 400, color: Color = C.Text, lines: Int = 1, modifier: Modifier = Modifier, align: TextAlign? = null, lineHeight: Float = 1.3f) =
     Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * lineHeight).sp, fontWeight = FontWeight(weight), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
-/** Tocco senza onda: l'elemento si attenua finché è premuto. */
+/** Tocco senza onda: l'elemento si attenua e si stringe finché è premuto, con una vibrazione leggera. [plain]: gli sfondi che si toccano per chiudere. */
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.tap(onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
+internal fun Modifier.tap(onLong: (() -> Unit)? = null, haptic: HapticFeedbackType = HapticFeedbackType.ContextClick, plain: Boolean = false, onClick: () -> Unit): Modifier = composed {
+    if (plain) return@composed clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
+    val feedback = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val a by animateFloatAsState(if (pressed) 0.6f else 1f, tween(if (pressed) 60 else 180), label = "tap")
-    graphicsLayer { alpha = a }.combinedClickable(source, null, onLongClick = onLong, onClick = onClick)
+    val k by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.6f, if (pressed) 1500f else 500f), label = "press")
+    graphicsLayer { alpha = a; scaleX = k; scaleY = k }.combinedClickable(source, null, onLongClick = onLong) { feedback.performHapticFeedback(haptic); onClick() }
+}
+
+/** La vibrazione più decisa di quando qualcosa si aggiunge o si toglie. */
+internal val FirmHaptic = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackType.Confirm else HapticFeedbackType.LongPress
+
+/** Entra salendo e apparendo ([zoom]: rimpicciolendosi al suo posto), una volta sola: tornando indietro è già lì. */
+internal fun Modifier.rise(delay: Int = 0, zoom: Boolean = false): Modifier = composed {
+    var done by rememberSaveable { mutableStateOf(false) }
+    val k = remember { Animatable(if (done) 1f else 0f) }
+    LaunchedEffect(Unit) { done = true; k.animateTo(1f, tween(if (zoom) 700 else 420, delay, Nx.Ease)) }
+    graphicsLayer {
+        alpha = k.value
+        if (zoom) { scaleX = 1.08f - 0.08f * k.value; scaleY = scaleX } else translationY = (1f - k.value) * 26.dp.toPx()
+    }
+}
+
+/** Il + che diventa spunta, come su Netflix: i due tratti ruotano e si allungano al loro posto. */
+@Composable
+internal fun ListMark(on: Boolean, size: Dp, tint: Color = C.Text) {
+    val p by animateFloatAsState(if (on) 1f else 0f, spring(0.55f, 320f), label = "mark")
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        fun at(x: Float, y: Float, x1: Float, y1: Float) = Offset((x + (x1 - x) * p) * u, (y + (y1 - y) * p) * u)
+        drawLine(tint, at(5f, 12f, 4.2f, 12.8f), at(19f, 12f, 9f, 17.6f), 2f * u, StrokeCap.Round)
+        drawLine(tint, at(12f, 19f, 9f, 17.6f), at(12f, 5f, 20f, 6.6f), 2f * u, StrokeCap.Round)
+    }
 }
 
 @Composable
@@ -197,12 +237,13 @@ internal fun NxIcon(icon: ImageVector, desc: String, size: Dp = 26.dp, tint: Col
 
 /** Pulsante a tutta larghezza: avorio il principale, vetro o grigio caldo gli altri. */
 @Composable
-internal fun NxButton(text: String, icon: ImageVector?, white: Boolean, modifier: Modifier = Modifier, fill: Color = Nx.Glass, onClick: () -> Unit) {
+internal fun NxButton(text: String, icon: ImageVector?, white: Boolean, modifier: Modifier = Modifier, fill: Color = Nx.Glass, mark: Boolean? = null, onClick: () -> Unit) {
     val on = if (white) Color.Black else C.Text
     Row(
-        modifier.height(if (wide) 40.dp else 48.dp).clip(RoundedCornerShape(4.dp)).tap(onClick = onClick).background(if (white) C.Text else fill).padding(horizontal = 14.dp),
+        modifier.height(if (wide) 40.dp else 48.dp).clip(RoundedCornerShape(4.dp)).tap(haptic = if (mark != null) FirmHaptic else HapticFeedbackType.ContextClick, onClick = onClick).background(if (white) C.Text else fill).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) { ListMark(mark, 26.dp, on); HSpace(6.dp) }
         if (icon != null) { Icon(icon, null, tint = on, modifier = Modifier.size(if (white && !wide) 32.dp else 26.dp)); HSpace(6.dp) }
         NxText(text, 16, 600, on)
     }
@@ -221,10 +262,10 @@ fun PhoneShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
     val cards = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         AnimatedContent(
-            vm.section to vm.openCategory(vm.section),
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "page",
-        ) { (section, open) ->
-            pages.SaveableStateProvider("$section:$open") { Page(vm, section, open, onVoiceSearch) }
+            Triple(vm.section, vm.openCategory(vm.section), vm.pageKey),
+            transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(Nx.Move, easing = Nx.Ease), 0.96f)) togetherWith fadeOut(tween(120)) }, label = "page",
+        ) { (section, open, key) ->
+            pages.SaveableStateProvider(key) { Page(vm, section, open, onVoiceSearch) }
         }
 
         // La pagina sotto resta ferma e si scurisce mentre la scheda la copre: da destra sul telefono, dal basso sul tablet.
@@ -244,7 +285,8 @@ fun PhoneShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             label = "card",
         ) { (n, s) ->
             if (n < 2) Box(Modifier.fillMaxSize())
-            else cards.SaveableStateProvider("$n:${s.hashCode()}") {
+            // Per istanza e non per titolo: riaprendo lo stesso titolo la scheda parte dall'alto, non da dov'era l'ultima volta.
+            else cards.SaveableStateProvider("$n:${System.identityHashCode(s)}") {
                 Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}) {
                     when (s) {
                         is Screen.MovieDetail -> PhoneMovie(vm, s.movie)
@@ -306,17 +348,17 @@ private fun BoxScope.BottomBar(vm: AppViewModel) {
 @Composable
 private fun BarItem(vm: AppViewModel, s: Section, label: String, own: Set<Section>, icon: @Composable (Boolean, Color) -> Unit) {
     val on = vm.section in own
-    val a by animateFloatAsState(if (on) 1f else 0f, tween(200), label = "bar")
+    val a by animateFloatAsState(if (on) 1f else 0f, tween(260, easing = Nx.Ease), label = "bar")
+    val pop by animateFloatAsState(if (on) 1.08f else 0.94f, spring(0.4f, 450f), label = "pop")
     val tint = if (on) C.Text else C.Text2
     Column(
-        Modifier.width(76.dp).height(48.dp).tap {
-            // Dalla barra si torna sempre alla radice della sezione; già lì, in cima alla pagina.
-            val here = vm.section == s && vm.stack.size == 1 && (vm.openCategory(s) == null || vm.categoryLocked(s))
-            vm.backToHome()
-            if (here) vm.selectSection(s) else { if (!vm.categoryLocked(s)) vm.closeCategory(s); vm.section = s }
-        }.drawBehind { drawRoundRect(Nx.BarOn, cornerRadius = CornerRadius(size.height / 2), alpha = a) },
+        Modifier.width(76.dp).height(48.dp).tap { vm.openRoot(s) }.drawBehind {
+            // La pastiglia si allarga dal centro.
+            val w = size.width * (0.5f + 0.5f * a)
+            drawRoundRect(Nx.BarOn, Offset((size.width - w) / 2, 0f), Size(w, size.height), CornerRadius(size.height / 2), alpha = a)
+        },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) { icon(on, tint); VSpace(3.dp); NxText(label, 10, 500, tint) }
+    ) { Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { icon(on, tint) }; VSpace(3.dp); NxText(label, 10, 500, tint) }
 }
 
 // ---------- Pagina: testata fissa, filtri che scorrono via, luce calda in alto ----------
@@ -401,7 +443,7 @@ internal fun DropChip(label: String, items: List<Pair<String, String>>, onPick: 
         if (open && wide) Popup(offset = IntOffset(0, with(LocalDensity.current) { 54.dp.roundToPx() }), properties = PopupProperties(focusable = true), onDismissRequest = { open = false }) { panel(Modifier.heightIn(max = 460.dp)) }
     }
     if (open && !wide) Popup(Alignment.TopCenter, properties = PopupProperties(focusable = true), onDismissRequest = { open = false }) {
-        Box(Modifier.fillMaxSize().tap { open = false }) { panel(Modifier.padding(start = 16.dp, top = 24.dp, bottom = 72.dp)) }
+        Box(Modifier.fillMaxSize().tap(plain = true) { open = false }) { panel(Modifier.padding(start = 16.dp, top = 24.dp, bottom = 72.dp)) }
     }
 }
 
@@ -432,7 +474,7 @@ private const val PosterRatio = 305f / 427f
 @Composable
 internal fun PosterCard(vm: AppViewModel, t: Title, modifier: Modifier = Modifier.width(posterW), top: Boolean = false, fresh: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit = { vm.openTitle(t) }) {
     val tm = rememberTmdb(vm, t.kind, t.name, t.year, t.tmdb, enabled = t.poster == null)
-    Box(modifier.aspectRatio(PosterRatio).clip(PosterShape).tap(onLong, onClick)) {
+    Box(modifier.aspectRatio(PosterRatio).clip(PosterShape).tap(onLong, onClick = onClick)) {
         Artwork(t.poster ?: Tmdb.img(tm?.poster), t.name, Modifier.fillMaxSize(), fontSize = 13)
         if (top) TopBadge(Modifier.align(Alignment.TopStart))
         if (fresh) Ribbon("Aggiunto di recente", Modifier.align(Alignment.BottomCenter))
@@ -593,7 +635,7 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
             item("hero") { TitleHero(vm, kind, charts, recent.ifEmpty { series?.let { vm.seriesFor(ALL_ID).take(12).map { e -> e.title() } }.orEmpty() }, pending) }
             vm.tmdbError?.let { e -> item("error") { NxText("$e Controlla la chiave in Impostazioni.", 13, color = C.Danger, lines = 3, modifier = Modifier.padding(12.dp)) } }
             if (cont.isNotEmpty()) item("cont") {
-                NxRow(if (me != null) "$me, continua a guardare:" else "Continua a guardare") { items(cont, key = { it.key }) { t -> ContinueCard(vm, t) { menu = t } } }
+                NxRow(if (me != null) "$me, continua a guardare:" else "Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } }
             }
             if (pending) items(2, key = { "sk$it" }) { SkeletonRow() }
             charts.forEachIndexed { i, (r, l) ->
@@ -621,7 +663,7 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
 }
 
 @Composable
-private fun MineRow(vm: AppViewModel, mine: List<Title>) = NxRow("La mia lista", { vm.section = Section.MyList }) { items(mine, key = { it.key }) { PosterCard(vm, it) } }
+private fun MineRow(vm: AppViewModel, mine: List<Title>) = NxRow("La mia lista", { vm.section = Section.MyList }) { items(mine, key = { it.key }) { PosterCard(vm, it, Modifier.animateItem().width(posterW)) } }
 
 @Composable
 private fun SkeletonRow() = Column(Modifier.padding(top = 18.dp)) {
@@ -678,7 +720,7 @@ private fun TitleHero(vm: AppViewModel, kind: Tmdb.Kind?, charts: List<Pair<Tmdb
             VSpace(12.dp)
             NxButton(if (t.isMovie) "Riproduci film" else "Riproduci serie", Icons.Default.PlayArrow, true, Modifier.fillMaxWidth()) { vm.playNow(t) }
             VSpace(8.dp)
-            NxButton("La mia lista", if (mine) Icons.Default.Check else Icons.Default.Add, false, Modifier.fillMaxWidth()) { vm.toggleMyList(t) }
+            NxButton("La mia lista", null, false, Modifier.fillMaxWidth(), mark = mine) { vm.toggleMyList(t) }
         }
     }
 }
@@ -699,7 +741,7 @@ private fun BoxScope.WideHero(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?, rank: In
         VSpace(14.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NxButton("Riproduci", Icons.Default.PlayArrow, true, Modifier.width(150.dp), onClick = onPlay)
-            NxButton("La mia lista", if (mine) Icons.Default.Check else Icons.Default.Add, false, Modifier.width(150.dp), onClick = onList)
+            NxButton("La mia lista", null, false, Modifier.width(150.dp), mark = mine, onClick = onList)
         }
     }
 }
@@ -714,7 +756,7 @@ internal fun rememberArt(vm: AppViewModel, tm: Tmdb.Card?): Pair<Tmdb.Art?, Bool
 @Composable
 internal fun HeroPicture(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?) {
     val url = Tmdb.img(art?.bare, "w780") ?: Tmdb.img(tm?.poster, "w780") ?: t.poster
-    AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+    AsyncImage(url, null, Modifier.fillMaxSize().rise(zoom = true), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 0.8f to Color(0xB3050505), 1f to Color(0xF2050505))))
 }
 
@@ -1024,11 +1066,11 @@ private fun MyPage(vm: AppViewModel) {
             }
         }
         if (vm.movies == null && vm.series == null) { items(2) { SkeletonRow() }; return@NxPage }
-        if (cont.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(cont, key = { it.key }) { t -> ContinueCard(vm, t) { menu = t } } } }
+        if (cont.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } } }
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
         item("mine") { Box(Modifier.padding(top = 16.dp)) { RowTitle("La mia lista") } }
         if (mine.isEmpty()) item { NxText("Aggiungi film e serie con + dalla loro scheda.", 14, color = C.Text2, lines = 2, modifier = Modifier.padding(horizontal = edge)) }
-        items(mine.chunked(cols), key = { it.first().key }) { PosterLine(vm, it, cols) }
+        items(mine.chunked(cols), key = { it.first().key }) { Box(Modifier.animateItem()) { PosterLine(vm, it, cols) } }
     }
     menu?.let { TitleSheet(vm, it) { menu = null } }
     if (sheet) ProfileSheet(vm) { sheet = false }

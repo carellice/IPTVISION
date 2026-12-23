@@ -259,7 +259,12 @@ public static class TextHelpers
     /// Chiave per riconoscere lo stesso titolo pubblicato più volte: nome senza sigle di qualità,
     /// senza prefisso di lingua ("IT | ") e senza accenti o punteggiatura.
     /// </summary>
-    public static string VariantKey(string name)
+    public static string VariantKey(string name) => VariantKeys.GetOrAdd(name, BuildVariantKey);
+
+    // Una volta sola per nome: con migliaia di titoli rifarla a ogni clic bloccava la finestra.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> VariantKeys = new();
+
+    private static string BuildVariantKey(string name)
     {
         var words = Normalize(LangPrefix.Replace(name, "")).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(w => !QualityTags.Contains(w)).ToArray();

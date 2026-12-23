@@ -5,7 +5,7 @@ import { ChannelCard, ChannelLogo, DropMenu, LazyRow, Modal, Row, RoundButton, R
 import { AlertDialog, Artwork, Clickable, Empty, Icon, IconButton, Menu, MenuItem, ProgressLine, toast, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, categoryOf, channelsFor, closeCategory, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, playChannel, refreshAll, setGrid, setSort, sortOf, toggleFavorite, useApp,
+  app, categoryOf, channelsFor, closeCategory, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, pageScroll, playChannel, refreshAll, setGrid, setSort, sortOf, toggleFavorite, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, FAVORITES_ID, type Section, sortLabel, sortOptions } from '../lib/library.ts'
 
@@ -56,7 +56,6 @@ function ViewToggle({ section }: { section: Section }) {
 // --- Canali live -----------------------------------------------------------------------------------
 
 type Info = { ch: Channel; playlist: Channel[] }
-let liveScroll = 0
 
 export function LiveSection() {
   useApp()
@@ -86,13 +85,13 @@ function RefreshButton() {
 function LiveHome({ onInfo }: { onInfo: (ch: Channel, playlist: Channel[]) => void }) {
   const lib = app.live!
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (ref.current) ref.current.scrollTop = liveScroll }, [])
+  useEffect(() => { if (ref.current) ref.current.scrollTop = pageScroll.get('Live') ?? 0 }, [])
   const favs = useMemo(() => channelsFor(FAVORITES_ID), [lib, app.favorites, app.settings.sorts.Live])
   // On top the channel watched last, else a favorite, else the first with a programme on.
   const last = lib.items.find((c) => c.streamId === app.settings.lastStreamId)
   const top = last ?? favs[0] ?? lib.items.find((c) => guideOf(c)[0]) ?? lib.items[0]
   return (
-    <div ref={ref} data-page className="nx-page hero live" onScroll={(e) => { if (e.target === e.currentTarget) liveScroll = e.currentTarget.scrollTop }}>
+    <div ref={ref} data-page className="nx-page hero live" onScroll={(e) => { if (e.target === e.currentTarget) pageScroll.set('Live', e.currentTarget.scrollTop) }}>
       <div className="nx-title"><h1 className="dup">Canali live</h1><DropMenu label="Categorie" items={menuItems()} onPick={(id) => openCategory('Live', id)} /><div style={{ flex: 1 }} /><RefreshButton /></div>
       {top ? <LiveHero ch={top} playlist={favs.includes(top) ? favs : channelsFor(top.categoryId ?? ALL_ID)} last={top === last} onInfo={onInfo} /> : <Empty text="Nessun canale." />}
       {favs.length > 0 && <Row id="Live:fav" title="I tuoi canali preferiti" onAll={() => openCategory('Live', FAVORITES_ID)}>{favs.map((c) => <ChannelCard key={c.streamId} ch={c} playlist={favs} onInfo={onInfo} />)}</Row>}

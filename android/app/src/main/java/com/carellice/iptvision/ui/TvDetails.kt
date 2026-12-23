@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -79,7 +77,7 @@ import com.carellice.iptvision.data.Tmdb
 // Le schede sulla TV: colonna di comandi a sinistra, scena a destra; episodi, titoli simili e guida in una lista a destra.
 
 /** Un comando della colonna a sinistra: apre una pagina ([page]) o fa qualcosa. */
-private class Act(val label: String, val icon: ImageVector, val page: String? = null, val run: () -> Unit = {})
+private class Act(val label: String, val icon: ImageVector?, val page: String? = null, val mark: Boolean? = null, val run: () -> Unit = {})
 
 /** Una pagina con la lista a destra. [groups]: le voci a sinistra (stagioni), ognuna col suo elenco. */
 private class Side(val groups: List<Pair<String, String?>>, val start: Pair<Int, Int> = 0 to 0, val pitch: Dp = 142.dp, val empty: String, val items: (Int) -> List<Any>, val open: (Any) -> Unit)
@@ -109,7 +107,7 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
             Act(if (at > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow) { vm.playMovie(m) },
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) } else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", if (it) Icons.Default.Check else Icons.Default.Add) { vm.toggleMyList(m) } },
+            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it) { vm.toggleMyList(m) } },
             if (at > 0) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeMovieFromContinue(Entry(m, vm.movies?.items?.filter { it.variantKey == m.variantKey } ?: listOf(m))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -142,7 +140,7 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playEpisode(s, next!!, eps, fromStart = true) } else null,
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", if (it) Icons.Default.Check else Icons.Default.Add) { vm.toggleMyList(s) } },
+            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it) { vm.toggleMyList(s) } },
             if (vm.positions.lastEpisode(s.seriesId) != null) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -172,7 +170,7 @@ private fun TvChannel(vm: AppViewModel, front: Front, ch: Channel, playlist: Lis
             Act("Guarda in diretta", Icons.Default.PlayArrow) { vm.playChannel(ch, playlist) },
             Act("Guida TV", Icons.Outlined.CalendarMonth, "guide"),
             Act("Altri canali", Icons.Outlined.VideoLibrary, "more"),
-            Act(if (fav) "Rimuovi dai preferiti" else "Aggiungi ai preferiti", if (fav) Icons.Default.Check else Icons.Default.Add) { vm.toggleFavorite(ch) },
+            Act(if (fav) "Rimuovi dai preferiti" else "Aggiungi ai preferiti", null, mark = fav) { vm.toggleFavorite(ch) },
         ),
         sides = mapOf(
             "guide" to Side(listOf("Guida TV" to null), pitch = 98.dp, empty = "La guida di questo canale non è disponibile.", items = { guide }) { if (it == now) vm.playChannel(ch, playlist) },
@@ -229,7 +227,7 @@ private fun TvPlate(
                         cast?.ifBlank { null }?.let { NxText("Cast: $it", 12, color = Nx.Soft, modifier = Modifier.padding(top = 9.dp)) }
                         if (progress != null) Row(Modifier.padding(top = 14.dp).width(372.dp), verticalAlignment = Alignment.CenterVertically) { ProgressLine(progress.first, Modifier.weight(1f)); HSpace(12.dp); NxText(progress.second, 12, 600, Nx.Soft) }
                         VSpace(18.dp)
-                        acts.forEachIndexed { n, a -> Line(a.label, null, a.icon, n == i, 372.dp) }
+                        acts.forEachIndexed { n, a -> Line(a.label, null, a.icon, n == i, 372.dp, mark = a.mark) }
                     }
                 }
             }
@@ -245,7 +243,7 @@ private fun Logo(art: Tmdb.Art?, name: String, ready: Boolean, small: Boolean) =
 
 /** Una voce della colonna: pastiglia chiara se scelta, grigia se si è a destra. */
 @Composable
-private fun Line(label: String, sub: String?, icon: ImageVector?, on: Boolean, w: Dp, faded: Boolean = false) {
+private fun Line(label: String, sub: String?, icon: ImageVector?, on: Boolean, w: Dp, faded: Boolean = false, mark: Boolean? = null) {
     val k by animateFloatAsState(if (on) 1f else 0f, tween(130), label = "line")
     val ink = if (on && !faded) Color.Black else C.Text
     Row(
@@ -253,6 +251,7 @@ private fun Line(label: String, sub: String?, icon: ImageVector?, on: Boolean, w
             .semantics { if (on) { contentDescription = label; liveRegion = LiveRegionMode.Polite } },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) { ListMark(mark, 20.dp, ink); HSpace(12.dp) }
         if (icon != null) { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)); HSpace(12.dp) }
         NxText(label, 14, 600, ink, modifier = Modifier.weight(1f))
         if (sub != null) NxText(sub, 12, color = ink)

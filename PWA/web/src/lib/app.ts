@@ -242,7 +242,11 @@ export function back(): boolean {
   return false
 }
 
+/** Where each page was: found again coming back from a category or the player, forgotten on changing section. */
+export const pageScroll = new Map<Section, number>()
+
 export function setSection(s: Section) {
+  if (s !== app.section) pageScroll.clear()
   app.section = s
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
@@ -731,9 +735,12 @@ function setMyList(keys: string[], key: string, on: boolean) {
     queue({ op: 'myList', key: k, on }, true)
   }
   app.myList = next
-  app.positionsVersion++
   emit()
+  // The rows of the page under the card are rebuilt when the animation of the + is over.
+  clearTimeout(listTimer)
+  listTimer = setTimeout(() => { app.positionsVersion++; emit() }, 600)
 }
+let listTimer: ReturnType<typeof setTimeout> | undefined
 
 export function toggleMyList(item: Movie | Series) {
   const on = !inMyList(item)

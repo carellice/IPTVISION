@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, animate, motion } from 'framer-motion'
-import type { Channel } from '../../../shared/model.ts'
+import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
 import {
   addBackHandler, app, bestVariant, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp,
 } from '../lib/app.ts'
 import { type Title, type Tmdb, img, useArt, useLookup } from '../lib/tmdb.ts'
+import { haptic } from './motion.ts'
 import { Icon, type IconName, useWide } from './ui.tsx'
 
 // The pieces of the streaming look (netflix.css): 16:9 cards, the preview that grows out of a card, rows that turn page, the modal.
@@ -52,6 +53,23 @@ export function useNear<T extends HTMLElement>(margin = '400px') {
 
 export function RoundButton({ icon, title, onClick, play }: { icon: IconName; title: string; onClick: () => void; play?: boolean }) {
   return <button type="button" className={'nx-round' + (play ? ' play' : '')} title={title} aria-label={title} onClick={(e) => { e.stopPropagation(); onClick() }}><Icon name={icon} size={play ? 26 : 22} /></button>
+}
+
+/** The + that turns into a check, like Netflix: its two strokes rotate and stretch into place. */
+export function ListMark({ on, size = 22 }: { on: boolean; size?: number }) {
+  const t = { type: 'spring', stiffness: 320, damping: 19 } as const
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" style={{ flexShrink: 0, display: 'block' }} aria-hidden>
+      <motion.path initial={false} transition={t} animate={{ d: on ? 'M 4.2 12.8 L 9 17.6' : 'M 5 12 L 19 12' }} />
+      <motion.path initial={false} transition={t} animate={{ d: on ? 'M 9 17.6 L 20 6.6' : 'M 12 19 L 12 5' }} />
+    </svg>
+  )
+}
+
+export function ListButton({ item }: { item: Movie | Series }) {
+  const mine = inMyList(item)
+  const title = mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'
+  return <button type="button" className="nx-round" title={title} aria-label={title} onClick={(e) => { e.stopPropagation(); haptic(); toggleMyList(item) }}><ListMark on={mine} /></button>
 }
 
 /** An image that disappears if it can't be loaded, leaving what is under it. */
@@ -210,7 +228,6 @@ export function PreviewHost() {
 function TitlePreview({ p, box }: { p: Extract<Preview, { kind: 'title' }>; box: React.RefObject<HTMLDivElement | null> }) {
   const { t, tm } = p
   const it = t.entry.item
-  const mine = inMyList(it)
   const done = progressOf(t)
   const open = () => openTitle(t, box.current?.getBoundingClientRect())
   const tags = tm?.genres?.length ? tm.genres : t.kind === 'tv' && t.entry.item.genre ? t.entry.item.genre.split(/[,/]/).slice(0, 3).map((g) => g.trim()) : []
@@ -220,7 +237,7 @@ function TitlePreview({ p, box }: { p: Extract<Preview, { kind: 'title' }>; box:
       <div className="body">
         <div className="ctl">
           <RoundButton play icon="play_arrow" title="Riproduci" onClick={() => playTitle(t)} />
-          <RoundButton icon={mine ? 'check' : 'add'} title={mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'} onClick={() => toggleMyList(it)} />
+          <ListButton item={it} />
           {p.onLong && <RoundButton icon="close" title="Rimuovi dalla riga" onClick={() => { closePreview(); p.onLong?.() }} />}
           <div style={{ flex: 1 }} />
           <RoundButton icon="keyboard_arrow_down" title="Altre info" onClick={open} />

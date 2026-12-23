@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -105,7 +104,7 @@ internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open
             if (pc.videoSize.isNotEmpty()) { Badge(pc.videoSize); HSpace(8.dp) }
             if (live != null) {
                 val fav = live.channel.streamId in vm.favorites
-                NxIcon(if (fav) Icons.Default.Check else Icons.Default.Add, "Preferito") { onAny(); vm.toggleFavorite(live.channel) }
+                Box(Modifier.size(44.dp).tap(haptic = FirmHaptic) { onAny(); vm.toggleFavorite(live.channel) }.semantics { contentDescription = if (fav) "Togli dai preferiti" else "Aggiungi ai preferiti" }, Alignment.Center) { ListMark(fav, 26.dp) }
             }
             NxIcon(Icons.Outlined.LockOpen, "Blocca comandi", 24.dp, onClick = onLock)
         }

@@ -35,6 +35,8 @@ internal sealed partial class BrowseView
     }
 
     private static readonly Dictionary<string, double> Scrolls = [];
+    private Section? _scrollsOf;
+    private string? _lastKey;
     private static readonly Random Dice = new();
     /// <summary>Il titolo grande di ogni pagina: scelto una volta, cambia alla prossima apertura dell'app.</summary>
     private static readonly Dictionary<Section, string> HeroPick = [];
@@ -53,6 +55,8 @@ internal sealed partial class BrowseView
             _pages.Children.Clear();
             _page = null;
             _fixed = fixedPage;
+            _scrollsOf = s;
+            Scrolls.Clear();
             fixedPage.Margin = new Thickness(0, Head, 0, 0);
             _pages.Children.Add(fixedPage);
             Nx.FadeIn(fixedPage);
@@ -79,6 +83,10 @@ internal sealed partial class BrowseView
             _page.Blocks.Look(_page.Scroll.VerticalOffset - Head, H);
             return;
         }
+        // Una pagina nuova parte dall'alto; il punto si ritrova solo tornando da una categoria.
+        if (s != _scrollsOf) Scrolls.Clear();
+        else if (open && key != _lastKey) Scrolls.Remove(key);
+        (_scrollsOf, _lastKey) = (s, key);
         ClosePreview();
         var page = new Page(this, !open && s is not (Section.New or Section.MyList or Section.Search)) { Key = key };
         _page = page;

@@ -266,6 +266,36 @@ internal sealed class Glyph : FrameworkElement
     protected override HitTestResult? HitTestCore(PointHitTestParameters p) => null;
 }
 
+/// <summary>Il + che diventa spunta, come su Netflix: i due tratti ruotano e si allungano al loro posto.</summary>
+internal sealed class ListMark : FrameworkElement
+{
+    private static readonly DependencyProperty AtProperty = DependencyProperty.Register("At", typeof(double), typeof(ListMark),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public ListMark(bool on)
+    {
+        Width = Height = 22;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Center;
+        SetValue(AtProperty, on ? 1d : 0d);
+    }
+
+    public void Set(bool on) => BeginAnimation(AtProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromSeconds(.38)) { EasingFunction = new BackEase { Amplitude = .5, EasingMode = EasingMode.EaseOut } });
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var p = (double)GetValue(AtProperty);
+        var pen = new Pen(Nx.Text, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        Point At(double x, double y, double x1, double y1) => new(x + (x1 - x) * p, y + (y1 - y) * p);
+        dc.PushTransform(new ScaleTransform(Width / 24, Height / 24));
+        dc.DrawLine(pen, At(5, 12, 4.2, 12.8), At(19, 12, 9, 17.6));
+        dc.DrawLine(pen, At(12, 19, 9, 17.6), At(12, 5, 20, 6.6));
+        dc.Pop();
+    }
+
+    protected override HitTestResult? HitTestCore(PointHitTestParameters p) => null;
+}
+
 /// <summary>Un riquadro che si può premere: mouse, Invio e Spazio, col nome per i lettori dello schermo.</summary>
 internal sealed class Tap : Border
 {

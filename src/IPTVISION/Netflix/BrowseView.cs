@@ -390,9 +390,21 @@ internal sealed partial class BrowseView : Grid
     /// <summary>+ e spunta: cambiano sul posto, senza aspettare la pagina.</summary>
     private static Tap Toggle(Func<bool> on, string add, string remove, Action toggle)
     {
+        var now = on();
+        var mark = new ListMark(now);
         Tap b = null!;
-        b = Nx.Round(on() ? "check" : "add", on() ? remove : add, () => { toggle(); ((Glyph)b.Child).Icon = on() ? "check" : "add"; });
-        b.ToolTip = on() ? remove : add;
+        b = Nx.Round("add", now ? remove : add, () =>
+        {
+            now = !now;
+            mark.Set(now);
+            b.ToolTip = now ? remove : add;
+            // Salvare e rifare la pagina pesa: si aspetta che l'animazione sia finita.
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            wait.Tick += (_, _) => { wait.Stop(); toggle(); };
+            wait.Start();
+        });
+        b.Child = mark;
+        b.ToolTip = now ? remove : add;
         return b;
     }
 

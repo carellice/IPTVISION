@@ -1,5 +1,7 @@
 package com.carellice.iptvision.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -52,6 +53,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import coil.compose.AsyncImage
 import com.carellice.iptvision.ALL_ID
 import com.carellice.iptvision.AppViewModel
@@ -68,7 +73,7 @@ import com.carellice.iptvision.data.Tmdb
 private fun Frame(vm: AppViewModel, back: String?, scene: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
     if (wide) {
         // Sul tablet: pannello al centro, dietro la scena sfocata; si chiude con la X o toccando fuori.
-        Box(Modifier.fillMaxSize().tap { vm.back() }) {
+        Box(Modifier.fillMaxSize().tap(plain = true) { vm.back() }) {
             AsyncImage(back, null, Modifier.fillMaxSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.4f)
         }
         Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 18.dp), Alignment.TopCenter) {
@@ -94,7 +99,7 @@ private fun Frame(vm: AppViewModel, back: String?, scene: @Composable () -> Unit
 @Composable
 private fun Scene(tm: Tmdb.Card?, poster: String?, initials: String, onPlay: () -> Unit) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).tap(onClick = onPlay), Alignment.Center) {
-        Artwork(Tmdb.img(tm?.backdrop, "w1280") ?: poster, initials, Modifier.fillMaxSize(), fontSize = 30)
+        Artwork(Tmdb.img(tm?.backdrop, "w1280") ?: poster, initials, Modifier.fillMaxSize().rise(zoom = true), fontSize = 30)
         PlayRing(56.dp)
     }
 }
@@ -127,19 +132,35 @@ private fun Action(icon: ImageVector, text: String, onClick: () -> Unit) = Colum
     Icon(icon, null, tint = C.Text, modifier = Modifier.size(28.dp)); VSpace(5.dp); NxText(text, 11, color = C.Text2)
 }
 
-/** Le schede sotto la trama: la barretta oro sta sopra quella aperta. */
+/** + e spunta. Legge lo stato qui dentro ([on]): al tocco si ridisegna solo il segno, non la scheda. */
+@Composable
+private fun MarkAction(text: String, on: () -> Boolean, onClick: () -> Unit) {
+    val now = on()
+    Column(Modifier.width(96.dp).tap(haptic = FirmHaptic, onClick = onClick).semantics { stateDescription = if (now) "Aggiunto" else "Non aggiunto" }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ListMark(now, 28.dp); VSpace(5.dp); NxText(text, 11, color = C.Text2)
+    }
+}
+
+/** Le schede sotto la trama: la barretta oro sta sopra quella aperta e ci scorre. */
 @Composable
 private fun Tabs(names: List<String>, at: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).drawBehind { drawRect(Nx.Line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = 10.dp), Arrangement.spacedBy(22.dp)) {
+    val spots = remember { mutableStateMapOf<Int, Pair<Float, Float>>() } // inizio e larghezza di ogni scheda
+    val pos by animateFloatAsState(at.toFloat(), tween(260, easing = Nx.Ease), label = "tab")
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).drawBehind { drawRect(Nx.Line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = 10.dp).drawBehind {
+        val a = spots[pos.toInt()] ?: return@drawBehind
+        val b = spots[pos.toInt() + 1] ?: a
+        val k = pos - pos.toInt()
+        drawRect(C.Accent, Offset(a.first + (b.first - a.first) * k, 0f), Size(a.second + (b.second - a.second) * k, 4.dp.toPx()))
+    }, Arrangement.spacedBy(22.dp)) {
         names.forEachIndexed { i, n ->
-            Box(Modifier.tap { onPick(i) }.drawBehind { if (i == at) drawRect(C.Accent, Offset.Zero, Size(size.width, 4.dp.toPx())) }.padding(vertical = 14.dp)) { NxText(n, 14, 700, if (i == at) C.Text else C.Text2) }
+            Box(Modifier.onPlaced { spots[i] = it.positionInParent().x to it.size.width.toFloat() }.tap { onPick(i) }.padding(vertical = 14.dp)) { NxText(n, 14, 700, if (i == at) C.Text else C.Text2) }
         }
     }
 }
 
 private fun LazyListScope.similar(vm: AppViewModel, l: List<Title>) {
     if (l.isEmpty()) item { NxText("Nessun titolo simile nella lista.", 14, color = C.Text2, modifier = Modifier.padding(12.dp)) }
-    items(l.chunked(3), key = { "sim" + it.first().key }) { PosterLine(vm, it, side = 10.dp) }
+    items(l.chunked(3), key = { "sim" + it.first().key }) { Box(Modifier.animateItem(placementSpec = null)) { PosterLine(vm, it, side = 10.dp) } }
 }
 
 @Composable
@@ -157,7 +178,7 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
     val more = remember(vm.movies, m.key) { vm.moviesFor(m.categoryId ?: ALL_ID).filter { it.item.variantKey != m.variantKey }.take(45).map { it.title() } }
     Frame(vm, Tmdb.img(tm?.backdrop, "w300") ?: m.poster, { Scene(tm, m.poster ?: Tmdb.img(tm?.poster, "w500"), m.initials) { vm.playMovie(m) } }) {
         item("head") {
-            Column {
+            Column(Modifier.rise(90)) {
                 NxText(m.name, 26, 700, lines = 3, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.15f)
                 Meta(info?.year ?: m.year ?: tm?.year, m.rating, info?.duration, m.name, info?.tech?.resolution)
                 Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { vm.playMovie(m) } }) { DownloadButton(vm, m.key, modifier = it.height(if (wide) 40.dp else 48.dp)) { vm.downloadMovie(m) } }
@@ -165,8 +186,7 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
                 (info?.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 12, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast, "Regia di" to info?.director)
                 Row {
-                    val mine = vm.inMyList(m)
-                    Action(if (mine) Icons.Default.Check else Icons.Default.Add, "La mia lista") { vm.toggleMyList(m) }
+                    MarkAction("La mia lista", { vm.inMyList(m) }) { vm.toggleMyList(m) }
                     if (resume > 0) Action(Icons.Default.Replay, "Dall'inizio") { vm.playMovie(m, fromStart = true) }
                     Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(m) }
                 }
@@ -209,7 +229,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
     val resume = next?.let { vm.positions.resumeMs(it.key) } ?: 0L
     Frame(vm, Tmdb.img(tm?.backdrop, "w300") ?: s.cover, { Scene(tm, s.cover ?: Tmdb.img(tm?.poster, "w500"), s.initials) { play() } }) {
         item("head") {
-            Column {
+            Column(Modifier.rise(90)) {
                 NxText(s.name, 26, 700, lines = 3, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.15f)
                 Meta(info?.year ?: s.year ?: tm?.year, s.rating, if (seasons.size > 1) "${seasons.size} stagioni" else if (episodes.isNotEmpty()) "${episodes.size} episodi" else null, s.name)
                 if (next != null) Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { play() } }) {
@@ -223,8 +243,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 (next?.plot?.ifBlank { null } ?: info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast)
                 Row {
-                    val mine = vm.inMyList(s)
-                    Action(if (mine) Icons.Default.Check else Icons.Default.Add, "La mia lista") { vm.toggleMyList(s) }
+                    MarkAction("La mia lista", { vm.inMyList(s) }) { vm.toggleMyList(s) }
                     Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
                     val missing = shown.filter { vm.downloads.get(it.key) == null }
                     if (missing.isNotEmpty()) Action(Icons.Outlined.FileDownload, "Scarica stagione") { missing.forEach { vm.downloadEpisode(s, it) } }
@@ -243,7 +262,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 if (info == null || episodes.isEmpty()) item {
                     if (vm.seriesInfoLoading) Loading("Caricamento episodi…", Modifier.fillMaxWidth().padding(30.dp)) else NxText(if (info == null) "Episodi non disponibili." else "Nessun episodio.", 14, color = C.Text2, modifier = Modifier.padding(10.dp))
                 }
-                items(shown, key = { it.id }) { EpisodeItem(vm, s, it, episodes, tm) }
+                items(shown, key = { it.id }) { Box(Modifier.animateItem(placementSpec = null)) { EpisodeItem(vm, s, it, episodes, tm) } }
             }
             1 -> similar(vm, more)
             else -> item { Info("Trama" to (info?.plot ?: s.plot), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)) }
@@ -288,7 +307,7 @@ internal fun PhoneChannel(vm: AppViewModel, ch: Channel, playlist: List<Channel>
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).tap(onClick = play), Alignment.Center) { ChannelArt(ch, Modifier.fillMaxSize(), 30); Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) { PlayRing(44.dp) } }
     }) {
         item("head") {
-            Column {
+            Column(Modifier.rise(90)) {
                 NxText(now?.title ?: ch.name, 26, 700, lines = 3, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.15f)
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     LiveDot(); NxText("   " + listOfNotNull(ch.name, now?.timeRange).joinToString("   "), 14, color = C.Text2)
@@ -297,8 +316,7 @@ internal fun PhoneChannel(vm: AppViewModel, ch: Channel, playlist: List<Channel>
                 if (now != null) Left(now.progressAt(System.currentTimeMillis() / 1000), "Finisce alle ${TextHelpers.clock(now.stop)}")
                 now?.description?.ifBlank { null }?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp), lineHeight = 1.4f) }
                 Row {
-                    val fav = ch.streamId in vm.favorites
-                    Action(if (fav) Icons.Default.Check else Icons.Default.Add, "Preferiti") { vm.toggleFavorite(ch) }
+                    MarkAction("Preferiti", { ch.streamId in vm.favorites }) { vm.toggleFavorite(ch) }
                 }
                 Tabs(listOf("Guida TV", "Altri canali"), tab) { tab = it }
             }
