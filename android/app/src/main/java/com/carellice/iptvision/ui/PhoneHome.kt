@@ -876,23 +876,26 @@ private fun ChannelsRow(vm: AppViewModel, title: String, list: List<Channel>, id
 private fun now() = System.currentTimeMillis() / 1000
 
 @Composable
-internal fun ChannelCard(vm: AppViewModel, ch: Channel, playlist: List<Channel>, modifier: Modifier = Modifier.width(if (wide) 225.dp else 168.dp)) {
+internal fun ChannelCard(vm: AppViewModel, ch: Channel, playlist: List<Channel>, modifier: Modifier = Modifier.width(if (wide) 225.dp else 168.dp), nameFirst: Boolean = false) {
     @Suppress("UNUSED_VARIABLE") val tick = vm.epgVersion
     val now = vm.epg.nowNext(ch).first
     // Toccando parte il canale, tenendo premuto si apre la sua scheda.
     Column(modifier.tap({ vm.push(Screen.ChannelDetail(ch, playlist)) }) { vm.playChannel(ch, playlist) }) {
         ChannelArt(ch, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(PosterShape)) { if (now != null) ProgressLine(now.progressAt(now()), Modifier.align(Alignment.BottomCenter).fillMaxWidth()) }
-        NxText(now?.title ?: ch.name, 13, 600, modifier = Modifier.padding(top = 6.dp))
-        NxText(if (now != null) ch.name else "In diretta", 12, color = C.Text2)
+        val (a, b) = if (nameFirst || now == null) ch.name to (now?.title ?: "In diretta") else now.title to ch.name
+        NxText(a, 13, 600, modifier = Modifier.padding(top = 6.dp))
+        NxText(b, 12, color = C.Text2)
     }
 }
 
 @Composable
-internal fun ChannelArt(ch: Channel, modifier: Modifier, size: Int = 18, over: @Composable BoxScope.() -> Unit = {}) {
+internal fun ChannelArt(ch: Channel, modifier: Modifier, size: Int = 18, named: Boolean = false, over: @Composable BoxScope.() -> Unit = {}) {
     Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF2E281A), Color(0xFF14110B)))), Alignment.Center) {
         var ok by remember(ch.logo) { mutableStateOf(!ch.logo.isNullOrBlank()) }
         if (ok) AsyncImage(ch.logo, null, Modifier.fillMaxSize(0.6f), contentScale = ContentScale.Fit, onError = { ok = false })
-        else NxText(ch.name, size, 700, lines = 2, align = TextAlign.Center, modifier = Modifier.padding(10.dp))
+        // Dal solo logo non sempre si capisce che canale è.
+        if (ok && named) NxText(ch.name, 12, 600, lines = 2, align = TextAlign.Center, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 7.dp))
+        if (!ok) NxText(ch.name, size, 700, lines = 2, align = TextAlign.Center, modifier = Modifier.padding(10.dp))
         over()
     }
 }
@@ -1033,6 +1036,9 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             )
             if (q.isEmpty()) NxIcon(Icons.Outlined.Mic, "Ricerca vocale", 26.dp, Nx.Soft, onVoiceSearch) else NxIcon(Icons.Default.Close, "Cancella ricerca", 26.dp, Nx.Soft) { vm.setQuery("") }
         }
+        LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            items(com.carellice.iptvision.SearchScope.entries) { s -> Pill(s.label, s == scope) { vm.changeScope(s) } }
+        }
         if (q.isBlank()) {
             LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1), contentPadding = PaddingValues(top = 14.dp, bottom = navSpace())) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Column {
@@ -1046,9 +1052,6 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             }
             return@Column
         }
-        LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-            items(com.carellice.iptvision.SearchScope.entries) { s -> Pill(s.label, s == scope) { vm.changeScope(s) } }
-        }
         val titles = remember(results) { results.movies.map { it.title() } + results.series.map { it.title() } }
         LazyVerticalGrid(GridCells.Fixed(columns), contentPadding = PaddingValues(start = edge, end = edge, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             fun full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
@@ -1057,7 +1060,7 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                     items(results.categories) { c -> Chip(c.name) { vm.openCategoryHit(c) } }
                 }
             }
-            if (results.channels.isNotEmpty()) full { Box(Modifier.bleed()) { NxRow("Canali live") { items(results.channels, key = { it.streamId }) { ChannelCard(vm, it, results.channels) } } } }
+            if (results.channels.isNotEmpty()) full { Box(Modifier.bleed()) { NxRow("Canali live") { items(results.channels, key = { it.streamId }) { ChannelCard(vm, it, results.channels, nameFirst = true) } } } }
             if (titles.isNotEmpty()) full { Box(Modifier.bleed().padding(top = 14.dp)) { RowTitle("Film e TV") } }
             gridItems(titles, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
             full {

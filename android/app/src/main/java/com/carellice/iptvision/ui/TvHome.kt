@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Mic
@@ -567,10 +568,10 @@ private fun ShelfRow(vm: AppViewModel, s: Shelf, col: Int, on: Boolean, framed: 
 }
 
 @Composable
-internal fun PosterFace(vm: AppViewModel, o: Any) {
+internal fun PosterFace(vm: AppViewModel, o: Any, named: Boolean = false) {
     when (o) {
         is Title -> { val tm = rememberTmdb(vm, o.kind, o.name, o.year, o.tmdb, enabled = o.poster == null); Artwork(o.poster ?: Tmdb.img(tm?.poster), o.name, Modifier.fillMaxSize(), fontSize = 14) }
-        is Channel -> ChannelArt(o, Modifier.fillMaxSize(), 16)
+        is Channel -> ChannelArt(o, Modifier.fillMaxSize(), 16, named)
         else -> Column(Modifier.fillMaxSize().background(Nx.Bar), Arrangement.Center, Alignment.CenterHorizontally) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = C.Text, modifier = Modifier.size(30.dp)); VSpace(10.dp); NxText("Vedi tutto", 14, 600) }
     }
 }
@@ -653,8 +654,12 @@ internal fun gridStep(k: Key, at: Int, cols: Int, count: Int): Int? = when (k) {
 }
 
 @Composable
-private fun TopPill(text: String, on: Boolean) =
-    Box(Modifier.height(27.dp).clip(CircleShape).background(if (on) C.Text else Color(0x40FFFAF0)).padding(horizontal = 14.dp), Alignment.Center) { NxText(text, 12, 600, if (on) Color.Black else C.Text) }
+private fun TopPill(text: String, on: Boolean, picked: Boolean = false) =
+    Row(Modifier.height(27.dp).clip(CircleShape).background(if (on) C.Text else Color(0x40FFFAF0)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        val ink = if (on) Color.Black else C.Text
+        if (picked) { Icon(Icons.Default.Check, "Scelto", tint = ink, modifier = Modifier.size(15.dp)); HSpace(5.dp) }
+        NxText(text, 12, 600, ink)
+    }
 
 /** Pagina con titolo, ordinamento e griglia. */
 @Composable
@@ -782,9 +787,13 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
     // Una lettera alla volta: si cerca quando ci si ferma.
     var asked by remember { mutableStateOf(q) }
     LaunchedEffect(q) { if (q.isNotBlank()) delay(300); asked = q }
-    val results = remember(asked, vm.live, vm.movies, vm.series) { vm.search(asked, SearchScope.All) }
-    val list: List<Any> = remember(results, asked, cat.charts, cat.recent) {
-        if (asked.isBlank()) (cat.charts.flatMap { it.second } + cat.recent).distinctBy { it.key }.take(40)
+    val scope = vm.searchScope
+    val results = remember(asked, scope, vm.live, vm.movies, vm.series) { vm.search(asked, scope) }
+    val list: List<Any> = remember(results, asked, scope, cat.charts, cat.recent, vm.live) {
+        if (asked.isBlank()) when (scope) {
+            SearchScope.Channels -> vm.channelsFor(ALL_ID).take(40)
+            else -> (cat.charts.flatMap { it.second } + cat.recent).distinctBy { it.key }.filter { scope == SearchScope.All || (it.kind == Tmdb.Kind.Movie) == (scope == SearchScope.Movies) }.take(40)
+        }
         else results.channels.take(4) + results.movies.map { it.title() } + results.series.map { it.title() } + results.channels.drop(4)
     }
     val tips: List<Pair<String, () -> Unit>> = remember(results, asked, cat.cats, vm.live) {
@@ -792,13 +801,15 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
             cat.cats.map { c -> c.name to { vm.section = Section.Discover; vm.openCategory(Section.Discover, "${if (c.film) "m" else "s"}:${c.id}") } }
         else results.categories.map { c -> c.name to { vm.openCategoryHit(c) } } + results.channels.take(12).map { c -> c.name to { vm.setQuery(c.name) } }
     }
-    // zona 0: tasti (0..2 la fila in alto: spazio, cancella, voce), 1: suggerimenti, 2: risultati
+    val channels = remember(list) { list.filterIsInstance<Channel>() }
+    // zona 0: tasti (0..2 la fila in alto: spazio, cancella, voce), 1: suggerimenti, 2: risultati, 3: cosa cercare
     var zone by remember { mutableIntStateOf(0) }
     var kr by remember { mutableIntStateOf(1) }
     var kc by remember { mutableIntStateOf(0) }
-    var tip by remember(asked) { mutableIntStateOf(0) }
-    var at by remember(asked) { mutableIntStateOf(TvMemory.col["search|$asked"] ?: 0) }
-    LaunchedEffect(at) { TvMemory.col["search|$asked"] = at }
+    var sc by remember { mutableIntStateOf(scope.ordinal) }
+    var tip by remember(asked, scope) { mutableIntStateOf(0) }
+    var at by remember(asked, scope) { mutableIntStateOf(TvMemory.col["search|$scope|$asked"] ?: 0) }
+    LaunchedEffect(at) { TvMemory.col["search|$scope|$asked"] = at }
     if (zone == 2 && list.isEmpty() || zone == 1 && tips.isEmpty()) zone = 0
     SideEffect {
         if (active) front.pad = Pad(
@@ -808,7 +819,7 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
                         Key.DirectionUp -> if (kr == 0) false else { if (kr == 1) kc /= 2; kr--; true }
                         Key.DirectionDown -> { if (kr == 6) { if (tips.isNotEmpty()) zone = 1 } else { if (kr == 0) kc *= 2; kr++ }; true }
                         Key.DirectionLeft -> { if (kc > 0) kc--; true }
-                        Key.DirectionRight -> { if (kc < (if (kr == 0) 2 else 5)) kc++ else if (list.isNotEmpty()) zone = 2; true }
+                        Key.DirectionRight -> { if (kc < (if (kr == 0) 2 else 5)) kc++ else zone = if (list.isNotEmpty()) 2 else 3; true }
                         Key.Back -> if (q.isNotEmpty()) { vm.setQuery(""); true } else false
                         else -> false
                     }
@@ -819,9 +830,16 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
                         Key.Back -> { zone = 0; true }
                         else -> true
                     }
+                    3 -> when (k) {
+                        Key.DirectionLeft -> { if (sc > 0) sc-- else zone = 0; true }
+                        Key.DirectionRight -> { if (sc < SearchScope.entries.lastIndex) sc++; true }
+                        Key.DirectionDown -> { if (list.isNotEmpty()) zone = 2; true }
+                        Key.Back -> { zone = 0; true }
+                        else -> false
+                    }
                     else -> when (k) {
                         Key.Back -> { zone = 0; true }
-                        else -> { val n = gridStep(k, at, 4, list.size); if (n != null) { at = n; true } else if (k == Key.DirectionLeft) { zone = 0; true } else false }
+                        else -> { val n = gridStep(k, at, 4, list.size); if (n != null) { at = n; true } else if (k == Key.DirectionLeft) { zone = 0; true } else if (k == Key.DirectionUp) { sc = scope.ordinal; zone = 3; true } else false }
                     }
                 }
             },
@@ -829,11 +847,12 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
                 when (zone) {
                     0 -> if (kr == 0) when (kc) { 0 -> if (q.isNotEmpty() && !q.endsWith(" ")) vm.setQuery("$q "); 1 -> vm.setQuery(q.dropLast(1)); else -> onVoiceSearch() } else vm.setQuery(q + Keys[(kr - 1) * 6 + kc])
                     1 -> tips.getOrNull(tip)?.second?.invoke()
-                    else -> when (val o = list.getOrNull(at)) { is Title -> vm.openTitle(o); is Channel -> vm.playChannel(o, results.channels) }
+                    3 -> vm.changeScope(SearchScope.entries[sc])
+                    else -> when (val o = list.getOrNull(at)) { is Title -> vm.openTitle(o); is Channel -> vm.playChannel(o, channels) }
                 }
             },
             // OK tenuto premuto: su cancella svuota la ricerca, su un canale apre la sua scheda.
-            hold = if (zone == 0 && kr == 0 && kc == 1) ({ vm.setQuery("") }) else if (zone == 2) (list.getOrNull(at) as? Channel)?.let { c -> { vm.push(Screen.ChannelDetail(c, results.channels)) } } else null,
+            hold = if (zone == 0 && kr == 0 && kc == 1) ({ vm.setQuery("") }) else if (zone == 2) (list.getOrNull(at) as? Channel)?.let { c -> { vm.push(Screen.ChannelDetail(c, channels)) } } else null,
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -854,15 +873,16 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
                 Box(Modifier.offset { IntOffset(0, (36.dp * (i - tp)).roundToPx()) }.fillMaxWidth().height(34.dp).clip(CircleShape).background(if (on) C.Text else Color.Transparent).padding(horizontal = 18.dp), Alignment.CenterStart) { NxText(tips[i].first, 14, 600, if (on) Color.Black else Nx.Soft) }
             }
         }
-        Row(Modifier.offset(286.dp, 58.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.offset(286.dp, 58.dp).width(330.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
             if (q.isEmpty()) NxText("Ricerche suggerite", 18, 500) else { Icon(Icons.Outlined.Search, null, tint = C.Text, modifier = Modifier.size(17.dp)); HSpace(9.dp); NxText(q, 18, 500) }
         }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 57.dp, end = Tv.Edge), Arrangement.spacedBy(6.dp)) { SearchScope.entries.forEachIndexed { i, s -> TopPill(s.label, zone == 3 && i == sc && !away, s == scope) } }
         if (q != asked || vm.moviesLoading || vm.seriesLoading) CircularProgressIndicator(Modifier.offset(590.dp, 270.dp).size(30.dp), color = C.Accent, strokeWidth = 3.dp)
         else if (list.isEmpty()) NxText("Nessun risultato per \"$q\".", 15, color = C.Text2, modifier = Modifier.offset(286.dp, 100.dp))
-        if (q == asked) key(asked) {
-            TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it) } }
+        if (q == asked) key(asked, scope) {
+            TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it, named = true) } }
         }
-        val said = when (zone) { 0 -> if (kr == 0) listOf("Spazio", "Cancella", "Ricerca vocale")[kc] else "${Keys[(kr - 1) * 6 + kc]}"; 1 -> tips.getOrNull(tip)?.first; else -> when (val o = list.getOrNull(at)) { is Title -> o.name; is Channel -> o.name; else -> null } }
+        val said = when (zone) { 0 -> if (kr == 0) listOf("Spazio", "Cancella", "Ricerca vocale")[kc] else "${Keys[(kr - 1) * 6 + kc]}"; 1 -> tips.getOrNull(tip)?.first; 3 -> SearchScope.entries[sc].label; else -> when (val o = list.getOrNull(at)) { is Title -> o.name; is Channel -> o.name; else -> null } }
         if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite })
     }
 }

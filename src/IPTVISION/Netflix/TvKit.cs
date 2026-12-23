@@ -135,9 +135,18 @@ internal static class Tv
     public static string NameOf(object? o) => o switch { Title t => t.Name, Channel c => c.Name, Episode e => e.DisplayTitle, Programme p => p.Title, SeeAll => "Vedi tutto", _ => "" };
 
     /// <summary>La locandina di un riquadro; per un canale il logo, per l'ultimo la freccia.</summary>
-    public static FrameworkElement Face(object o, double w, double h, double size = 14)
+    public static FrameworkElement Face(object o, double w, double h, double size = 14, bool named = false)
     {
-        if (o is Channel c) return ChannelArt(c, w, h, size + 2);
+        if (o is Channel c)
+        {
+            var art = ChannelArt(c, w, h, size + 2);
+            if (!named) return art;
+            // Dal solo logo non sempre si capisce che canale è.
+            var label = Nx.T(c.Name, 12, FontWeights.SemiBold, line: 15, clamp: 2);
+            label.TextAlignment = TextAlignment.Center;
+            art.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Background = Nx.B("#99000000"), Padding = new Thickness(8, 7, 8, 7), Child = label });
+            return art;
+        }
         if (o is not Title t)
         {
             var g = Nx.Column(new Glyph("arrow_forward", 30), T("Vedi tutto", 14, 600, top: 10));

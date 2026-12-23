@@ -676,7 +676,10 @@ internal sealed class TvSearch : TvPage
     private List<(string Name, Action Run)> _tips = [];
     private TvColumn? _tipList;
     private TvGrid? _grid;
-    private int _zone, _kr = 1, _kc, _tip; // zona 0: tasti (riga 0: spazio, cancella, voce), 1: suggerimenti, 2: risultati
+    private int _zone, _kr = 1, _kc, _tip; // zona 0: tasti (riga 0: spazio, cancella, voce), 1: suggerimenti, 2: risultati, 3: cosa cercare
+    private static readonly (SearchScope Scope, string Name)[] Scopes = [(SearchScope.All, "Tutto"), (SearchScope.Channels, "Canali"), (SearchScope.Movies, "Film"), (SearchScope.Series, "Serie")];
+    private readonly List<Choice> _scopes = [];
+    private int _sc;
 
     public TvSearch(TvView v, Action voice) : base(v)
     {
@@ -721,7 +724,8 @@ internal sealed class TvSearch : TvPage
     }
 
     private string Asked => Vm.SearchText;
-    private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault("search|" + Asked), 0, Math.Max(0, _list.Count - 1)); set => Tv.Col["search|" + Asked] = value; }
+    private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault(Memory), 0, Math.Max(0, _list.Count - 1)); set => Tv.Col[Memory] = value; }
+    private string Memory => $"search|{Vm.SearchScope}|{Asked}";
 
     private TextBlock? _head;
     private void Head() { if (_head != null) _head.Text = _box.Text.Length == 0 ? "Ricerche suggerite" : _box.Text; }
@@ -733,7 +737,9 @@ internal sealed class TvSearch : TvPage
         var channels = hits.Select(h => h.Item).OfType<Channel>().ToList();
         if (blank)
         {
-            _list = (Vm.Charts ?? []).SelectMany(c => c.Titles).Concat(Vm.HasMovies ? Vm.RecentMovies(40) : []).DistinctBy(t => t.Key).Take(40).ToList();
+            _list = Vm.SearchScope == SearchScope.Channels ? Vm.ChannelsOf(null).Take(40).ToList<object>()
+                : (Vm.Charts ?? []).SelectMany(c => c.Titles).Concat(Vm.HasMovies ? Vm.RecentMovies(40) : []).DistinctBy(t => t.Key)
+                    .Where(t => Vm.SearchScope == SearchScope.All || t.IsSeries == (Vm.SearchScope == SearchScope.Series)).Take(40).ToList();
             _tips = [("Cosa guardo?", () => V.Quiz(false)), ("Mi sento fortunato", () => V.Quiz(true)), ("Tutti i canali", () => V.OpenCategory(LibraryMode.Live, CategoryItem.AllId))];
             var (m, s) = (Vm.CategoriesOf(LibraryMode.Movies), Vm.CategoriesOf(LibraryMode.Series));
             for (var i = 0; i < Math.Max(m.Count, s.Count); i++)
@@ -756,11 +762,16 @@ internal sealed class TvSearch : TvPage
         _tipList = new TvColumn(_tips.Count, 36, 3, 0, i => new Choice(Tv.T(_tips[i].Name, 14, 600), 34, 17, pad: 18, width: 216).Tap(() => { (_zone, _tip) = (1, i); Sync(); Ok(); })) { Width = 216, Height = Tv.H - 308 };
         _side.Children.Add(_tipList);
         _right.Children.Clear();
-        _head = Tv.T(null, 18, 500, width: Tv.W - 330);
+        _head = Tv.T(null, 18, 500, width: Tv.W - 630);
         Head();
         _right.Children.Add(_head.At(286, 58));
+        _scopes.Clear();
+        _scopes.AddRange(Scopes.Select((s, i) => Choice.Pill(s.Name, s.Scope == Vm.SearchScope ? "check" : null, 27, 12).Tap(() => { (_zone, _sc) = (3, i); Ok(); })));
+        var scopes = Nx.Row(6, [.. _scopes]);
+        scopes.HorizontalAlignment = HorizontalAlignment.Right;
+        _right.Children.Add(new Grid { Width = 300, Children = { scopes } }.At(Tv.W - Tv.Edge - 300, 57));
         var cols = (int)((Tv.W - 286) / 158);
-        _grid = new TvGrid(_list, At, cols, 153, 207, 212, o => new Border { Clip = Nx.Rounded(153, 207, 5), Child = Tv.Face(o, 153, 207) }, i => { var same = _zone == 2 && i == At; _zone = 2; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - 286, Height = Tv.H - 88 };
+        _grid = new TvGrid(_list, At, cols, 153, 207, 212, o => new Border { Clip = Nx.Rounded(153, 207, 5), Child = Tv.Face(o, 153, 207, named: true) }, i => { var same = _zone == 2 && i == At; _zone = 2; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - 286, Height = Tv.H - 88 };
         _cols = cols;
         _right.Children.Add(_grid.At(286, 88));
         var busy = Vm.IsSearchCatalogLoading || (blank && Vm.Charts == null && Vm.MoviesLoading);
@@ -779,6 +790,7 @@ internal sealed class TvSearch : TvPage
         for (var r = 0; r < _keys.Length; r++) for (var c = 0; c < _keys[r].Length; c++) Light(_keys[r][c], Active && _zone == 0 && r == _kr && c == _kc);
         _tipList?.Set(_tip, Active && _zone == 1);
         _grid?.Set(At, Active && _zone == 2);
+        for (var i = 0; i < _scopes.Count; i++) _scopes[i].Set(Active && _zone == 3 && i == _sc);
         if (!Active)
         {
             if (_box.IsKeyboardFocused) Keyboard.Focus(Window.GetWindow(this));
@@ -789,6 +801,7 @@ internal sealed class TvSearch : TvPage
         {
             0 => _kr == 0 ? new[] { "Spazio", "Cancella", "Ricerca vocale" }[_kc] : Keys[(_kr - 1) * 6 + _kc].ToString(),
             1 => _tips[_tip].Name,
+            3 => Scopes[_sc].Name,
             _ => Tv.NameOf(_list.ElementAtOrDefault(At)),
         });
     }
@@ -804,7 +817,7 @@ internal sealed class TvSearch : TvPage
                     case Key.Up: if (_kr == 0) return false; if (_kr == 1) _kc /= 2; _kr--; break;
                     case Key.Down: if (_kr == 6) { if (_tips.Count > 0) _zone = 1; } else { if (_kr == 0) _kc *= 2; _kr++; } break;
                     case Key.Left: if (_kc > 0) _kc--; break;
-                    case Key.Right: if (_kc < _keys[_kr].Length - 1) _kc++; else if (_list.Count > 0) _zone = 2; break;
+                    case Key.Right: if (_kc < _keys[_kr].Length - 1) _kc++; else _zone = _list.Count > 0 ? 2 : 3; break;
                     default: if (_box.Text.Length == 0) return false; Write(""); break;
                 }
                 break;
@@ -817,10 +830,21 @@ internal sealed class TvSearch : TvPage
                     case Key.Escape: _zone = 0; break;
                 }
                 break;
+            case 3:
+                switch (k)
+                {
+                    case Key.Left: if (_sc > 0) _sc--; else _zone = 0; break;
+                    case Key.Right: if (_sc < Scopes.Length - 1) _sc++; break;
+                    case Key.Down: if (_list.Count > 0) _zone = 2; break;
+                    case Key.Escape: _zone = 0; break;
+                    default: used = false; break;
+                }
+                break;
             default:
                 if (k == Key.Escape) _zone = 0;
                 else if (Tv.Step(k, At, _cols, _list.Count) is { } n) At = n;
                 else if (k == Key.Left) _zone = 0;
+                else if (k == Key.Up) (_zone, _sc) = (3, Array.FindIndex(Scopes, s => s.Scope == Vm.SearchScope));
                 else used = false;
                 break;
         }
@@ -837,6 +861,7 @@ internal sealed class TvSearch : TvPage
             case 0 when _kc == 1: if (_box.Text.Length > 0) Write(_box.Text[..^1]); break;
             case 0: _voice(); break;
             case 1: _tips[_tip].Run(); break;
+            case 3: Vm.SearchScope = Scopes[_sc].Scope; Refresh(); break;
             default:
                 if (_list.ElementAtOrDefault(At) is Title t) V.Open(t);
                 else if (_list.ElementAtOrDefault(At) is Channel c) Vm.PlayChannel(c, _list.OfType<Channel>().ToList());
