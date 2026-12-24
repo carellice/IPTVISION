@@ -127,7 +127,7 @@ internal sealed class TitleCard : TitlePicture
         if (badge != null && p <= 0) Children.Add(Ribbon(badge));
         if (p is > 0 and < 1) Children.Add(Nx.Line(p));
         if (still) { IsHitTestVisible = false; return; }
-        v.Bind(this, t.Name, () => { if (play) v.Play(t); else v.Open(t.Item, this); }, () => v.TitlePreview(t, Card, onRemove), t.Item);
+        v.Bind(this, t.Name, () => { if (play) v.Play(t); else v.Open(t.Item, this); }, () => v.TitlePreview(t, Card, onRemove), onRemove);
     }
 
     private static TextBlock Center(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Center; return t; }
@@ -158,7 +158,7 @@ internal sealed class RankCard : CardBase
         var sx = Math.Min(1, (n == 10 ? 112 : 96) * k / b.Width);
         g.Transform = new MatrixTransform(sx, 0, 0, 1, w * .62 - 4 * k - b.Right * sx, Height - 4 * k - b.Bottom);
         Children.Add(new Path { Data = g, Fill = Nx.Bg, Stroke = Nx.Text3, StrokeThickness = 2.5 * k, StrokeLineJoin = PenLineJoin.Round });
-        v.Bind(this, $"{n}. {t.Name}", () => v.Open(t.Item, this), () => v.TitlePreview(t, t.Card, null), t.Item);
+        v.Bind(this, $"{n}. {t.Name}", () => v.Open(t.Item, this), () => v.TitlePreview(t, t.Card, null), null);
     }
 
     protected override void Fill()
@@ -203,7 +203,7 @@ internal sealed class ChannelCard : CardBase
         track.Tag = (Action)Progress;
         Children.Add(track);
         if (v.Vm.IsLast(ch)) Children.Add(new Border { BorderBrush = Nx.Accent, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(12) });
-        v.Bind(this, ch.Name, () => v.Play(ch, playlist), () => v.ChannelPreview(ch, playlist), ch);
+        v.Bind(this, ch.Name, () => v.Play(ch, playlist), () => v.ChannelPreview(ch, playlist), () => v.OpenChannel(ch, playlist, this));
     }
 
     protected override void Fill() { }

@@ -35,12 +35,6 @@ public sealed class NullToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-public sealed class InvertBoolConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
-}
-
 /// <summary>Progresso 0..1 → larghezza in pixel (values[0]=progresso, values[1]=larghezza disponibile).</summary>
 public sealed class ProgressWidthConverter : IMultiValueConverter
 {
@@ -51,16 +45,6 @@ public sealed class ProgressWidthConverter : IMultiValueConverter
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
-}
-
-/// <summary>Confronta un intero con ConverterParameter (per i pulsanti a scelta del buffer).</summary>
-public sealed class IntEqualsConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        value is int i && int.TryParse(parameter as string, out var p) && i == p;
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        value is true && int.TryParse(parameter as string, out var p) ? p : Binding.DoNothing;
 }
 
 /// <summary>Volume 0..125 → glifo dell'altoparlante.</summary>

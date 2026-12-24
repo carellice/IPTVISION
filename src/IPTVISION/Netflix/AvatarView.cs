@@ -17,10 +17,10 @@ namespace IPTVISION.Netflix;
 internal sealed class AvatarView : Grid
 {
     private const double Side = 130, Step = 138, Pitch = 206;
-    private sealed record Line(Canvas Row, List<(FrameworkElement El, TextBlock Name)> Faces, Spring X);
+    private sealed record TvLine(Canvas Row, List<(FrameworkElement El, TextBlock Name)> Faces, Spring X);
 
     private readonly MainViewModel _vm;
-    private readonly List<Line> _lines = [];
+    private readonly List<TvLine> _lines = [];
     private readonly Spring _pos;
     private readonly Canvas _rows = new();
     private readonly TextBlock _said = new() { Width = 1, Height = 1, Opacity = 0 };
@@ -40,7 +40,7 @@ internal sealed class AvatarView : Grid
         TextElement.SetForeground(this, Nx.Text);
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(this, KeyboardNavigationMode.Contained);
-        SizeChanged += (_, _) => { if (_open && _vm.IsTvMode) Build(); };
+        SizeChanged += (_, _) => { Background = _vm.IsTvMode ? Tv.Bg : GateView.Golden(ActualWidth, ActualHeight); if (_open && _vm.IsTvMode) Build(); };
         MouseWheel += (_, e) => { if (_vm.IsTvMode) Press(e.Delta > 0 ? Key.Up : Key.Down); };
         vm.PropertyChanged += OnVm;
     }
@@ -96,37 +96,56 @@ internal sealed class AvatarView : Grid
 
     private void BuildPage(ServerProfile p, IReadOnlyList<AvatarGroup> all)
     {
-        var page = new StackPanel { Margin = new Thickness(48, 0, 48, 48) };
+        // Sono centinaia di immagini: si costruiscono solo le righe vicine allo schermo.
+        var blocks = new List<Block>();
+        var page = new BlockPanel { Margin = new Thickness(0, 0, 0, 40) };
         if (p.Avatar != null)
         {
-            var letter = Nx.Pill("Torna alla lettera", null, false, () => Choose(""), 40, 15);
-            (letter.HorizontalAlignment, letter.Margin) = (HorizontalAlignment.Left, new Thickness(0, 4, 0, 0));
-            page.Children.Add(letter);
+            var letter = GateView.Manage("Torna alla lettera", null, () => Choose(""));
+            (letter.HorizontalAlignment, letter.Margin) = (HorizontalAlignment.Left, new Thickness(48, 4, 48, 0));
+            blocks.Add(new Block("letter", 44, () => letter));
         }
-        foreach (var g in all)
+        foreach (var g in all) blocks.Add(new Block(g.Name, 248, () => Line(g)));
+
+        FrameworkElement Line(AvatarGroup g)
         {
-            page.Children.Add(Nx.T(g.Name, 20, FontWeights.SemiBold, margin: new Thickness(0, 26, 0, 6)));
-            var wrap = new WrapPanel { Margin = new Thickness(-8, 0, -8, 0) };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(48, 8, 34, 10) };
             foreach (var a in g.Avatars)
             {
-                var name = Nx.T(a.Name, 13, FontWeights.Medium, clamp: 2, margin: new Thickness(0, 8, 0, 0));
-                (name.TextAlignment, name.Height) = (TextAlignment.Center, 36);
-                var t = new Tap(() => Choose(a.Id), a.Name) { Width = 136, Padding = new Thickness(8), CornerRadius = new CornerRadius(12), Hover = Nx.B("#1AFFFAF0"), Child = Nx.Column(Face(_vm, p, a, 120, 120), name) };
-                TextElement.SetForeground(t, Nx.Soft);
-                wrap.Children.Add(t);
+                var name = Nx.T(a.Name, 13, color: null, line: 17, clamp: 2, margin: new Thickness(0, 8, 0, 0));
+                (name.TextAlignment, name.Height) = (TextAlignment.Center, 35);
+                var ring = new Border { BorderBrush = Nx.Text, BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(8), Visibility = Visibility.Hidden };
+                var face = Face(_vm, p, a, 124, 124);
+                if (a.Id != p.Avatar) face.Children.Add(ring);
+                var t = new Tap(() => Choose(a.Id), a.Name) { Width = 124, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top, Child = Nx.Column(face, name) };
+                TextElement.SetForeground(t, a.Id == p.Avatar ? Nx.Text : Nx.Soft);
+                t.MouseEnter += (_, _) => { ring.Visibility = Visibility.Visible; TextElement.SetForeground(t, Nx.Text); };
+                t.MouseLeave += (_, _) => { ring.Visibility = Visibility.Hidden; TextElement.SetForeground(t, a.Id == p.Avatar ? Nx.Text : Nx.Soft); };
+                row.Children.Add(t);
             }
-            page.Children.Add(wrap);
+            var line = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = row };
+            // Come nel browser: la rotella scorre la pagina, con Maiusc la riga.
+            line.PreviewMouseWheel += (_, e) =>
+            {
+                e.Handled = true;
+                if (Keyboard.Modifiers == ModifierKeys.Shift) line.ScrollToHorizontalOffset(line.HorizontalOffset - e.Delta);
+                else ((SmoothScroll)Children[1]).Wheel(e.Delta);
+            };
+            return Nx.Column(Nx.T(g.Name, 20, FontWeights.SemiBold, margin: new Thickness(48, 26, 48, 4)), line);
         }
-        var back = new Tap(_vm.CloseAvatars, "Indietro") { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Hover = Nx.B("#1AFFFAF0"), VerticalAlignment = VerticalAlignment.Center, Child = new Glyph("arrow_back", 28) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-        var head = new DockPanel { Margin = new Thickness(40, 18, 48, 14) };
+        var back = new Tap(_vm.CloseAvatars, "Indietro") { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Hover = Nx.B("#1AFFFAF0"), VerticalAlignment = VerticalAlignment.Center, Child = new Glyph("arrow_back", 30) };
+        var head = new DockPanel { Margin = new Thickness(48, 14, 48, 14) };
         var me = BrowseView.Avatar(_vm, p, 56);
         DockPanel.SetDock(me, Dock.Right);
         head.Children.Add(me);
         head.Children.Add(back);
-        var title = Nx.Column(Nx.T("Scegli l'immagine del profilo", 26, FontWeights.Bold), Nx.T(p.Name, 15, color: Nx.Soft));
-        (title.Margin, title.VerticalAlignment) = (new Thickness(14, 0, 0, 0), VerticalAlignment.Center);
+        var title = Nx.Column(Nx.T("Scegli l'immagine", 32, FontWeights.Bold, line: 38), Nx.T(p.Name, 16, color: Nx.Soft));
+        (title.Margin, title.VerticalAlignment) = (new Thickness(16, 0, 16, 0), VerticalAlignment.Center);
         head.Children.Add(title);
         var scroll = new SmoothScroll { Content = page };
+        page.Set(blocks, ActualWidth);
+        page.Look(0, ActualHeight);
+        scroll.ScrollChanged += (_, e) => { if (e.OriginalSource == scroll) page.Look(e.VerticalOffset, e.ViewportHeight); };
         SetRow(scroll, 1);
         RowDefinitions.Clear();
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -151,7 +170,7 @@ internal sealed class AvatarView : Grid
         {
             var row = new Canvas();
             row.Children.Add(Tv.T(g.Name, 16, 600).At(Tv.Edge + 1, 0));
-            _lines.Add(new Line(row, [], new Spring(_cols[_lines.Count], Place)));
+            _lines.Add(new TvLine(row, [], new Spring(_cols[_lines.Count], Place)));
             _rows.Children.Add(row);
         }
         var frame = new Border { Width = Side + 6, Height = Side + 6, BorderBrush = Nx.Text, BorderThickness = new Thickness(2.5), CornerRadius = new CornerRadius(10), IsHitTestVisible = false }.At(Tv.Edge - 3, 111);

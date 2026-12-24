@@ -107,6 +107,38 @@ public static class ServerApi
     public static Task<JsonObject> SetAvatarAsync(string url, string token, int id, string avatar) =>
         CallAsync(url, HttpMethod.Post, $"/api/profiles/{id}/avatar", token, new JsonObject { ["avatar"] = avatar });
 
+    /// <summary>Nuovo profilo; il PIN vuoto vuol dire senza.</summary>
+    public static Task<JsonObject> AddProfileAsync(string url, string token, string name, string pin) =>
+        CallAsync(url, HttpMethod.Post, "/api/profiles", token, new JsonObject { ["name"] = name, ["pin"] = pin });
+
+    /// <summary>Nome e PIN del profilo in uso: PIN null = resta com'è, "" = tolto.</summary>
+    public static Task<JsonObject> EditProfileAsync(string url, string token, int id, string name, string? pin)
+    {
+        var body = new JsonObject { ["name"] = name };
+        if (pin != null) body["pin"] = pin;
+        return CallAsync(url, HttpMethod.Post, $"/api/profiles/{id}", token, body);
+    }
+
+    public static Task<JsonObject> DeleteProfileAsync(string url, string token, int id, string pin) =>
+        CallAsync(url, HttpMethod.Post, $"/api/profiles/{id}/delete", token, new JsonObject { ["pin"] = pin });
+
+    /// <summary>Browser e dispositivi collegati all'account: [{id, device, lastSeen, current}].</summary>
+    public static async Task<JsonArray> DevicesAsync(string url, string token) =>
+        await SendAsync(url, HttpMethod.Get, "/api/devices", token, null) as JsonArray ?? [];
+
+    public static async Task<JsonArray> EndDeviceAsync(string url, string token, string id) =>
+        await SendAsync(url, HttpMethod.Delete, $"/api/devices/{Uri.EscapeDataString(id)}", token, null) as JsonArray ?? [];
+
+    public static Task ChangePasswordAsync(string url, string token, string current, string password) =>
+        CallAsync(url, HttpMethod.Post, "/api/account/password", token, new JsonObject { ["current"] = current, ["password"] = password });
+
+    public static Task DeleteAccountAsync(string url, string token, string password) =>
+        CallAsync(url, HttpMethod.Post, "/api/account/delete", token, new JsonObject { ["password"] = password });
+
+    /// <summary>Esce dall'account IPTV in uso sul server; le liste salvate restano.</summary>
+    public static Task LogoutXtreamAsync(string url, string token) =>
+        CallAsync(url, HttpMethod.Delete, "/api/xtream", token, null);
+
     /// <summary>Le immagini tra cui scegliere: [{name, avatars: [{id, name}]}].</summary>
     public static async Task<JsonArray> AvatarsAsync(string url, string token)
     {

@@ -23,7 +23,6 @@ internal sealed class PlayerOverlay : Grid
 {
     private readonly MainViewModel _vm;
     private readonly Action _fullscreen, _back;
-    private readonly Func<string> _fill;
     private readonly DispatcherTimer _hide = new();
     private readonly Grid _ui = new() { Background = Nx.B("#73000000"), Opacity = 0, IsHitTestVisible = false };
     private readonly Grid _bar = new();
@@ -39,15 +38,15 @@ internal sealed class PlayerOverlay : Grid
     private double _speed = 1;
     private bool _shown, _fullOn;
 
-    public PlayerOverlay(MainViewModel vm, Action fullscreen, Action back, Func<string> fill)
+    public PlayerOverlay(MainViewModel vm, Action fullscreen, Action back)
     {
-        (_vm, _fullscreen, _back, _fill) = (vm, fullscreen, back, fill);
+        (_vm, _fullscreen, _back) = (vm, fullscreen, back);
         TextElement.SetFontFamily(this, Nx.Inter);
         TextElement.SetForeground(this, Brushes.White);
         TextElement.SetFontSize(this, 16);
 
         var top = new Grid { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(30, 30, 30, 0) };
-        var info = new Ctl("info_outline", 40, "Informazioni (I)", ToggleInfo) { HorizontalAlignment = HorizontalAlignment.Right };
+        var info = new Ctl("info_outline", 40, "Informazioni tecniche", ToggleInfo) { HorizontalAlignment = HorizontalAlignment.Right };
         top.Children.Add(new Ctl("arrow_back", 40, "Indietro (Esc)", () => _back()) { HorizontalAlignment = HorizontalAlignment.Left });
         top.Children.Add(info);
         var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(20, 0, 20, 30), Children = { _bar, _ctl } };
@@ -70,6 +69,7 @@ internal sealed class PlayerOverlay : Grid
         vm.PropertyChanged += OnVm;
     }
 
+    private readonly DispatcherTimer _details = new() { Interval = TimeSpan.FromSeconds(1) };
     private double W => Math.Max(400, ActualWidth);
     private double H => Math.Max(300, ActualHeight);
     private bool Offer => _vm.NextEpisodeOffer != null;
@@ -106,13 +106,13 @@ internal sealed class PlayerOverlay : Grid
         }
     }
 
-    private bool Running => _vm.IsPlaying || _vm.IsPlaybackBusy;
+    private bool Running => _vm.IsPlaying && !_vm.IsPaused || _vm.IsPlaybackBusy;
 
     // ---------- Comparsa ----------
 
     public bool HasPop => _popId != null || _info.Visibility == Visibility.Visible;
 
-    public void ClosePop() { SetPop(null); _info.Visibility = Visibility.Collapsed; }
+    public void ClosePop() { SetPop(null); _info.Visibility = Visibility.Collapsed; _details.Stop(); }
 
     public void Show()
     {
@@ -216,7 +216,7 @@ internal sealed class PlayerOverlay : Grid
         _popButtons.Clear();
         var gap = Math.Clamp(W * .0295, 10, 38);
         _play = new Ctl(Running ? "pause" : "play_arrow", 44, "Riproduci/pausa (Spazio)", TogglePlay);
-        _sound = new Ctl("volume_up", 44, "Muto (M)", () => _vm.ToggleMuteCommand.Execute(null));
+        _sound = new Ctl("volume_up", 44, "Disattiva audio (M)", () => _vm.ToggleMuteCommand.Execute(null));
         Ctl[] first = live
             ? [new Ctl("keyboard_arrow_down", 44, "Canale precedente (↓)", () => _vm.PreviousChannelCommand.Execute(null)), new Ctl("keyboard_arrow_up", 44, "Canale successivo (↑)", () => _vm.NextChannelCommand.Execute(null))]
             : [new Ctl("replay_10", 44, "Indietro 10 secondi (←)", () => Skip(-10)), new Ctl("forward_10", 44, "Avanti 10 secondi (→)", () => Skip(10))];
@@ -262,6 +262,9 @@ internal sealed class PlayerOverlay : Grid
         b.MouseEnter += (_, _) => SetPop(id);
         return _popButtons[id] = b;
     }
+
+    /// <summary>← durante la diretta: l'elenco dei canali.</summary>
+    public void OpenList() { Show(); SetPop("list"); }
 
     /// <summary>L: apre o chiude l'elenco dei canali o degli episodi.</summary>
     public void ToggleList() { Show(); SetPop(_popId == "list" ? null : "list"); }
@@ -315,7 +318,8 @@ internal sealed class PlayerOverlay : Grid
     private void Sound()
     {
         _volume?.Invoke();
-        _sound?.Set(_vm.IsMuted || _vm.Volume == 0 ? "volume_off" : "volume_up", "Muto (M)");
+        var off = _vm.IsMuted || _vm.Volume == 0;
+        _sound?.Set(off ? "volume_off" : "volume_up", off ? "Attiva audio (M)" : "Disattiva audio (M)");
     }
 
     private FrameworkElement LiveBar()
@@ -368,7 +372,7 @@ internal sealed class PlayerOverlay : Grid
         var (p, x) = (Vw(12, 1.33, 20), Vw(36, 3.67, 56));
         var c = Nx.Column(Nx.T(title, Vw(18, 2, 30), FontWeights.Medium, margin: new Thickness(x, p, x, p)));
         foreach (var o in options) c.Children.Add(o);
-        c.MinWidth = Vw(170, 20, 420);
+        c.MinWidth = Vw(170, 27, 420);
         return c;
     }
 
@@ -381,13 +385,10 @@ internal sealed class PlayerOverlay : Grid
         var p = _vm.Player;
         var audio = p.GetAudioTracks();
         var subs = p.GetSubtitleTracks();
-        var fill = _fill();
         return Cols(
             qualities.Count > 0 ? Col("Qualità", qualities.Select(x => Option(x.Item2, x.Item1 == q, () => _vm.SetLiveQuality(x.Item1)))) : null,
-            Col("Audio", audio.Count > 0 ? audio.Select(x => Option(x.Name, x.Id == p.CurrentAudioTrack, () => p.CurrentAudioTrack = x.Id)) : [Option("Originale", true, () => { })]),
-            Col("Sottotitoli", subs.Where(x => x.Id >= 0).Select(x => Option(x.Name, x.Id == p.CurrentSubtitle, () => p.CurrentSubtitle = x.Id)).Prepend(Option("Disattivati", p.CurrentSubtitle < 0, () => p.CurrentSubtitle = -1))),
-            Col("Formato", new (string? V, string L)[] { (null, "Automatico"), ("16:9", "16:9"), ("4:3", "4:3"), (fill, "Riempi") }
-                .Select(x => Option(x.L, x.V == null ? string.IsNullOrEmpty(p.AspectRatio) : p.AspectRatio == x.V, () => p.AspectRatio = x.V))));
+            Col("Audio", audio.Count > 1 ? audio.Select(x => Option(x.Name, x.Id == p.CurrentAudioTrack, () => p.CurrentAudioTrack = x.Id)) : [Option("Originale", true, () => { })]),
+            Col("Sottotitoli", subs.Where(x => x.Id >= 0).Select(x => Option(x.Name, x.Id == p.CurrentSubtitle, () => p.CurrentSubtitle = x.Id)).Prepend(Option("Disattivati", p.CurrentSubtitle < 0, () => p.CurrentSubtitle = -1))));
     }
 
     private FrameworkElement Speeds() => Cols(Col("Velocità di riproduzione", new[] { .5, .75, 1, 1.25, 1.5 }.Select(v =>
@@ -579,7 +580,7 @@ internal sealed class PlayerOverlay : Grid
             }
             g.Children.Add(row);
             g.SizeChanged += (_, _) => g.Clip = Nx.Rounded(g.ActualWidth, g.ActualHeight, 4);
-            var b = new Tap(click, text) { Height = 48, Margin = new Thickness(12, 0, 0, 0), CornerRadius = new CornerRadius(4), Normal = go ? Offer ? Nx.Text2 : Nx.Text : Nx.B("#B3807662"), Child = g };
+            var b = new Tap(click, text) { Height = 48, Margin = new Thickness(12, 0, 0, 0), CornerRadius = new CornerRadius(4), Normal = go ? Nx.Text2 : Nx.B("#B3807662"), Child = g };
             TextElement.SetForeground(b, go ? Brushes.Black : Brushes.White);
             return b;
         }
@@ -587,32 +588,59 @@ internal sealed class PlayerOverlay : Grid
 
     // ---------- Informazioni ----------
 
+    /// <summary>I dati tecnici della riproduzione, per capire perché un film non parte.</summary>
     public void ToggleInfo()
     {
-        if (_info.Visibility == Visibility.Visible) { _info.Visibility = Visibility.Collapsed; return; }
+        if (_info.Visibility == Visibility.Visible) { ClosePop(); return; }
         Show();
         SetPop(null);
-        var live = !_vm.IsVod;
-        var (now, next) = (_vm.CurrentNow, _vm.CurrentNext);
-        string?[] lines = live
-            ? [now != null ? $"{now.TimeRange}  {now.Title}" : null, next != null ? $"Dopo: {next.TimeRange}  {next.Title}" : null]
-            : [_vm.NowPlayingSubtitle, _vm.NowPlayingMeta, _vm.EndsAtText];
-        var c = Nx.Column(Nx.T(live ? _vm.CurrentChannel?.Name : _vm.NowPlayingTitle, 24, FontWeights.Medium, clamp: 2, margin: new Thickness(0, 0, 40, 8)));
-        foreach (var l in lines) if (!string.IsNullOrWhiteSpace(l)) c.Children.Add(Nx.T(l, 16, color: Nx.Text2, clamp: 2, margin: new Thickness(0, 0, 0, 6)));
-        var plot = live ? now?.Description : _vm.NowPlayingPlot;
-        if (!string.IsNullOrWhiteSpace(plot)) c.Children.Add(Nx.T(plot, 16, line: 24, clamp: 8, margin: new Thickness(0, 8, 0, 0)));
-        var reload = Nx.Pill("Ricarica", "refresh", false, () => { ToggleInfo(); _vm.ReloadCommand.Execute(null); }, 40, 16);
-        reload.HorizontalAlignment = HorizontalAlignment.Left;
-        reload.Margin = new Thickness(0, 20, 0, 0);
-        c.Children.Add(reload);
-        var close = new Tap(ToggleInfo, "Chiudi") { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Hover = Nx.SurfacePressed, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = new Glyph("close", 24) { HorizontalAlignment = HorizontalAlignment.Center } };
-        var box = new Border { Width = Math.Min(640, W - 32), Background = Nx.Panel, CornerRadius = new CornerRadius(16), Padding = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new Grid { Children = { c, close } } };
+        var rows = new StackPanel();
+        void Fill()
+        {
+            rows.Children.Clear();
+            foreach (var (name, value) in _vm.Player.Details())
+            {
+                var v = Mono(value);
+                v.Margin = new Thickness(130, 0, 0, 0);
+                rows.Children.Add(new Grid { Margin = new Thickness(6, 0, 6, 6), Children = { Nx.T(name, 13, color: Nx.Text3), v } });
+            }
+            rows.Children.Add(Nx.T("Registro", 16, FontWeights.Bold, Nx.Text2, margin: new Thickness(6, 10, 6, 6)));
+            var log = Mono(string.Join('\n', _vm.Player.History));
+            log.Margin = new Thickness(6, 0, 6, 0);
+            rows.Children.Add(log);
+        }
+        Fill();
+        _details.Tick -= Tick;
+        _details.Tick += Tick;
+        _details.Start();
+
+        var copyText = Nx.T("Copia", 16, FontWeights.SemiBold, Nx.Accent);
+        var copy = new Tap(() =>
+        {
+            var text = string.Join('\n', _vm.Player.Details().Select(x => $"{x.Name}: {x.Value}").Concat(["", "Registro:"]).Concat(_vm.Player.History));
+            try { Clipboard.SetText(text); copyText.Text = "Copiato"; }
+            catch (Exception ex) { Log.Write("Appunti non disponibili", ex); }
+        }, "Copia") { Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(12), Hover = Nx.SurfaceHover, Child = copyText };
+        var close = new Tap(ToggleInfo, "Chiudi") { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Hover = Nx.SurfaceHover, Child = new Glyph("close", 24, Nx.Text) { HorizontalAlignment = HorizontalAlignment.Center } };
+        var right = Nx.Row(0, copy, close);
+        right.HorizontalAlignment = HorizontalAlignment.Right;
+        var title = Nx.T("Informazioni tecniche", 16, FontWeights.Bold, Nx.Text2, margin: new Thickness(6, 0, 0, 0));
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var head = new Grid { Margin = new Thickness(0, 0, 0, 6), Children = { title, right } };
+        DockPanel.SetDock(head, Dock.Top);
+        var box = new Border { Width = Math.Min(640, W - 32), MaxHeight = H - 32, Background = Nx.Panel, CornerRadius = new CornerRadius(16), Padding = new Thickness(16), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new DockPanel { Children = { head, new SmoothScroll { Content = rows } } } };
         box.MouseLeftButtonDown += (_, e) => e.Handled = true;
         _info.Children.Clear();
         _info.Children.Add(box);
         _info.Visibility = Visibility.Visible;
         Nx.FadeIn(_info, .2);
+        _refresh = Fill;
+
+        static TextBlock Mono(string text) => new() { Text = text, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = Nx.Text, TextWrapping = TextWrapping.Wrap };
     }
+
+    private Action? _refresh;
+    private void Tick(object? sender, EventArgs e) { if (IsVisible) _refresh?.Invoke(); else ClosePop(); }
 
     // ---------- Pezzi ----------
 

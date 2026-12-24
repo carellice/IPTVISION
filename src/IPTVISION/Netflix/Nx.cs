@@ -150,6 +150,28 @@ internal static class Nx
         return b;
     }
 
+    /// <summary>ActionButton della PWA: pulsante a pillola di moduli e impostazioni.</summary>
+    public static Tap Action(string text, string? icon, bool primary, Action click)
+    {
+        var row = Row(8, icon == null ? null : new Glyph(icon, 20), T(text, 16, FontWeights.Medium));
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        foreach (FrameworkElement e in row.Children) e.VerticalAlignment = VerticalAlignment.Center;
+        var b = new Tap(click, text) { Height = 44, CornerRadius = new CornerRadius(22), Padding = new Thickness(18, 0, 18, 0), Normal = primary ? Text : B("#66807662"), Hover = primary ? White2 : B("#99807662"), Child = row };
+        TextElement.SetForeground(b, primary ? Brushes.Black : Text);
+        return b;
+    }
+
+    /// <summary>L'ombra dei menu della PWA: 0 8px 24px nero al 60%.</summary>
+    public static System.Windows.Media.Effects.DropShadowEffect Shadow() => new() { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = .6, Color = Colors.Black };
+
+    /// <summary>Pulsante di solo testo dei dialoghi e degli elenchi.</summary>
+    public static Tap TextButton(string text, Brush color, Action click)
+    {
+        var t = T(text, 14, FontWeights.Medium, color, line: 20);
+        (t.VerticalAlignment, t.TextAlignment) = (VerticalAlignment.Center, TextAlignment.Center);
+        return new Tap(click, text) { MinHeight = 40, CornerRadius = new CornerRadius(20), Padding = new Thickness(12, 0, 12, 0), Hover = B("#0FFFFAF0"), VerticalAlignment = VerticalAlignment.Center, Child = t };
+    }
+
     /// <summary>Chip delle pagine: selezionata in vetro, altrimenti col bordo.</summary>
     public static Tap Chip(string text, string? icon, bool on, Action click)
     {

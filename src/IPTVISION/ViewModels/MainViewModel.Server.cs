@@ -7,6 +7,9 @@ using IPTVISION.Services;
 
 namespace IPTVISION.ViewModels;
 
+/// <summary>Un browser o un dispositivo collegato all'account del server di casa.</summary>
+public sealed record ServerDevice(string Id, string Name, DateTimeOffset LastSeen, bool Current);
+
 /// <summary>
 /// Server di casa: IPTVISION su CasaOS fa da server Xtream. Le liste, la guida e i flussi passano da lì,
 /// preferiti e posizioni sono quelli dell'account del server e restano uguali su ogni dispositivo.
@@ -24,6 +27,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _serverRegister;
     [ObservableProperty] private bool _serverBusy;
     [ObservableProperty] private string? _serverError;
+    /// <summary>Perché l'ultima sincronizzazione non è riuscita; null = tutto a posto.</summary>
     [ObservableProperty] private string? _serverStatus;
 
     public bool IsHomeServer => _settings.HomeServer != null;
@@ -105,9 +109,6 @@ public sealed partial class MainViewModel
         }
     }
 
-    [RelayCommand]
-    private Task PullServer() => PullServerAsync(force: true);
-
     /// <summary>Entrando in film e serie: col server di casa arrivano subito le posizioni degli altri dispositivi.</summary>
     private async Task RefreshContinueAsync()
     {
@@ -123,7 +124,7 @@ public sealed partial class MainViewModel
         try
         {
             if (await ServerApi.StateAsync(url, token, force ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
-            ServerStatus = $"Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo PC. Aggiornato alle {DateTime.Now:HH:mm}.";
+            ServerStatus = null;
         }
         catch (ServerException ex)
         {
@@ -221,7 +222,7 @@ public sealed partial class MainViewModel
             SettingsService.Save(_settings);
             NotifyServer();
             IsServerLogin = false;
-            ServerStatus = "Liste, preferiti e Continua a guardare passano dal server; canali, film e serie arrivano dal provider su questo PC.";
+            ServerStatus = null;
             _ = LoadProfilesAsync(atStart: true);
             await InitializeAsync();
         }
@@ -236,29 +237,45 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Torna all'account IPTV di prima, direttamente dal provider. Preferiti e posizioni restano quelli di adesso.</summary>
-    [RelayCommand]
-    private async Task DisconnectServer()
+    /// <summary>I browser e i dispositivi collegati all'account del server.</summary>
+    [ObservableProperty] private IReadOnlyList<ServerDevice> _devices = [];
+
+    public async Task LoadDevicesAsync()
     {
-        if (_settings.HomeServer is not { } url) return;
-        var token = SettingsService.Unprotect(_settings.ProtectedPassword) ?? "";
-        _pendingOps.Clear();
-        RestoreOwnAccount();
-        ResetSession();
-        // ResetSession dimentica la password: quella di prima torna al suo posto.
-        RestoreOwnPassword();
-        _ = ServerApi.LogoutAsync(url, token);
-        ServerStatus = null;
-        if (_settings.HasAccount) await InitializeAsync();
+        if (_settings.HomeServer is not { } url) { Devices = []; return; }
+        try { ShowDevices(await ServerApi.DevicesAsync(url, Token)); }
+        catch (ServerException) { Devices = []; }
     }
 
-    private string? _restoredPassword;
+    public async Task EndDeviceAsync(ServerDevice d)
+    {
+        if (_settings.HomeServer is not { } url) return;
+        try { ShowDevices(await ServerApi.EndDeviceAsync(url, Token, d.Id)); }
+        catch (ServerException ex) { ShowToast(ex.Message); }
+    }
+
+    private void ShowDevices(JsonArray a) => Devices = a.OfType<JsonObject>()
+        .Select(d => new ServerDevice((string?)d["id"] ?? "", (string?)d["device"] ?? "", DateTimeOffset.FromUnixTimeMilliseconds((long?)d["lastSeen"] ?? 0), (bool?)d["current"] == true)).ToList();
+
+    public async Task ChangePasswordAsync(string current, string password)
+    {
+        if (_settings.HomeServer is not { } url) return;
+        await ServerApi.ChangePasswordAsync(url, Token, current, password);
+        ShowToast("Password cambiata");
+    }
+
+    /// <summary>Elimina l'account del server e torna all'accesso.</summary>
+    public async Task DeleteAccountAsync(string password)
+    {
+        if (_settings.HomeServer is not { } url) return;
+        await ServerApi.DeleteAccountAsync(url, Token, password);
+        Logout();
+    }
 
     private void RestoreOwnAccount()
     {
         _settings.Server = _settings.OwnServer;
         _settings.Username = _settings.OwnUsername;
-        _restoredPassword = _settings.OwnProtectedPassword;
         _settings.OwnServer = _settings.OwnUsername = _settings.OwnProtectedPassword = null;
         _settings.HomeServer = null;
         _settings.HomeRevision = -1;
@@ -266,13 +283,6 @@ public sealed partial class MainViewModel
         LoginServer = _settings.Server ?? "";
         LoginUsername = _settings.Username ?? "";
         NotifyServer();
-    }
-
-    private void RestoreOwnPassword()
-    {
-        _settings.ProtectedPassword = _restoredPassword;
-        _restoredPassword = null;
-        SettingsService.Save(_settings);
     }
 
     [RelayCommand]

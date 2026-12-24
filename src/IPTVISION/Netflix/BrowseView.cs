@@ -28,13 +28,14 @@ internal sealed partial class BrowseView : Grid
     private readonly Grid _head = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid _account = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _resize = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private readonly DialogLayer _dialogs;
     private bool _solid;
 
     public MainViewModel Vm { get; }
-    /// <summary>Contenuti già pronti in XAML: impostazioni e download.</summary>
+    /// <summary>Contenuti già pronti: impostazioni e download.</summary>
     public FrameworkElement? SettingsPage { get; init; }
     public FrameworkElement? DownloadsPage { get; init; }
-    /// <summary>Menu col tasto destro su canali, film, serie ed episodi.</summary>
+    /// <summary>Menu col tasto destro sugli episodi.</summary>
     public Action<object, UIElement>? ItemMenu { get; init; }
     public Action? Voice { get; init; }
 
@@ -45,9 +46,9 @@ internal sealed partial class BrowseView : Grid
     public double Head => W < 1100 ? 68 : 80;
     public double CardW => Math.Floor((W - 2 * Pad - (N - 1) * RowView.Gap) / N);
 
-    public BrowseView(MainViewModel vm)
+    public BrowseView(MainViewModel vm, DialogLayer dialogs)
     {
-        Vm = vm;
+        (Vm, _dialogs) = (vm, dialogs);
         Background = Nx.Bg;
         ClipToBounds = true;
         FocusVisualStyle = null;
@@ -274,14 +275,19 @@ internal sealed partial class BrowseView : Grid
             return new Tap(() => { Open(false); run(); }, text) { Padding = new Thickness(16, 10, 16, 10), Hover = Nx.SurfacePressed, Child = Nx.Row(12, icon, t) };
         }
         foreach (var p in Vm.Profiles.Where(p => p.Id != Vm.CurrentProfileId))
-            list.Children.Add(Item(Avatar(Vm, p, 32), p.Name, () => { if (p.HasPin) Vm.ChangeProfileCommand.Execute(null); Vm.ChooseProfileCommand.Execute(p); }));
-        if (Vm.IsHomeServer && me != null) list.Children.Add(Item(new Glyph("edit", 24, Nx.Soft), "Cambia immagine", () => Vm.PickAvatarCommand.Execute(null)));
-        if (Vm.HasProfiles) list.Children.Add(Item(new Glyph("person", 24, Nx.Soft), "Chi guarda?", () => Vm.ChangeProfileCommand.Execute(null)));
+            list.Children.Add(Item(Avatar(Vm, p, 32), p.Name, async () => { if (p.HasPin) await Vm.ChangeProfileCommand.ExecuteAsync(null); Vm.ChooseProfileCommand.Execute(p); }));
+        if (me != null) list.Children.Add(Item(new Glyph("edit", 24, Nx.Soft), "Gestisci i profili", () => Vm.ManageProfilesCommand.Execute(null)));
         list.Children.Add(Item(new Glyph("download", 24, Vm.HasActiveDownloads ? Nx.Accent : Nx.Soft), "Download", () => Vm.Go(Section.Downloads)));
-        list.Children.Add(Item(new Glyph("settings", 24, Vm.HasUpdate ? Nx.Accent : Nx.Soft), Vm.HasUpdate ? "Impostazioni · aggiorna" : "Impostazioni", () => Vm.Go(Section.Settings)));
+        list.Children.Add(Item(new Glyph("settings", 24, Vm.HasUpdate ? Nx.Accent : Nx.Soft), "Impostazioni", () => Vm.Go(Section.Settings)));
         list.Children.Add(new Border { Height = 1, Background = Nx.Stroke, Margin = new Thickness(0, 6, 0, 6) });
         list.Children.Add(Item(new Glyph("logout", 24, Nx.Soft), "Esci da D Vision", () => Vm.LogoutCommand.Execute(null)));
         drop.Child = list;
+        // L'ombra sta su un riquadro a parte: su quello del testo lo renderebbe sfocato.
+        var shade = new Border { Background = Nx.SurfaceHover, CornerRadius = new CornerRadius(8), Margin = drop.Margin, Width = 250, HorizontalAlignment = HorizontalAlignment.Right, Effect = Nx.Shadow(), IsHitTestVisible = false };
+        shade.SetBinding(VisibilityProperty, new Binding(nameof(Visibility)) { Source = drop });
+        shade.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = drop });
+        shade.VerticalAlignment = VerticalAlignment.Top;
+        _account.Children.Add(shade);
         _account.Children.Add(drop);
         _account.Children.Add(button);
         _account.MouseEnter -= OnEnter; _account.MouseLeave -= OnLeave;
@@ -304,7 +310,7 @@ internal sealed partial class BrowseView : Grid
     {
         var t = Nx.T(null, 14, FontWeights.Medium, Brushes.White);
         t.SetBinding(TextBlock.TextProperty, new Binding(nameof(MainViewModel.Toast)) { Source = Vm });
-        var b = new Border { Background = Nx.B("#2B2D31"), CornerRadius = new CornerRadius(22), Padding = new Thickness(18, 12, 18, 12), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24, 0, 24, 96), Child = t, IsHitTestVisible = false };
+        var b = new Border { Background = Nx.B("#2B2D31"), CornerRadius = new CornerRadius(22), Padding = new Thickness(18, 10, 18, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24, 0, 24, 96), Child = t, IsHitTestVisible = false };
         b.SetBinding(VisibilityProperty, new Binding(nameof(MainViewModel.Toast)) { Source = Vm, Converter = new Converters.NullToVisibilityConverter() });
         return b;
     }
@@ -312,7 +318,7 @@ internal sealed partial class BrowseView : Grid
     // ---------- Riquadri ----------
 
     /// <summary>Clic, Invio, tasto destro e anteprima di un riquadro.</summary>
-    public void Bind(CardBase card, string name, Action click, Func<Func<double, FrameworkElement>> preview, object item)
+    public void Bind(CardBase card, string name, Action click, Func<Func<double, FrameworkElement>> preview, Action? menu)
     {
         card.Click = click;
         card.Focusable = true;
@@ -320,7 +326,7 @@ internal sealed partial class BrowseView : Grid
         AutomationProperties.SetName(card, name);
         card.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         card.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; click(); } };
-        card.MouseRightButtonUp += (_, e) => { e.Handled = true; ClosePreview(); ItemMenu?.Invoke(item, card); };
+        card.MouseRightButtonUp += (_, e) => { e.Handled = true; if (menu == null) return; ClosePreview(); menu(); };
         card.MouseEnter += (_, _) =>
         {
             _hover.Stop();
@@ -464,7 +470,7 @@ internal sealed partial class BrowseView : Grid
         return box = Nx.Column(pic, new Border
         {
             Padding = new Thickness(16),
-            Child = Nx.Column(Controls(Nx.Round("play_arrow", "Guarda", () => Play(ch, playlist), true), FavButton(ch), Nx.Round("keyboard_arrow_down", "Guida del canale", () => { _playlist = playlist; Open(ch, box); })), text),
+            Child = Nx.Column(Controls(Nx.Round("play_arrow", "Guarda", () => Play(ch, playlist), true), FavButton(ch), Nx.Round("keyboard_arrow_down", "Guida del canale", () => OpenChannel(ch, playlist, box))), text),
         });
 
         async Task Guide() { if (await Vm.EnsureGuideAsync(ch)) Fill(); }

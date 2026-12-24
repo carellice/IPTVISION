@@ -51,7 +51,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### 📺 TV in diretta
 - Prima scegli la categoria, poi il canale. Ci sono anche i Preferiti e l'elenco Tutti. Con **Elenco unico dei canali** si parte da Tutti, e le categorie restano a portata nel menu.
-- In quale categoria della lista si trova un canale: tienilo premuto (Android, PWA), clic destro (Windows). Dallo stesso menu lo aggiungi o lo togli dai preferiti.
+- In quale categoria della lista si trova un canale: tienilo premuto (Android, PWA), clic destro (Windows, sull'elenco dei canali). Dallo stesso avviso lo aggiungi o lo togli dai preferiti.
 - La guida TV indica il programma in onda e il successivo, con una barra di avanzamento. La guida viene da `xmltv.php`, oppure da `get_short_epg` se la prima non c'è.
 - Cambi canale con le frecce, con PagSu/PagGiù o digitando il numero. Backspace torna al canale visto prima.
 - Le righe tipiche dei canali 576i/1080i del digitale vengono tolte in automatico (deinterlacciamento).
@@ -61,7 +61,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### 🎬 Film e serie TV
 - Locandine, categorie, anno e voto.
-- Il pulsante **Categoria** nella scheda di un film o di una serie dice in quale categoria della lista si trova (tutte, se le sue versioni stanno in categorie diverse). Su Windows è nel clic destro.
+- Il pulsante **Categoria** nella scheda di un film o di una serie dice in quale categoria della lista si trova (tutte, se le sue versioni stanno in categorie diverse).
 - Se interrompi un film o un episodio, la volta dopo riparte da lì. La sezione **Continua a guardare** raccoglie tutto quello che hai lasciato a metà.
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Nel player, in basso, ci sono i pulsanti per l'episodio precedente e il prossimo. **Prossimo episodio** compare da solo a 3 minuti dalla fine (più tardi negli episodi brevi: circa un minuto e mezzo su 22); usandolo, l'episodio risulta visto. Alla fine parte comunque il successivo dopo 10 secondi, e puoi annullarlo.
 - Se lo stesso titolo è pubblicato più volte (per esempio in FHD e in 4K), nelle liste compare una volta sola con l'indicazione "2 versioni". Quando lo guardi la versione si sceglie da sola: con **Qualità automatica** accesa (Impostazioni → Riproduzione) quella che la connessione regge, altrimenti la qualità migliore. Se il flusso si blocca passa da solo a un'altra versione, dallo stesso punto (per le serie, allo stesso episodio delle altre versioni). La misura della velocità vale 5 minuti, così i titoli e i canali dopo il primo partono subito; con il server di casa l'avviso mostra sia la velocità del server sia quella del dispositivo ("Server 80 · qui 45 Mb/s").
@@ -71,7 +71,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.
 - **Android (telefoni e tablet):** nella scheda di un film premi **Scarica**; in una serie c'è il pulsante accanto a ogni episodio e **Scarica la stagione**. La sezione **Download** mostra avanzamento, spazio occupato e libero; da lì li guardi o li elimini. I download continuano anche ad app chiusa (con l'avanzamento nelle notifiche) e di base partono solo col Wi-Fi: si cambia in **Altro → Download**. Su Android TV la funzione non c'è.
-- **Windows:** clic destro su un film, una serie o un episodio (oppure tasto **D**) e **Scarica**; nel dettaglio di una serie c'è **Scarica la stagione**. Il pulsante ⬇ in alto apre il pannello **Download**, con il pulsante per aprire la cartella `Video\IPTVISION`. Se la connessione cade il download riprende da dove era arrivato, anche alla riapertura dell'app.
+- **Windows:** **Scarica** nella scheda di un film o di una serie (oppure tasto **D**), clic destro su un episodio; nel dettaglio di una serie c'è **Scarica la stagione**. Il pulsante ⬇ in alto apre il pannello **Download**, con il pulsante per aprire la cartella `Video\IPTVISION`. Se la connessione cade il download riprende da dove era arrivato, anche alla riapertura dell'app.
 - Si scarica un file alla volta, gli altri aspettano in coda: molti servizi IPTV accettano una sola connessione per account. Per lo stesso motivo, mentre scarichi la TV in diretta potrebbe non partire.
 - Un titolo scaricato si apre sempre dal file, anche dalle liste normali, e la posizione di ripresa è la stessa della versione in streaming.
 
@@ -81,13 +81,15 @@ La pagina **Categorie** chiede se vuoi film, serie o canali e mostra le categori
 Su telefoni e tablet i canali sono sempre a **griglia**; su PC si può scegliere anche l'**elenco**. Ogni sezione si può **ordinare** per nome (A-Z o Z-A), numero di canale, anno, voto o film aggiunti di recente. La scelta resta salvata per ogni sezione.
 
 ### ⚙️ Impostazioni
-Su ogni dispositivo le impostazioni hanno le stesse sezioni, nello stesso ordine: **Account**, **Server di casa**, **TV in diretta**, **Riproduzione**, **Film e serie**, **Contenuti**, **Aspetto** e **App** (versione, aggiornamenti, cache). In cima ci sono i pulsanti che portano dritti a ogni sezione, anche col telecomando.
+Su Windows la pagina è quella del browser: **Account e server** (liste IPTV, server di casa, dispositivi collegati, profili), **Opzioni**, tasti e versione. In più ci sono le voci che esistono solo sul PC: modalità TV, decodifica, buffer di rete e aggiornamenti.
+
+Sugli altri dispositivi le impostazioni hanno le stesse sezioni, nello stesso ordine: **Account**, **Server di casa**, **TV in diretta**, **Riproduzione**, **Film e serie**, **Contenuti**, **Aspetto** e **App** (versione, aggiornamenti, cache). In cima ci sono i pulsanti che portano dritti a ogni sezione, anche col telecomando.
 
 ### 🙈 Nascondi XXX
 Nelle impostazioni (su Windows e Android) c'è **Nascondi XXX**: spariscono tutte le categorie che hanno "XXX" nel nome, in TV in diretta, film e serie, insieme al loro contenuto, che non compare più nemmeno in **Tutti** e nella ricerca. Non distingue maiuscole e minuscole ed è spenta di base; spegnendola torna tutto com'era.
 
 ### 👥 Profili (server di casa)
-Con il server di casa, in **Impostazioni → Profili** (nel browser e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare** e **La mia lista**; nel browser anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. La scelta compare su tutte le app: browser, Windows, telefono, tablet e TV.
+Con il server di casa, in **Impostazioni → Profili** (nel browser, su Windows e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare** e **La mia lista**; nel browser e su Windows anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. La scelta compare su tutte le app: browser, Windows, telefono, tablet e TV.
 
 Ogni profilo può avere un'**immagine** scelta fra più di 200 personaggi, divisi per film, serie o saga, più i **D Vision Esclusivi**. Si cambia da qualsiasi dispositivo (**Gestisci i profili** o **Modifica** nella scelta del profilo, la matita accanto al profilo sui TV) e compare da sola su tutti gli altri collegati al server. L'immagine di un profilo con PIN si cambia solo dopo essere entrati in quel profilo.
 
@@ -161,18 +163,19 @@ Anche l'app Android si aggiorna da sola: **Impostazioni → Aggiornamenti** scar
 | ↑ / ↓, PagSu / PagGiù | TV: canale successivo / precedente |
 | 0–9 | Vai al canale per numero |
 | Backspace | Canale visto prima; da film/serie torna alla TV |
-| ← / →, rotella | TV: volume |
-| ← / → (Shift: 1 min) | Film/episodi: indietro / avanti 10 s |
-| ↑ / ↓ | Film/episodi: volume |
+| ← / → | TV: elenco dei canali / comandi |
+| ← / → | Film/episodi: indietro / avanti 10 s |
+| ↑ / ↓ | Film/episodi: avanti / indietro 1 minuto |
+| + / −, rotella | Volume |
 | PagSu / PagGiù, N | Episodio successivo / precedente |
 | Home | Film/episodi: ricomincia dall'inizio |
 | M | Muto |
 | F, F11, doppio clic | Schermo intero (Esc per uscire) |
 | L | Mostra/nascondi lista |
-| I | Info programma |
+| I | Mostra o nasconde i comandi |
 | P | Preferito |
 | R, F5 | Ricarica canale |
-| Spazio | TV: avvia/ferma · film: pausa |
+| Spazio, clic sul video | Pausa e ripresa |
 | Ctrl+F / Ctrl+R | Cerca / aggiorna lista |
 | Ctrl+M | Ricerca vocale |
 | Ctrl+T | Entra/esci dalla modalità TV |

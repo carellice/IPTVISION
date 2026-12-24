@@ -89,7 +89,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _loginServer = "";
     [ObservableProperty] private string _loginUsername = "";
     [ObservableProperty] private bool _isRefreshing;
-    [ObservableProperty] private string? _accountInfo;
     [ObservableProperty] private string? _listInfo;
 
     [ObservableProperty] private string? _toast;
@@ -261,7 +260,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _client = client;
             LoginServer = server;
             LoginUsername = user;
-            SetAccountInfo(auth);
+            UpdateListExpiry(auth);
             Populate(cats, chans);
             ListInfo = "Aggiornata ora";
             IsLoggedIn = true;
@@ -299,7 +298,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = ServerApi.LogoutAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
             _pendingOps.Clear();
             RestoreOwnAccount();
-            _restoredPassword = null;
+            // Come nel browser: si torna all'accesso al server.
+            IsServerLogin = true;
         }
         ResetSession();
     }
@@ -331,7 +331,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsWatching = false;
         CloseDetail();
         Section = Section.Home;
-        AccountInfo = null;
         IsLoggedIn = false;
     }
 
@@ -365,7 +364,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var auth = await client.AuthenticateAsync(cts.Token);
-            SetAccountInfo(auth);
+            UpdateListExpiry(auth);
             var cats = await client.GetLiveCategoriesAsync(cts.Token);
             var chans = await client.GetLiveStreamsAsync(cts.Token);
             if (cts.IsCancellationRequested || client != _client) return false;
@@ -399,14 +398,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (_refreshCts == cts) IsRefreshing = false;
         }
-    }
-
-    private void SetAccountInfo(AuthInfo auth)
-    {
-        UpdateListExpiry(auth);
-        AccountInfo = auth.ExpiresAt is { } exp
-            ? $"Account attivo · scade il {exp.ToLocalTime():dd/MM/yyyy}"
-            : "Account attivo · nessuna scadenza";
     }
 
     private static string FormatAge(DateTimeOffset at)
@@ -758,7 +749,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         if (Player.IsActive)
         {
-            Player.Stop();
+            // In modalità TV la diretta si ferma, come su Android TV; nella finestra va in pausa, come nel browser.
+            if (IsTvMode && !IsPaused) Player.Stop();
+            else Player.TogglePause();
             return;
         }
         if (CurrentChannel is { } ch && _client != null)
@@ -811,7 +804,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsVideoCovered = s is PlaybackState.Connecting or PlaybackState.Idle || (s == PlaybackState.Reconnecting && Player.Attempt >= 2);
         ShowIdlePlaceholder = IsIdle && NextEpisodeOffer == null;
         UpdatePlayGlyph();
-        PlaybackMessage = s switch
+        // Nella finestra, come nel browser, mentre carica c'è solo la rotella.
+        PlaybackMessage = !IsTvMode ? s == PlaybackState.Reconnecting ? $"Riconnessione… tentativo {Player.Attempt}" : null : s switch
         {
             PlaybackState.Connecting => Player.BufferPercent > 0 ? $"Caricamento {Player.BufferPercent:0}%" : "Connessione…",
             PlaybackState.Buffering => $"Buffering {Player.BufferPercent:0}%",

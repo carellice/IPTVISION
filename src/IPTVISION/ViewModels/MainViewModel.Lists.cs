@@ -39,12 +39,24 @@ public sealed partial class MainViewModel
         foreach (var l in _settings.Lists)
         {
             var active = IsLoggedIn && !IsHomeServer && l.Is(_settings.Server, _settings.Username);
-            SavedLists.Add(new SavedListItem(l, l.Alias, $"{l.Username} · {ExpiryText(l.ExpiresAt)}", active));
+            SavedLists.Add(new SavedListItem(l, l.Alias, $"{l.Username} · {l.Server} · {ExpiryText(l.ExpiresAt)}", active));
         }
         OnPropertyChanged(nameof(HasSavedLists));
     }
 
-    private static string ExpiryText(DateTimeOffset? e) => e is { } d ? $"scade il {d.ToLocalTime():dd/MM/yyyy}" : "nessuna scadenza nota";
+    private static string ExpiryText(DateTimeOffset? e) => e is { } d ? $"scade il {LongDate(d)}" : "nessuna scadenza";
+
+    private static string LongDate(DateTimeOffset d) => d.ToLocalTime().ToString("d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+
+    /// <summary>L'account IPTV in uso come lo mostrano le impostazioni: col server di casa è quello della lista attiva.</summary>
+    public (string Server, string Username, string Expiry) ActiveAccount
+    {
+        get
+        {
+            var l = SavedLists.FirstOrDefault(x => x.IsActive)?.List;
+            return (l?.Server ?? _settings.Server ?? "", l?.Username ?? _settings.Username ?? "", l?.ExpiresAt is { } e ? LongDate(e) : "Nessuna");
+        }
+    }
 
     private async Task LoadServerListsAsync()
     {
@@ -60,7 +72,7 @@ public sealed partial class MainViewModel
                 Alias = (string?)n["alias"] ?? "", Server = (string?)n["server"] ?? "", Username = (string?)n["username"] ?? "",
                 ExpiresAt = (long?)n["expiresAt"] is { } sec ? DateTimeOffset.FromUnixTimeSeconds(sec) : null,
             };
-            SavedLists.Add(new SavedListItem(l, l.Alias, $"{l.Username} · {ExpiryText(l.ExpiresAt)}", IsLoggedIn && (bool?)n["active"] == true, (int?)n["index"] ?? -1));
+            SavedLists.Add(new SavedListItem(l, l.Alias, $"{l.Username} · {l.Server} · {ExpiryText(l.ExpiresAt)}", IsLoggedIn && (bool?)n["active"] == true, (int?)n["index"] ?? -1));
         }
         OnPropertyChanged(nameof(HasSavedLists));
     }
@@ -77,7 +89,7 @@ public sealed partial class MainViewModel
         await InitializeAsync();
     }
 
-    partial void OnIsLoggedInChanged(bool value) { RefreshSavedLists(); OnPropertyChanged(nameof(ShowServerDown)); }
+    partial void OnIsLoggedInChanged(bool value) { if (value) _beforeAdd = null; RefreshSavedLists(); OnPropertyChanged(nameof(IsAddingList)); OnPropertyChanged(nameof(ShowServerDown)); }
 
     /// <summary>Dopo un accesso riuscito: aggiunge la lista o aggiorna quella con stesso server e utente.</summary>
     private void SaveList(string server, string user, string protectedPassword, AuthInfo auth)
@@ -126,10 +138,9 @@ public sealed partial class MainViewModel
     {
         if (_settings.HomeServer is { } url)
         {
-            // Senza lista in uso il server non avrebbe niente da mostrare a nessun dispositivo.
-            if (item.IsActive) { ShowToast("Prima passa a un'altra lista."); return; }
-            try { await ServerApi.RemoveListAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "", item.ServerIndex); }
-            catch (ServerException ex) { ShowToast(ex.Message); }
+            try { await ServerApi.RemoveListAsync(url, Token, item.ServerIndex); }
+            catch (ServerException ex) { ShowToast(ex.Message); return; }
+            if (item.IsActive) await LogoutXtream();
             RefreshSavedLists();
             return;
         }
@@ -143,6 +154,32 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void AddList()
     {
+        _beforeAdd = SavedLists.FirstOrDefault(x => x.IsActive);
+        ShowLogin();
+        OnPropertyChanged(nameof(IsAddingList));
+    }
+
+    private SavedListItem? _beforeAdd;
+
+    /// <summary>Si sta aggiungendo una lista: con "Annulla" si torna a quella di prima.</summary>
+    public bool IsAddingList => _beforeAdd != null && !IsLoggedIn;
+
+    [RelayCommand]
+    private Task CancelAddList() => _beforeAdd is { } l ? UseList(l with { IsActive = false }) : Task.CompletedTask;
+
+    /// <summary>Esce dall'account IPTV: col server di casa vale per tutti i dispositivi collegati, che restano collegati.</summary>
+    [RelayCommand]
+    private async Task LogoutXtream()
+    {
+        if (_settings.HomeServer is not { } url) { Logout(); return; }
+        try { await ServerApi.LogoutXtreamAsync(url, Token); }
+        catch (ServerException ex) { ShowToast(ex.Message); return; }
+        ShowLogin();
+    }
+
+    private void ShowLogin()
+    {
+        IsServerLogin = false;
         var token = _settings.ProtectedPassword;
         ResetSession();
         if (IsHomeServer) { _settings.ProtectedPassword = token; SettingsService.Save(_settings); }

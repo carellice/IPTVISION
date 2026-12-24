@@ -181,8 +181,10 @@ public sealed class PlayerService : IDisposable
 
     public void TogglePause()
     {
-        if (_live || _url == null) return;
+        if (_url == null) return;
         var pause = State != PlaybackState.Paused;
+        // La diretta messa in pausa riparte da adesso, come in TV.
+        if (_live && !pause) { Reload(); return; }
         _ = RunVlc(() => Player.SetPause(pause));
     }
 
@@ -287,7 +289,19 @@ public sealed class PlayerService : IDisposable
     {
         if (_url == null || _retryTimer.IsEnabled) return;
         Log.Write($"Riproduzione: {reason}, riconnessione");
+        Note(reason);
         ScheduleRetry();
+    }
+
+    private readonly Queue<string> _history = new();
+
+    /// <summary>Gli ultimi eventi della riproduzione, per il pannello "Informazioni tecniche".</summary>
+    public IEnumerable<string> History => _history;
+
+    private void Note(string text)
+    {
+        _history.Enqueue($"{DateTime.Now:HH:mm:ss} {text}");
+        while (_history.Count > 40) _history.Dequeue();
     }
 
     private void ScheduleRetry()
@@ -349,22 +363,79 @@ public sealed class PlayerService : IDisposable
         if (now - _lastProgressUtc > limit)
         {
             Log.Write($"Watchdog: flusso fermo da {(now - _lastProgressUtc).TotalSeconds:0}s, riapro il canale");
+            Note($"flusso fermo da {(now - _lastProgressUtc).TotalSeconds:0} s");
             ScheduleRetry();
         }
     }
 
     private void SetState(PlaybackState s)
     {
+        if (s != State) Note(s.ToString());
         State = s;
         StateChanged?.Invoke();
         PowerManagement.KeepAwake(s is not (PlaybackState.Idle or PlaybackState.Paused));
+    }
+
+    /// <summary>I dati tecnici della riproduzione, nello stesso ordine della versione nel browser.</summary>
+    public IReadOnlyList<(string Name, string Value)> Details()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        var rows = new List<(string, string)> { ("Stato", $"{State} · tentativo {Attempt}") };
+        if (Uri.TryCreate(_url, UriKind.Absolute, out var u))
+        {
+            // Nell'indirizzo ci sono utente e password dell'account: si mostrano solo server e nome del file.
+            rows.Add(("Modalità", u.IsFile ? "file scaricato" : u.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ? "HLS dal provider" : "diretto (file originale)"));
+            rows.Add(("Sorgente", $"{(_live ? "canale" : "film o episodio")} · {(u.IsFile ? "" : u.Authority + "/…/")}{System.IO.Path.GetFileName(u.AbsolutePath)}"));
+        }
+        try
+        {
+            using var media = Player.Media;
+            foreach (var t in media?.Tracks ?? [])
+            {
+                var codec = new string([(char)(t.Codec & 255), (char)(t.Codec >> 8 & 255), (char)(t.Codec >> 16 & 255), (char)(t.Codec >> 24 & 255)]).Trim('\0', ' ');
+                if (t.TrackType == TrackType.Video) rows.Add(("Video", $"{codec} {t.Data.Video.Width}×{t.Data.Video.Height}"));
+                else if (t.TrackType == TrackType.Audio) rows.Add(("Audio", $"{codec} {t.Data.Audio.Channels} canali · {t.Data.Audio.Rate} Hz{(t.Language is { Length: > 0 } l ? " · " + l : "")}"));
+            }
+            rows.Add(("Tempo", string.Create(c, $"{Time / 1000.0:0.0} s{(Length > 0 ? $" · durata {Length / 1000.0:0.0} s" : "")}")));
+            rows.Add(("Buffer", $"{NetworkCachingMs} ms"));
+            if (media?.Statistics is { } s) rows.Add(("Fotogrammi", $"{s.DisplayedPictures} totali · {s.LostPictures} persi"));
+        }
+        catch (Exception ex) { Log.Write("Dati tecnici non letti", ex); }
+        return rows;
+    }
+
+    /// <summary>Come nella PWA: "titolo · lingua" in italiano, o il numero della traccia se il file non dice niente.</summary>
+    private List<(int Id, string Name)> Named(LibVLCSharp.Shared.Structures.TrackDescription[] tracks, string fallback)
+    {
+        using var media = Player.Media;
+        var info = media?.Tracks ?? [];
+        return tracks.Where(t => t.Id >= 0).Select((t, i) =>
+        {
+            var m = info.FirstOrDefault(x => x.Id == t.Id);
+            var name = string.Join(" · ", new[] { m.Description, Language(m.Language) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            return (t.Id, name.Length > 0 ? name : $"{fallback} {i + 1}");
+        }).ToList();
+    }
+
+    private static string? Language(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || code == "und") return null;
+        // I file usano anche le sigle bibliografiche, che .NET non conosce.
+        code = code.ToLowerInvariant() switch { "ger" => "de", "fre" => "fr", "dut" => "nl", "gre" => "el", "chi" => "zh", "rum" => "ro", "cze" => "cs", "alb" => "sq", var x => x };
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(code, predefinedOnly: true);
+            var name = culture.DisplayName;
+            return char.ToUpper(name[0]) + name[1..];
+        }
+        catch (System.Globalization.CultureNotFoundException) { return code; }
     }
 
     public IReadOnlyList<(int Id, string Name)> GetAudioTracks()
     {
         try
         {
-            return Player.AudioTrackDescription.Where(t => t.Id >= 0).Select(t => (t.Id, t.Name ?? $"Traccia {t.Id}")).ToList();
+            return Named(Player.AudioTrackDescription, "Traccia");
         }
         catch { return []; }
     }
@@ -379,7 +450,7 @@ public sealed class PlayerService : IDisposable
     {
         try
         {
-            return Player.SpuDescription.Where(t => t.Id >= 0).Select(t => (t.Id, t.Name ?? $"Sottotitoli {t.Id}")).ToList();
+            return Named(Player.SpuDescription, "Sottotitoli");
         }
         catch { return []; }
     }
@@ -392,12 +463,6 @@ public sealed class PlayerService : IDisposable
     }
 
     /// <summary>null = automatico, altrimenti "16:9", "4:3"…</summary>
-    public string? AspectRatio
-    {
-        get => Player.AspectRatio;
-        set { try { Player.AspectRatio = value; } catch { } }
-    }
-
     public void Dispose()
     {
         _watchdog.Stop();

@@ -33,6 +33,11 @@ public sealed partial class MainViewModel
     private bool _profilesPending;
     private bool _pickerAtStart;
 
+    /// <summary>La scelta del profilo è aperta per modificarli: toccandone uno si entra e si apre la sua scheda.</summary>
+    public bool ManagingProfiles { get; set; }
+    /// <summary>Scelta aperta all'avvio: non c'è niente a cui tornare con "Annulla".</summary>
+    public bool PickerAtStart => _pickerAtStart;
+
     public bool HasProfiles => Profiles.Count > 1;
     public string CurrentProfileName => Profiles.FirstOrDefault(p => p.Id == CurrentProfileId)?.Name ?? "";
     public bool IsPinStep => LockedProfile != null;
@@ -57,7 +62,7 @@ public sealed partial class MainViewModel
         try
         {
             ShowProfiles(await ServerApi.ProfilesAsync(url, Token));
-            if (atStart && HasProfiles) { _pickerAtStart = true; OpenPicker(); }
+            if (atStart && HasProfiles) { ManagingProfiles = false; _pickerAtStart = true; OpenPicker(); }
         }
         catch (ServerException)
         {
@@ -109,6 +114,20 @@ public sealed partial class MainViewModel
         finally { ProfileBusy = false; }
     }
 
+    /// <summary>Crea un profilo (<paramref name="p"/> null) o cambia nome e PIN di quello in uso. PIN null = resta com'è.</summary>
+    public async Task SaveProfileAsync(ServerProfile? p, string name, string? pin)
+    {
+        if (_settings.HomeServer is not { } url) return;
+        ShowProfiles(p == null ? await ServerApi.AddProfileAsync(url, Token, name, pin ?? "") : await ServerApi.EditProfileAsync(url, Token, p.Id, name, pin));
+    }
+
+    public async Task DeleteProfileAsync(ServerProfile p, string pin)
+    {
+        if (_settings.HomeServer is not { } url) return;
+        ShowProfiles(await ServerApi.DeleteProfileAsync(url, Token, p.Id, pin));
+        ShowToast($"Profilo {p.Name} eliminato");
+    }
+
     private string Token => SettingsService.Unprotect(_settings.ProtectedPassword) ?? "";
 
     private void OpenPicker()
@@ -119,8 +138,14 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private async Task ChangeProfile()
+    private Task ManageProfiles() => OpenProfilesAsync(manage: true);
+
+    [RelayCommand]
+    private Task ChangeProfile() => OpenProfilesAsync(manage: false);
+
+    private async Task OpenProfilesAsync(bool manage)
     {
+        ManagingProfiles = manage;
         _pickerAtStart = false;
         await LoadProfilesAsync(atStart: false);
         OpenPicker();
@@ -145,9 +170,9 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Passa a un altro profilo: prima partono le modifiche fatte qui, poi arrivano preferiti e posizioni del nuovo.</summary>
-    public async Task SwitchProfileAsync(ServerProfile p, string pin)
+    public async Task<bool> SwitchProfileAsync(ServerProfile p, string pin)
     {
-        if (_settings.HomeServer is not { } url) return;
+        if (_settings.HomeServer is not { } url) return false;
         ProfileBusy = true;
         ProfileError = null;
         try
@@ -165,12 +190,15 @@ public sealed partial class MainViewModel
             _settings.HomeRevision = -1;
             if (o["state"] is JsonObject state) ApplyServerState(state);
             LockedProfile = null;
+            if (ManagingProfiles) return true;
             IsProfilePickerOpen = false;
             if (_pickerAtStart) { _pickerAtStart = false; AutoPlay(); }
+            return true;
         }
         catch (ServerException ex)
         {
             ProfileError = ex.Message;
+            return false;
         }
         finally
         {

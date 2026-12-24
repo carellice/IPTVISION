@@ -13,15 +13,16 @@ namespace IPTVISION.Netflix;
 internal sealed class GateView : Grid
 {
     private readonly MainViewModel _vm;
+    private readonly DialogLayer _dialogs;
     private readonly Grid _mid = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform() };
     private PasswordBox? _pin;
     private TextBlock? _error;
-    /// <summary>"Gestisci i profili": il clic cambia l'immagine invece di entrare.</summary>
+    /// <summary>"Gestisci i profili": il clic entra e apre la scheda del profilo.</summary>
     private bool _manage;
 
-    public GateView(MainViewModel vm)
+    public GateView(MainViewModel vm, DialogLayer dialogs)
     {
-        _vm = vm;
+        (_vm, _dialogs) = (vm, dialogs);
         Visibility = Visibility.Collapsed;
         TextElement.SetFontFamily(this, Nx.Inter);
         TextElement.SetForeground(this, Nx.Text);
@@ -53,7 +54,7 @@ internal sealed class GateView : Grid
             case nameof(MainViewModel.IsProfilePickerOpen) or nameof(MainViewModel.IsTvMode):
                 // In modalità TV c'è TvGate.
                 Visibility = _vm.IsProfilePickerOpen && !_vm.IsTvMode ? Visibility.Visible : Visibility.Collapsed;
-                _manage = false;
+                _manage = _vm.ManagingProfiles;
                 Build();
                 break;
             case nameof(MainViewModel.LockedProfile) or nameof(MainViewModel.Profiles):
@@ -82,7 +83,7 @@ internal sealed class GateView : Grid
         Nx.Anim(s, ScaleTransform.ScaleYProperty, .9, 1, .45);
         Nx.Anim(_mid, OpacityProperty, 0, 1, .45);
         // PIN: si scrive subito, senza cliccare.
-        Dispatcher.BeginInvoke(() => { if (_pin != null) Keyboard.Focus(_pin); else c.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }, DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(() => { if (_dialogs.IsOpen) return; if (_pin != null) Keyboard.Focus(_pin); else c.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }, DispatcherPriority.Input);
     }
 
     private StackPanel List()
@@ -95,14 +96,41 @@ internal sealed class GateView : Grid
             name.Margin = new Thickness(0, 24, 0, 0);
             var face = new Grid { Children = { BrowseView.Avatar(_vm, p, 128) } };
             if (_manage) face.Children.Add(new Border { Background = Nx.B("#8C000000"), CornerRadius = new CornerRadius(12), Child = new Glyph("edit", 38) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
-            var b = new Tap(() => { if (!_vm.ProfileBusy) (_manage ? _vm.PickAvatarCommand : _vm.ChooseProfileCommand).Execute(p); }, _manage ? $"Cambia immagine di {p.Name}" : p.Name) { Width = 160, Padding = new Thickness(16), CornerRadius = new CornerRadius(16), Margin = new Thickness(4, 0, 4, 0), Hover = Nx.B("#1AFFFAF0"), Child = Nx.Column(face, name) };
-            TextElement.SetForeground(b, Nx.Soft);
-            b.MouseEnter += (_, _) => TextElement.SetForeground(b, Nx.Text);
-            b.MouseLeave += (_, _) => TextElement.SetForeground(b, Nx.Soft);
-            list.Children.Add(b);
+            list.Children.Add(Who(_manage ? $"Modifica {p.Name}" : p.Name, () => Pick(p), Nx.Column(face, name)));
         }
-        var manage = Nx.Pill(_manage ? "Fine" : "Gestisci i profili", _manage ? null : "edit", false, () => { _manage = !_manage; Build(); }, 40, 16);
-        return Nx.Column(Nx.T(_manage ? "Scegli il profilo a cui cambiare immagine" : "Chi vuole guardare D Vision?", 32, FontWeights.Bold, line: 38), list, _error, manage, _vm.CurrentProfileId != 0 ? Link("Annulla") : null);
+        var plus = new Border { Width = 128, Height = 128, CornerRadius = new CornerRadius(8), Background = Nx.B("#1AFFFAF0"), Child = new Glyph("add", 48, Nx.Text) { HorizontalAlignment = HorizontalAlignment.Center } };
+        var label = Nx.T("Aggiungi profilo", 18, FontWeights.Medium, line: 22, clamp: 2, margin: new Thickness(0, 24, 0, 0));
+        label.TextAlignment = TextAlignment.Center;
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        list.Children.Add(Who("Aggiungi profilo", () => ProfileDialogs.Edit(_vm, _dialogs, null), Nx.Column(plus, label)));
+        var manage = Manage(_manage ? "Fine" : "Gestisci i profili", _manage ? null : "edit", () => { _vm.ManagingProfiles = _manage = !_manage; Build(); });
+        return Nx.Column(Nx.T(_manage ? "Gestisci i profili" : "Chi vuole guardare D Vision?", 32, FontWeights.Bold, line: 38), list, _error, manage, !_vm.PickerAtStart ? Link("Annulla") : null);
+    }
+
+    private static Tap Who(string name, Action click, UIElement child)
+    {
+        var b = new Tap(click, name) { Width = 160, Padding = new Thickness(16), CornerRadius = new CornerRadius(16), Margin = new Thickness(4, 0, 4, 0), Hover = Nx.B("#1AFFFAF0"), Child = child };
+        TextElement.SetForeground(b, Nx.Soft);
+        b.MouseEnter += (_, _) => TextElement.SetForeground(b, Nx.Text);
+        b.MouseLeave += (_, _) => TextElement.SetForeground(b, Nx.Soft);
+        return b;
+    }
+
+    /// <summary>Si modifica solo il profilo in uso: quello toccato prima diventa quello in uso, poi si apre la sua scheda.</summary>
+    private async void Pick(ServerProfile p)
+    {
+        if (_vm.ProfileBusy) return;
+        if (_manage && p.Id == _vm.CurrentProfileId) ProfileDialogs.Edit(_vm, _dialogs, p);
+        else if (_manage && !p.HasPin) { if (await _vm.SwitchProfileAsync(p, "")) ProfileDialogs.Edit(_vm, _dialogs, p); }
+        else _vm.ChooseProfileCommand.Execute(p);
+    }
+
+    /// <summary>Il pulsante a pillola col bordo di "Gestisci i profili" e "Torna alla lettera".</summary>
+    public static Tap Manage(string text, string? icon, Action click)
+    {
+        var row = Nx.Row(8, icon == null ? null : new Glyph(icon, 18), Nx.T(text, 16, FontWeights.Medium));
+        foreach (FrameworkElement e in row.Children) e.VerticalAlignment = VerticalAlignment.Center;
+        return new Tap(click, text) { Height = 40, CornerRadius = new CornerRadius(20), Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 20, 0, 0), BorderBrush = Nx.B("#80FFFAF0"), BorderThickness = new Thickness(1), Normal = Nx.B("#B3000000"), Hover = Nx.B("#1AFFFAF0"), Child = row };
     }
 
     private Tap Link(string text) => new(_vm.BackFromProfiles, text) { Padding = new Thickness(16, 10, 16, 10), CornerRadius = new CornerRadius(20), Hover = Nx.B("#1AFFFAF0"), Child = Nx.T(text, 14, FontWeights.SemiBold, Nx.Text2) };
@@ -133,7 +161,7 @@ internal sealed class GateView : Grid
                 ((TextBlock)b.Child).Text = i < pin.Password.Length ? "•" : "";
             }
         }
-        async void Send() { if (!_vm.ProfileBusy && pin.Password.Length > 0) await _vm.SwitchProfileAsync(p, pin.Password); }
+        async void Send() { if (!_vm.ProfileBusy && pin.Password.Length > 0 && await _vm.SwitchProfileAsync(p, pin.Password) && _manage) ProfileDialogs.Edit(_vm, _dialogs, p); }
         pin.PreviewTextInput += (_, e) => e.Handled = !e.Text.All(char.IsAsciiDigit);
         // All'ultima cifra parte da solo; Invio per i PIN di cui il server non sa la lunghezza.
         pin.PasswordChanged += (_, _) => { Mark(); if (pin.Password.Length == len) Send(); };

@@ -39,9 +39,7 @@
     <!-- ===================== Converter ===================== -->
     <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
     <conv:NullToVisibilityConverter x:Key="NullToVis" />
-    <conv:InvertBoolConverter x:Key="InvertBool" />
     <conv:ProgressWidthConverter x:Key="ProgressWidth" />
-    <conv:IntEqualsConverter x:Key="IntEquals" />
 
     <!-- ===================== Base ===================== -->
     <Style x:Key="Icon" TargetType="TextBlock">

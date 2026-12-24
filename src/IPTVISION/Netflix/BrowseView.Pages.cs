@@ -183,7 +183,7 @@ internal sealed partial class BrowseView
         var name = Nx.T(title, 24, FontWeights.Medium, line: 31);
         name.VerticalAlignment = VerticalAlignment.Center;
         name.MaxWidth = W * .45;
-        var arrow = back == null ? null : new Tap(back, "Indietro") { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Hover = Nx.Glass, Child = new Glyph("arrow_back", 24) { HorizontalAlignment = HorizontalAlignment.Center }, VerticalAlignment = VerticalAlignment.Center };
+        var arrow = back == null ? null : new Tap(back, "Indietro") { Width = 48, Height = 48, CornerRadius = new CornerRadius(24), Hover = Nx.Glass, Child = new Glyph("arrow_back", 24) { HorizontalAlignment = HorizontalAlignment.Center }, VerticalAlignment = VerticalAlignment.Center };
         var g = new Grid { Margin = new Thickness(Pad, 0, Pad, 0), Children = { Nx.Row(16, arrow, name, menu) } };
         if (right.Length > 0) { var r = Nx.Row(8, right); r.HorizontalAlignment = HorizontalAlignment.Right; r.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(r); }
         return g;
@@ -230,10 +230,10 @@ internal sealed partial class BrowseView
 
         blocks.Add(pending ? EmptyHero() : Hero(s, charts, recent.Count > 0 ? recent : Vm.TitlesOf(true, null), fresh));
         if (Vm.ChartsError is { } err) blocks.Add(Note(err + " Controlla la chiave in Impostazioni.", Nx.Danger));
-        if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => Vm.RemoveFromContinue(t.Item))));
+        if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         if (pending) blocks.AddRange([Skeleton(0), Skeleton(1)]);
         foreach (var c in charts.Take(2)) blocks.Add(ChartRow(c, series, Card));
-        if (mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", mine, t => new TitleCard(this, t, CardW, onRemove: () => Vm.ToggleMyList(t.Item))));
+        if (mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", mine, t => new TitleCard(this, t, CardW, onRemove: () => AskRemove(t, true))));
         if (recent.Count > 0) blocks.Add(RowOf("recent", "Aggiunti di recente", recent, Card, () => Vm.OpenCategoryPage(LibraryMode.Movies, CategoryItem.AllId)));
         foreach (var c in charts.Skip(2)) blocks.Add(ChartRow(c, series, Card));
 
@@ -247,6 +247,9 @@ internal sealed partial class BrowseView
         }
         return blocks;
     }
+
+    private void AskRemove(Title t, bool mine) => _dialogs.Alert(mine ? "Rimuovere dalla mia lista?" : "Rimuovere da Continua a guardare?", t.Name, "Rimuovi", Nx.Danger,
+        () => { if (mine) Vm.ToggleMyList(t.Item); else Vm.RemoveFromContinue(t.Item); });
 
     private Block ChartRow(Chart c, bool? series, Func<Title, CardBase> card) => c.Top
         ? TopRow(c.Id, $"Top 10 {series switch { true => "delle serie TV ", false => "dei film ", _ => "" }}di oggi", c.Titles.Take(10).ToList())
@@ -432,10 +435,10 @@ internal sealed partial class BrowseView
         if (!Vm.HasMovies && !Vm.HasSeries && (Vm.MoviesLoading || Vm.SeriesLoading)) return [Skeleton(0), Skeleton(1)];
         var (cont, mine) = (Vm.ContinueTitles(), Vm.MyListTitles());
         var blocks = new List<Block>();
-        if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => Vm.RemoveFromContinue(t.Item))));
+        if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         else blocks.AddRange([Heading("Continua a guardare"), Nothing("history", "Riprendi da dove hai lasciato.")]);
         blocks.Add(Heading("La mia lista"));
-        if (mine.Count > 0) blocks.AddRange(Grid("mine", mine, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => Vm.ToggleMyList(t.Item)), GridColumns));
+        if (mine.Count > 0) blocks.AddRange(Grid("mine", mine, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
         else blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda."));
         return blocks;
     }
@@ -443,6 +446,9 @@ internal sealed partial class BrowseView
     // ---------- Canali live ----------
 
     private IReadOnlyList<Channel>? _playlist;
+
+    /// <summary>La scheda del canale; da lì si guarda dentro l'elenco da cui si è partiti.</summary>
+    public void OpenChannel(Channel ch, IReadOnlyList<Channel> playlist, FrameworkElement? from = null) { _playlist = playlist; Open(ch, from); }
 
     private Tap RefreshButton() { var b = Nx.Round("refresh", "Aggiorna la playlist", () => Vm.RefreshCommand.Execute(null)); b.ToolTip = "Aggiorna la playlist (Ctrl+R)"; return b; }
 
@@ -485,7 +491,7 @@ internal sealed partial class BrowseView
         text.Children.Add(line);
         if (!string.IsNullOrWhiteSpace(now?.Description)) text.Children.Add(HeroPlot(now.Description));
         if (now != null) { var p = Nx.Line(now.ProgressAt(DateTimeOffset.Now)); p.Width = 580; p.HorizontalAlignment = HorizontalAlignment.Left; p.Margin = new Thickness(0, 20, 0, 0); text.Children.Add(p); }
-        text.Children.Add(Actions(Nx.Row(12, Nx.Pill("Guarda", "play_arrow", true, () => Play(ch, playlist)), Nx.Pill("Altre info", null, false, () => { _playlist = playlist; Open(ch); })),
+        text.Children.Add(Actions(Nx.Row(12, Nx.Pill("Guarda", "play_arrow", true, () => Play(ch, playlist)), Nx.Pill("Altre info", null, false, () => OpenChannel(ch, playlist))),
             Vm.IsLast(ch) ? (null, "L'ultimo che hai visto") : null, next != null ? (null, "Dopo: " + next.Title) : null));
         _ = Guide();
         return frame;
@@ -541,7 +547,11 @@ internal sealed partial class BrowseView
         text.VerticalAlignment = VerticalAlignment.Center;
         box.HorizontalAlignment = HorizontalAlignment.Left;
         var row = new Tap(() => Play(ch, playlist), ch.Name) { Height = 75, Margin = new Thickness(Pad, 0, Pad, 4), Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Hover = Nx.SurfaceHover, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { box, text, fav } } };
-        row.MouseRightButtonUp += (_, e) => { e.Handled = true; ItemMenu?.Invoke(ch, row); };
+        row.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            _dialogs.Alert(ch.Name, Vm.CategoryText(ch), ch.IsFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti", Nx.Accent, () => { Vm.ToggleFavoriteCommand.Execute(ch); Star(); }, "Chiudi");
+        };
         return row;
     }
 
