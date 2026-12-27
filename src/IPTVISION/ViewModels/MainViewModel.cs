@@ -55,6 +55,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SettingsService.Save(_settings); };
 
+        InitVpn(); // per primo: niente rete prima di sapere se si può
         InitLibrary();
         InitUpdates();
         InitDownloads();
@@ -214,7 +215,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void AutoPlay()
     {
-        if (!_settings.AutoPlayLastChannel || CurrentChannel != null || IsVod || _profilesPending || IsProfilePickerOpen) return;
+        if (VpnGate.Blocked || !_settings.AutoPlayLastChannel || CurrentChannel != null || IsVod || _profilesPending || IsProfilePickerOpen) return;
         if (_settings.LastStreamId is int id && _byId.TryGetValue(id, out var ch)) PlayChannel(ch);
     }
 
@@ -356,7 +357,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task<bool> RefreshAsync(bool userInitiated)
     {
-        if (_client == null) return false;
+        if (_client == null || VpnGate.Blocked && !userInitiated) return false;
         _refreshCts?.Cancel();
         var cts = _refreshCts = new CancellationTokenSource();
         var client = _client;

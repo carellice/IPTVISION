@@ -208,7 +208,10 @@ public sealed class PlayerService : IDisposable
         BufferPercent = 0;
         SetState(Attempt == 0 ? PlaybackState.Connecting : PlaybackState.Reconnecting);
 
-        var options = new List<string> { $":network-caching={caching}", ":http-reconnect" };
+        var options = new List<string> { $":network-caching={caching}" };
+        // Con "Solo con VPN" libVLC non si ricollega da sé: ogni connessione deve ripassare da qui.
+        if (!VpnGate.Enabled) options.Add(":http-reconnect");
+        else if (!new Uri(url).IsFile && !VpnGate.Open()) return; // VpnGate ferma il lettore
         if (!_live && _resumeMs > 0)
             options.Add(":start-time=" + (_resumeMs / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
 

@@ -39,7 +39,7 @@ public sealed class XtreamClient
             AllowAutoRedirect = true,
             MaxAutomaticRedirections = 5,
         };
-        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var http = new HttpClient(VpnGate.Guard(handler)) { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("IPTVISION/1.0");
         return http;
     }
@@ -377,6 +377,7 @@ public sealed class XtreamClient
         }
         throw new XtreamException(last is JsonException
             ? "Risposta del server non valida."
+            : VpnGate.Blocked ? "VPN spenta: con «Solo con VPN» acceso D Vision non si collega."
             : "Impossibile contattare il server. Controlla la connessione.", last);
     }
 

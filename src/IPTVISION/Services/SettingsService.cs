@@ -31,6 +31,8 @@ public sealed class AppSettings
     public bool LiveSpeedTest { get; set; }
     public bool StartInTvMode { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
+    /// <summary>Usa la rete solo mentre D Net ha accesa la VPN per internet (Surfshark o Proton), vedi <see cref="VpnGate"/>.</summary>
+    public bool VpnOnly { get; set; }
     /// <summary>Nasconde le categorie con "XXX" nel nome (canali, film e serie).</summary>
     public bool HideAdult { get; set; } = true;
     /// <summary>Chiave API o token di TMDB: con questa film e serie diventano una sola schermata, "Film e serie".</summary>

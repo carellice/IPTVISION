@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +43,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Section
+import com.carellice.iptvision.Screen
 import com.carellice.iptvision.data.Downloads
+import com.carellice.iptvision.data.VpnGate
 
 /**
  * "Server di casa": collega l'app a IPTVISION installato su CasaOS. Da lì passano liste, guida e
@@ -116,5 +119,37 @@ fun ServerDownDialog(vm: AppViewModel) {
                 vm.section = Section.Downloads
             }
         }
+    }
+}
+
+/** "Solo con VPN" con la VPN di D Net spenta: non si chiude, sparisce da solo quando si accende. Restano solo le impostazioni. */
+@Composable
+fun VpnBlockDialog(vm: AppViewModel) {
+    if (!vm.showVpnBlock) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val first = remember { FocusRequester() }
+    val open = VpnGate.openDNet
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(skinCorners(18.dp)).material(C.Panel).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("VPN spenta", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                when {
+                    open == null -> "«Solo con VPN» è acceso ma D Net non è installata: D Vision non si collega a niente."
+                    VpnGate.outdated -> "«Solo con VPN» è acceso ma questa D Net non dice se la VPN è accesa: aggiornala alla versione 0.19.0."
+                    else -> "«Solo con VPN» è acceso: D Vision non si collega a niente finché in D Net non accendi Surfshark o Proton VPN."
+                },
+                color = C.Text2, fontSize = 14.sp,
+            )
+            Text("Appena la VPN è accesa, questo avviso si chiude. Se adesso non la vuoi, spegni «Solo con VPN» nelle impostazioni.", color = C.Text2, fontSize = 14.sp)
+            if (open != null) ActionButton("Apri D Net", Icons.Default.VpnKey, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(first)) { context.startActivity(open) }
+            val last = if (open == null) Modifier.fillMaxWidth().focusRequester(first) else Modifier.fillMaxWidth()
+            // Dalla schermata di accesso le impostazioni non si raggiungono.
+            if (vm.screen == Screen.Login) ActionButton("Spegni «Solo con VPN»", Icons.Default.Settings, modifier = last) { VpnGate.enabled = false }
+            else ActionButton("Impostazioni", Icons.Default.Settings, modifier = last) { vm.openVpnSettings() }
+        }
+        LaunchedEffect(Unit) { if (vm.isTv) runCatching { first.requestFocus() } }
     }
 }

@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     /// <summary>All'apertura il server di casa non ha risposto: finché non torna si possono guardare solo i download.</summary>
     [ObservableProperty] private bool _serverDown;
     /// <summary>L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando.</summary>
-    public bool ShowServerDown => ServerDown && IsLoggedIn && !IsWatching && (IsTvMode || Section != Section.Downloads);
+    public bool ShowServerDown => ServerDown && !VpnGate.Blocked && IsLoggedIn && !IsWatching && (IsTvMode || Section != Section.Downloads);
     public bool HasFinishedDownloads => DownloadService.Items.Any(i => i.IsDone);
     partial void OnServerDownChanged(bool value) => OnPropertyChanged(nameof(ShowServerDown));
 

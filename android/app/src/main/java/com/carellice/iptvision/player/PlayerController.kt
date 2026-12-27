@@ -21,11 +21,13 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.carellice.iptvision.data.Log
+import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.data.XtreamClient
 
 enum class PlaybackState { Idle, Connecting, Buffering, Playing, Paused, Reconnecting }
@@ -90,7 +92,8 @@ class PlayerController(context: Context) {
             .setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(context, renderers)
             // DefaultDataSource: http per i flussi, file:// per film ed episodi scaricati.
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http), extractors))
+            // ResolvingDataSource: "Solo con VPN" si controlla a ogni apertura e riconnessione del flusso.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, ResolvingDataSource.Factory(http) { VpnGate.check(); it }), extractors))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()

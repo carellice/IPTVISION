@@ -292,6 +292,7 @@ internal sealed class SettingsView : Grid
         Toggle(nameof(_vm.HideAdult), "Nascondi XXX", "Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca.", () => _vm.HideAdult, v => _vm.HideAdult = v),
         Toggle(nameof(_vm.LiveSpeedTest), "Qualità automatica", "Misura la connessione e sceglie la qualità che regge: canali, film ed episodi.", () => _vm.LiveSpeedTest, v => _vm.LiveSpeedTest = v),
         Toggle(nameof(_vm.AutoPlayLastChannel), "Riparti dall'ultimo canale", "All'apertura riprende il canale che stavi guardando.", () => _vm.AutoPlayLastChannel, v => _vm.AutoPlayLastChannel = v),
+        VpnGate.Installed || _vm.VpnOnly ? Toggle(nameof(_vm.VpnOnly), "Solo con VPN", "D Vision si collega solo mentre D Net ha accesa Surfshark o Proton VPN. Se si spegne, si ferma tutto.", () => _vm.VpnOnly, v => _vm.VpnOnly = v) : null,
         Toggle(nameof(_vm.GroupQualities), "Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player da Audio e sottotitoli.", () => _vm.GroupQualities, v => _vm.GroupQualities = v),
         _buffer,
         Row(Nx.Action("Attiva modalità TV", null, false, _vm.EnterTvMode)));

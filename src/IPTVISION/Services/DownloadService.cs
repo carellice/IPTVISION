@@ -183,15 +183,19 @@ public sealed class DownloadService
             Directory.CreateDirectory(Folder);
             for (var attempt = 1; ; attempt++)
             {
+                // "Solo con VPN": a VPN spenta si aspetta, poi si riprende dal punto in cui era arrivato.
+                while (VpnGate.Blocked) await Task.Delay(1000, cts.Token);
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, VpnGate.Closing);
                 try
                 {
-                    await DownloadOnceAsync(item, part, cts.Token);
+                    await DownloadOnceAsync(item, part, stop.Token);
                     break;
                 }
-                catch (Exception ex) when (IsNetworkError(ex) && !cts.IsCancellationRequested && attempt < 5)
+                catch (Exception ex) when ((IsNetworkError(ex) || ex is OperationCanceledException) && !cts.IsCancellationRequested && attempt < 5)
                 {
                     // Connessione caduta: si riprende dal punto in cui era arrivato.
                     Log.Write($"Download interrotto ({item.Title}), tentativo {attempt}", ex);
+                    if (VpnGate.Blocked) attempt = 0; // la VPN spenta non è un tentativo fallito
                     await Task.Delay(TimeSpan.FromSeconds(3 * attempt), cts.Token);
                 }
             }
@@ -292,7 +296,7 @@ public sealed class DownloadService
 
     private static HttpClient CreateHttp()
     {
-        var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, ConnectTimeout = TimeSpan.FromSeconds(15) })
+        var http = new HttpClient(VpnGate.Guard(new SocketsHttpHandler { AllowAutoRedirect = true, ConnectTimeout = TimeSpan.FromSeconds(15) }))
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };

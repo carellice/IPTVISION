@@ -209,11 +209,12 @@ class Downloads private constructor(context: Context) {
 
     private fun stopped(key: String) = timedOut || get(key) == null
 
-    /** Con "Scarica solo con il Wi-Fi" sulla rete mobile, o senza rete, si aspetta. */
+    /** Con "Scarica solo con il Wi-Fi" sulla rete mobile, con "Solo con VPN" a VPN spenta, o senza rete, si aspetta. */
     private suspend fun waitForNetwork(key: String) {
         val cm = app.getSystemService(ConnectivityManager::class.java)
         while (true) {
             val why = when {
+                VpnGate.blocked -> "In attesa della VPN di D Net"
                 cm.activeNetwork == null -> "In attesa della connessione"
                 wifiOnly && cm.isActiveNetworkMetered -> "In attesa del Wi-Fi"
                 else -> return

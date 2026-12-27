@@ -21,9 +21,12 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- "Solo con VPN": D Net dice se la VPN è accesa -->
+        <package android:name="dev.vuppienne" />
     </queries>
 
     <application
+        android:name=".data.App"
         android:allowBackup="true"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"

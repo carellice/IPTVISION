@@ -24,7 +24,7 @@ public static class ServerApi
     public const int DefaultPort = 8765;
     private const string NotDVision = "A questo indirizzo non risponde D Vision. Controlla indirizzo e porta.";
 
-    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(VpnGate.Guard(new SocketsHttpHandler { AllowAutoRedirect = false }))
     {
         Timeout = TimeSpan.FromSeconds(30),
     };

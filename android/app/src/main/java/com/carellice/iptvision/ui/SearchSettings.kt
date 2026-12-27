@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.data.TextHelpers
 import com.carellice.iptvision.data.UpdateService
+import com.carellice.iptvision.data.VpnGate
 
 // ---------- Ricerca unica: canali, film e serie insieme ----------
 
@@ -99,6 +100,14 @@ fun SettingsSection(vm: AppViewModel) {
         }
         if (!vm.isTv) Toggle("Scarica solo con il Wi-Fi", "Con la rete mobile i download aspettano il Wi-Fi.", vm.downloads.wifiOnly) {
             vm.downloads.wifiOnly = it
+            vm.refreshUi()
+        }
+        if (VpnGate.installed || VpnGate.enabled) Toggle(
+            "Solo con VPN",
+            if (VpnGate.outdated) "Aggiorna D Net alla versione 0.19.0 per usarlo." else "D Vision si collega solo mentre D Net ha accesa Surfshark o Proton VPN. Se si spegne, si ferma tutto.",
+            VpnGate.enabled,
+        ) {
+            VpnGate.enabled = it
             vm.refreshUi()
         }
         Toggle("Un canale per tutte le qualità", "\"Rai 1 FHD\" e \"Rai 1 HD\" diventano \"Rai 1\"; la qualità si sceglie nel player.", vm.settings.groupQualities) {

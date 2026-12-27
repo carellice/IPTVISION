@@ -39,7 +39,7 @@ class XtreamClient(val account: XtreamAccount) {
     companion object {
         const val USER_AGENT = "IPTVISION/1.0"
 
-        val http: OkHttpClient = OkHttpClient.Builder()
+        val http: OkHttpClient = VpnGate.guard(OkHttpClient.Builder())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)

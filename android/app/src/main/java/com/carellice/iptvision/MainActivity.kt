@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.ui.C
 import com.carellice.iptvision.ui.ProfilePicker
 import com.carellice.iptvision.ui.IptvTheme
@@ -39,6 +40,7 @@ import com.carellice.iptvision.ui.TvShell
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.ServerDialog
 import com.carellice.iptvision.ui.ServerDownDialog
+import com.carellice.iptvision.ui.VpnBlockDialog
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -83,7 +85,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         // Le immagini sfumano quando arrivano dalla rete; quelle già in memoria compaiono subito.
-        coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).crossfade(220).build())
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).crossfade(220).okHttpClient(VpnGate.guard(okhttp3.OkHttpClient.Builder()).build()).build())
         // Un solo aspetto: Dueffe, chiaro o scuro come il sistema; su Android TV sempre scuro.
         Skin.set("dueffe")
         Skin.netflix = true
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
                     ServerDialog(vm)
                     ProfilePicker(vm)
                     ServerDownDialog(vm)
+                    VpnBlockDialog(vm)
                 }
             }
         }

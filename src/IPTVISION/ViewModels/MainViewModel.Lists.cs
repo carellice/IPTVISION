@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
         await InitializeAsync();
     }
 
-    partial void OnIsLoggedInChanged(bool value) { if (value) _beforeAdd = null; RefreshSavedLists(); OnPropertyChanged(nameof(IsAddingList)); OnPropertyChanged(nameof(ShowServerDown)); }
+    partial void OnIsLoggedInChanged(bool value) { if (value) _beforeAdd = null; RefreshSavedLists(); OnPropertyChanged(nameof(IsAddingList)); OnPropertyChanged(nameof(ShowServerDown)); OnPropertyChanged(nameof(ShowVpnBlock)); }
 
     /// <summary>Dopo un accesso riuscito: aggiunge la lista o aggiorna quella con stesso server e utente.</summary>
     private void SaveList(string server, string user, string protectedPassword, AuthInfo auth)

@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly TvGate _tvGate;
     private readonly AvatarView _avatars;
     private readonly ServerDownView _serverDown;
+    private readonly VpnBlockView _vpnBlock;
     private readonly DialogLayer _dialogs = new();
     private readonly QuizView _quiz;
     private readonly LoginView _login;
@@ -74,6 +75,10 @@ public partial class MainWindow : Window
         Grid.SetRow(_serverDown, 1);
         Panel.SetZIndex(_serverDown, 70);
         Root.Children.Add(_serverDown);
+        _vpnBlock = new VpnBlockView(vm);
+        Grid.SetRow(_vpnBlock, 1);
+        Panel.SetZIndex(_vpnBlock, 71);
+        Root.Children.Add(_vpnBlock);
 
         // libVLC disegna direttamente nella finestra nativa: nessuna copia dei fotogrammi.
         Video.HandleReady += hwnd => _vm.Player.Player.Hwnd = hwnd;
@@ -266,6 +271,7 @@ public partial class MainWindow : Window
     /// <summary>Tastiera, telecomando per PC e controller passano tutti da qui.</summary>
     private bool HandleKeyCore(Key key, ModifierKeys mods, bool repeat = false)
     {
+        if (_vm.ShowVpnBlock) return _vpnBlock.Press(key, mods);
         if (!_vm.IsLoggedIn) return false;
         var ctrl = mods.HasFlag(ModifierKeys.Control);
 

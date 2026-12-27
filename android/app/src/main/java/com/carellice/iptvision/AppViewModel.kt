@@ -42,6 +42,7 @@ import com.carellice.iptvision.data.Tmdb
 import com.carellice.iptvision.data.UpdateInfo
 import com.carellice.iptvision.data.UpdateService
 import com.carellice.iptvision.data.VodInfo
+import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.data.XtreamAccount
 import com.carellice.iptvision.data.XtreamClient
 import com.carellice.iptvision.data.XtreamException
@@ -130,6 +131,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Qui in alto perché servono già a start(), chiamata da init.
     private var serverCheck: Job? = null
     private var foreground = true
+    private var started = false
+    /** La VPN è tornata mentre l'app era in sottofondo. */
+    private var vpnBack = false
 
     /** Sezioni del menu: i download ci sono solo su telefoni e tablet; con la chiave TMDB film e serie sono una sezione sola. */
     val sections: List<Section>
@@ -388,6 +392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         positions.onChange = { op -> queueServerOp(op) }
         player.onEnded = { onPlaybackEnded() }
         player.onFailed = { playError = "Impossibile riprodurre il contenuto."; back() }
+        VpnGate.onChange = ::vpnChanged
         start()
         viewModelScope.launch {
             // Avanzamento dei programmi in onda e salvataggio periodico delle posizioni.
@@ -396,13 +401,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 epgVersion++
                 savePosition()
                 // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-                if (settings.homeServer != null) { flushServerOps(); pullServer() }
+                if (settings.homeServer != null && !VpnGate.blocked) { flushServerOps(); pullServer() }
             }
         }
     }
 
-    /** Apre la lista, il server di casa e i download all'avvio. */
+    /** Apre la lista, il server di casa e i download all'avvio; con "Solo con VPN" e la VPN spenta aspetta [vpnChanged]. */
     private fun start() {
+        if (VpnGate.blocked) return
+        started = true
         settings.account?.let { openAccount(it, autoPlay = settings.autoPlayLastChannel) }
         checkServer(atStart = true)
         if (settings.autoCheckUpdates) checkUpdates(silent = true)
@@ -1653,17 +1660,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playing = null
     }
 
+    /** "Solo con VPN": la VPN di D Net si è spenta e si ferma tutto, o si è accesa e si riparte da soli. */
+    private fun vpnChanged(blocked: Boolean) {
+        vpnBack = false
+        if (blocked) {
+            refreshJob?.cancel()
+            if (screen == Screen.Player) back() else leavePlayer()
+            XtreamClient.http.dispatcher.cancelAll()
+            viewModelScope.launch(Dispatchers.IO) { XtreamClient.http.connectionPool.evictAll() }
+            return
+        }
+        // Di solito la si accende da D Net, con D Vision in sottofondo, dove Android le nega la rete: si riparte quando torna davanti.
+        if (foreground) restart() else vpnBack = true
+    }
+
+    private fun restart() {
+        error = null
+        if (!started) start() else { checkServer(atStart = false); refreshAll() }
+    }
+
+    /** L'avviso "VPN spenta" copre tutto tranne le impostazioni, dove si può spegnere "Solo con VPN". */
+    val showVpnBlock get() = VpnGate.blocked && !(screen == Screen.Home && section == Section.Settings)
+
+    fun openVpnSettings() {
+        profilePicker = null
+        serverDialog = false
+        quizOpen = false
+        backToHome()
+        section = Section.Settings
+    }
+
     fun onStart() {
         foreground = true
+        VpnGate.refresh()
+        if (vpnBack) { vpnBack = false; restart() }
         checkServer(atStart = false)
     }
 
     /** L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando. */
-    val showServerDown get() = serverDown && screen != Screen.Player && screen != Screen.Login && (isTv || section != Section.Downloads)
+    val showServerDown get() = serverDown && !VpnGate.blocked && screen != Screen.Player && screen != Screen.Login && (isTv || section != Section.Downloads)
 
     /** Aprendo l'app il server di casa deve rispondere: finché non lo fa si riprova. */
     private fun checkServer(atStart: Boolean) {
-        val url = settings.homeServer ?: return
+        val url = settings.homeServer?.takeIf { !VpnGate.blocked } ?: return
         if (serverCheck?.isActive == true || (!atStart && screen == Screen.Player)) return
         serverCheck = viewModelScope.launch {
             if (!ServerApi.reachable(url)) {
