@@ -1,0 +1,532 @@
+/* The skins of before (html[data-skin='skeuo' | 'metro' | 'dueffe' | 'nothing']), kept but not imported: their :has() and
+   [style*=] rules made the browser recompute the whole page at every card that came in, even with the skin off. */
+
+/* ===================================================================================================
+   Skeuomorphic style (Impostazioni > Aspetto): real materials over the same layout. Linen for the
+   background, leather for the panels, brushed metal for the bars, raised plates, inset fields, glossy
+   blue for what is selected and engraved text. The screens keep their inline styles: the variables
+   become materials and the rules below add relief, matching the inline values they decorate.
+   =================================================================================================== */
+html[data-skin='skeuo'] {
+  --bg: #232529 url('/skeuo/linen.png');
+  --panel: #2a2729 url('/skeuo/leather.png');
+  --surface: linear-gradient(#3e4149, #2c2e34);
+  --surfaceHover: linear-gradient(#4a4e57, #34373e);
+  --surfacePressed: linear-gradient(#1b1c20, #28292e);
+  --stroke: #0e0f11;
+  --strokeStrong: #0a0b0c;
+  --text: #f3f0e8;
+  --text2: #aba69c;
+  --text3: #7f7b72;
+  --accent: #3d82f5;
+  --accent2: #6fb2ff;
+  --accentSoft: linear-gradient(#8cc0ff, #4f94f8 48%, #2a6ee6 50%, #3c86f4);
+  --gloss: linear-gradient(#8cc0ff, #4f94f8 48%, #2a6ee6 50%, #3c86f4);
+  --plate: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px #0a0b0c, 0 2px 5px rgba(0, 0, 0, 0.55);
+  --glossy: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.15), 0 0 0 1px #163e8c, 0 2px 5px rgba(0, 0, 0, 0.5);
+  --inset: inset 0 2px 5px rgba(0, 0, 0, 0.75), inset 0 0 0 1px #050506, 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+html[data-skin='skeuo'] body { text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.7); }
+html[data-skin='skeuo'] .app { background: var(--bg) !important; }
+
+/* Raised plates: cards, rows, buttons and pills that sit on --surface */
+html[data-skin='skeuo'] [style*='background: var(--surface)'],
+html[data-skin='skeuo'] [style*='background: var(--surfaceHover)'] { box-shadow: var(--plate); }
+html[data-skin='skeuo'] .click[style*='var(--surface)']:active { background: var(--surfacePressed) !important; box-shadow: var(--inset); }
+
+/* Glossy blue: primary buttons, selected pills, switches on, the selected section */
+html[data-skin='skeuo'] [style*='background: var(--accent)'],
+html[data-skin='skeuo'] [style*='background: var(--accentSoft)'] {
+  background: var(--gloss) !important;
+  box-shadow: var(--glossy);
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+html[data-skin='skeuo'] [style*='background: var(--accentSoft)'] svg { fill: #fff !important; }
+html[data-skin='skeuo'] [style*='background: var(--accentSoft)'] div { color: #fff !important; }
+
+/* Bars: brushed metal with a light edge on top */
+html[data-skin='skeuo'] .nav-pad {
+  background: #40444c url('/skeuo/metal-dark.png') !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 -1px 0 #000, 0 -4px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Side menu: leather with stitching along the edge */
+html[data-skin='skeuo'] [style*='width: 220px'][style*='var(--panel)'] {
+  position: relative;
+  box-shadow: inset -1px 0 0 #000, 4px 0 12px rgba(0, 0, 0, 0.5);
+  z-index: 1;
+}
+html[data-skin='skeuo'] [style*='width: 220px'][style*='var(--panel)']::after {
+  content: '';
+  position: absolute;
+  top: 6px; bottom: 6px; right: 5px;
+  border-right: 1.5px dashed rgba(184, 167, 138, 0.45);
+  pointer-events: none;
+}
+
+/* Text fields: wells pressed into the material */
+html[data-skin='skeuo'] div:has(> div > input):not(:has(div div input)) {
+  background: linear-gradient(#121316, #1d1f23) !important;
+  border-color: transparent !important;
+  box-shadow: var(--inset);
+}
+html[data-skin='skeuo'] div:has(> div > input):focus-within { box-shadow: var(--inset), 0 0 0 3px rgba(61, 130, 245, 0.55); }
+html[data-skin='skeuo'] label { background: transparent !important; }
+
+/* Switch: grooved track and a metal knob */
+html[data-skin='skeuo'] [style*='width: 52px; height: 32px'] {
+  border-color: transparent !important;
+  box-shadow: var(--inset);
+  background: linear-gradient(#141518, #2a2c31);
+}
+html[data-skin='skeuo'] [style*='width: 52px; height: 32px'][style*='var(--accent)'] { box-shadow: var(--inset), inset 0 0 0 40px rgba(42, 110, 230, 0.85); }
+html[data-skin='skeuo'] [style*='width: 52px; height: 32px'] > div {
+  width: 26px !important; height: 26px !important; top: 1px !important; left: 1px !important;
+  background: radial-gradient(circle at 45% 25%, #fff, #d9dce2 45%, #9ca1ab) !important;
+  box-shadow: 0 0 0 1px #2a2c31, 0 2px 3px rgba(0, 0, 0, 0.7);
+}
+
+/* Progress: a groove with a glossy fill */
+html[data-skin='skeuo'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] {
+  background: #08090a !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Posters and logos: printed cards with a soft drop shadow */
+html[data-skin='skeuo'] img { filter: drop-shadow(0 0 0 transparent); }
+html[data-skin='skeuo'] [style*='var(--surfaceHover)'][style*='overflow: hidden']:has(> img) {
+  box-shadow: 0 0 0 1px #000, 0 3px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* Dialogs and menus: a leather sheet on top */
+html[data-skin='skeuo'] [style*='border-radius: 28px'][style*='var(--panel)'],
+html[data-skin='skeuo'] [style*='min-width: 200px'][style*='var(--panel)'] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px #000, 0 12px 32px rgba(0, 0, 0, 0.7) !important;
+}
+
+html[data-skin='skeuo'] .scroll::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #6a6f7a, #454952); box-shadow: inset 0 0 0 1px #0a0b0c; }
+
+/* ===================================================================================================
+   Modern UI (Impostazioni > Aspetto): the Windows Phone look. Pure black, one flat accent color, no
+   rounded corners, no shadows or gradients, Segoe light type, outlined buttons that fill with the
+   accent when pressed, the tilt effect on touch and the turnstile when a screen opens. Home.tsx swaps
+   the bars for a pivot; the other screens keep their layout and the rules below flatten them.
+   =================================================================================================== */
+html[data-skin='metro'] {
+  --accent: #1ba1e2;
+  --accent2: #1ba1e2;
+  --bg: #000;
+  --panel: #1f1f1f;
+  --surface: #1f1f1f;
+  --surfaceHover: #2b2b2b;
+  --surfacePressed: #1ba1e2;
+  --stroke: #2b2b2b;
+  --strokeStrong: #3d3d3d;
+  --text: #fff;
+  --text2: #a6a6a6;
+  --text3: #6b6b6b;
+  --accentSoft: #1ba1e2;
+  --danger: #e51400;
+  --star: #f0a30a;
+  --live: #e51400;
+}
+
+html[data-skin='metro'] body {
+  font-family: 'Segoe UI', 'Segoe WP', 'Selawik', 'Roboto', system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+/* Square corners everywhere, except round things (dots, app bar buttons) */
+html[data-skin='metro'] *:not([style*='border-radius: 50%']) { border-radius: 0 !important; }
+html[data-skin='metro'] * { box-shadow: none !important; text-shadow: none !important; }
+
+/* Tilt effect instead of the ripple */
+html[data-skin='metro'] .click { transition: transform 120ms cubic-bezier(0.1, 0.9, 0.2, 1), background-color 80ms; transform-origin: center; }
+html[data-skin='metro'] .click::after { display: none; }
+html[data-skin='metro'] .click:active { transform: perspective(500px) rotateX(5deg) scale(0.97); }
+html[data-skin='metro'] .click:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: none; }
+
+/* Rows and cards on --surface: flat on the black, the text carries them */
+html[data-skin='metro'] .click[style*='background: var(--surface)'] { background: transparent !important; }
+
+/* Category cards on wide screens: live tiles in the accent color, name at the bottom left */
+html[data-skin='metro'] .click[style*='height: 96px'][style*='var(--surface)'] { background: var(--accent) !important; }
+html[data-skin='metro'] .click[style*='height: 96px'][style*='var(--surface)'] div { color: #fff !important; font-weight: 400 !important; }
+html[data-skin='metro'] .click[style*='height: 96px'][style*='var(--surface)'] svg { fill: #fff !important; }
+
+/* Buttons (ActionButton 10px, Pill 999px): outlined white, accent when pressed or selected */
+html[data-skin='metro'] .click[style*='border-radius: 10px'][style*='var(--surface)'],
+html[data-skin='metro'] .click[style*='border-radius: 999px'][style*='var(--surface)'] { outline: 2px solid #fff; outline-offset: -2px; }
+html[data-skin='metro'] .click[style*='border-radius: 10px'][style*='var(--surface)']:active,
+html[data-skin='metro'] .click[style*='border-radius: 999px'][style*='var(--surface)']:active,
+html[data-skin='metro'] .click[style*='background: var(--accent)'] { background: var(--accent) !important; outline: 2px solid var(--accent); outline-offset: -2px; }
+html[data-skin='metro'] .click[style*='var(--surface)']:active { background: #1f1f1f !important; }
+html[data-skin='metro'] .click[style*='background: var(--accentSoft)'] div,
+html[data-skin='metro'] .click[style*='background: var(--accentSoft)'] span { color: #fff !important; }
+html[data-skin='metro'] .click[style*='background: var(--accentSoft)'] svg { fill: #fff !important; }
+
+/* Login screens: black, no gradient */
+html[data-skin='metro'] [style*='linear-gradient(to bottom'] { background: #000 !important; }
+
+/* Big titles: light and lowercase like the pivot items */
+html[data-skin='metro'] [style*='font-size: 26px'][style*='font-weight: 700'] {
+  font-weight: 300 !important;
+  font-size: 30px !important;
+  text-transform: lowercase;
+}
+html[data-skin='metro'] [style*='font-weight: 700'] { font-weight: 600 !important; }
+
+/* Text fields: white box with black text when focused, like the phone */
+html[data-skin='metro'] div:has(> div > input):not(:has(div div input)) {
+  background: #c8c8c8 !important;
+  border: 2px solid #c8c8c8 !important;
+  padding: 0 !important;
+}
+html[data-skin='metro'] div:has(> div > input):focus-within { background: #fff !important; border-color: var(--accent) !important; }
+html[data-skin='metro'] input { color: #000 !important; }
+html[data-skin='metro'] input::placeholder { color: #555; }
+html[data-skin='metro'] div:has(> div > input) label { background: transparent !important; color: #333 !important; }
+html[data-skin='metro'] div:has(> div > input) label[style*='top: -10px'] { top: -28px !important; color: var(--text2) !important; }
+html[data-skin='metro'] div:has(> div > input) svg { fill: #333 !important; }
+
+/* Toggle switch: rectangular track, solid block thumb */
+html[data-skin='metro'] [style*='width: 52px; height: 32px'] {
+  width: 60px !important; height: 26px !important;
+  background: #000 !important;
+  border: 2px solid #fff !important;
+}
+html[data-skin='metro'] [style*='width: 52px; height: 32px'] > div {
+  width: 14px !important; height: 26px !important; top: -2px !important; left: -2px !important;
+  background: #fff !important;
+  transform: translateX(var(--metro-thumb, 0)) !important;
+}
+html[data-skin='metro'] [style*='width: 52px; height: 32px'][style*='var(--accent)'] { background: #000 !important; box-shadow: inset 0 0 0 3px #000, inset 0 0 0 40px var(--accent) !important; }
+html[data-skin='metro'] [style*='width: 52px; height: 32px'][style*='var(--accent)'] > div { --metro-thumb: 46px; }
+
+/* Progress: thin flat line */
+html[data-skin='metro'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] { background: #333 !important; }
+
+/* Dialogs and menus: a flat sheet with an accent edge on top */
+html[data-skin='metro'] [style*='border-radius: 28px'][style*='var(--panel)'],
+html[data-skin='metro'] [style*='min-width: 200px'][style*='var(--panel)'] { border-top: 3px solid var(--accent); }
+
+/* Turnstile: each screen swings in from the left edge */
+@keyframes metro-turnstile {
+  from { opacity: 0; transform: perspective(1200px) rotateY(-75deg); }
+  to { opacity: 1; transform: none; }
+}
+html[data-skin='metro'] .app > div:not(:has(video)) { animation: metro-turnstile 380ms cubic-bezier(0.1, 0.9, 0.2, 1) both; transform-origin: left center; }
+
+html[data-skin='metro'] .scroll::-webkit-scrollbar { width: 4px; }
+html[data-skin='metro'] .scroll::-webkit-scrollbar-thumb { background: #555; }
+
+/* ===================================================================================================
+   Dueffe (Impostazioni > Aspetto): the Dueffe design system. Near black with a still gold aurora, warm
+   surfaces with a thin gold line instead of shadows, ivory text, one gold accent as a gradient with
+   dark text on it, Bricolage Grotesque titles and Inter text, soft corners (buttons 18, cards 20-26)
+   and a spring on release instead of the ripple. Same layout as the current style.
+   =================================================================================================== */
+@font-face { font-family: 'Bricolage Grotesque'; src: url('/dueffe/bricolage.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/dueffe/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+/* The player keeps the dark colors in the light theme too: its text and panels sit over the video */
+html[data-skin='dueffe'], html[data-skin='dueffe'] .player {
+  color-scheme: dark;
+  --accent: #ffd84d;
+  --accent2: #ffb800;
+  --onAccent: #161006;
+  --btnText: #fffaf0;
+  --bg: #050505;
+  --panel: #0b0a08;
+  --surface: #1a1711;
+  --surfaceHover: #242016;
+  --surfacePressed: #2e281a;
+  --stroke: #ffdc8029;
+  --strokeStrong: #ffd84d57;
+  --text: #fffaf0;
+  --text2: #b8aa8d;
+  --text3: #7e7461;
+  --accentSoft: #ffd84d24;
+  --danger: #ff9b85;
+  --star: #ffd84d;
+  --live: #ff7a5c;
+  --df-line: #ffdc8029;
+  --df-gold: linear-gradient(135deg, #ffd84d, #ffc21a);
+  --df-card: linear-gradient(#1a1711, #11100d);
+  --df-bar: linear-gradient(#1a1711, #0b0a08);
+  --df-side: #0b0a08cc;
+  --df-sheet: #12100cf0;
+  --df-track: #242016;
+  --df-gold-line: #ffd84d52;
+}
+
+/* Dueffe light (Impostazioni > Aspetto > Chiaro, or Automatico with a light system): ivory, dark ink and a deeper gold */
+html[data-skin='dueffe'][data-theme='light'] {
+  --accent: #b98500; --accent2: #d99a00; --btnText: #1a1508;
+  --bg: #fffaf0; --panel: #fbf3e3; --surface: #f7eedb; --surfaceHover: #f0e4ca; --surfacePressed: #e6d6b4;
+  --stroke: #a0780029; --strokeStrong: #b9850057; --text: #1a1508; --text2: #6e6248; --text3: #968a70;
+  --accentSoft: #b985001f; --danger: #c0392b; --star: #b98500; --live: #d9480f;
+  --df-line: #a0780029; --df-card: linear-gradient(#f7eedb, #f0e4ca); --df-bar: linear-gradient(#f7eedb, #fbf3e3);
+  --df-side: #fbf3e3cc; --df-sheet: #fbf3e3f5; --df-track: #e6d6b4; --df-gold-line: #b9850057;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  html[data-skin='dueffe']:not([data-theme]) {
+    --accent: #b98500; --accent2: #d99a00; --btnText: #1a1508;
+    --bg: #fffaf0; --panel: #fbf3e3; --surface: #f7eedb; --surfaceHover: #f0e4ca; --surfacePressed: #e6d6b4;
+    --stroke: #a0780029; --strokeStrong: #b9850057; --text: #1a1508; --text2: #6e6248; --text3: #968a70;
+    --accentSoft: #b985001f; --danger: #c0392b; --star: #b98500; --live: #d9480f;
+    --df-line: #a0780029; --df-card: linear-gradient(#f7eedb, #f0e4ca); --df-bar: linear-gradient(#f7eedb, #fbf3e3);
+    --df-side: #fbf3e3cc; --df-sheet: #fbf3e3f5; --df-track: #e6d6b4; --df-gold-line: #b9850057;
+    color-scheme: light;
+  }
+}
+
+html[data-skin='dueffe'] body { font-family: Inter, 'Roboto', system-ui, sans-serif; letter-spacing: 0; }
+
+/* Aurora: three gold and amber nebulae drifting slowly on the background */
+@keyframes df-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(3%, 2%, 0) scale(1.06); }
+}
+html[data-skin='dueffe'] body::before {
+  content: '';
+  position: fixed;
+  inset: -10%;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(40% 35% at 10% 2%, #ffd84d2e, transparent 70%),
+    radial-gradient(35% 40% at 95% 35%, #ffb80024, transparent 70%),
+    radial-gradient(45% 35% at 40% 105%, #fff0ad1a, transparent 70%);
+  animation: df-drift 32s ease-in-out infinite;
+}
+html[data-skin='dueffe'] .app, html[data-skin='dueffe'] .app [style*='background: var(--bg)'] { background: transparent !important; }
+
+/* Spring press instead of the ripple */
+html[data-skin='dueffe'] .click { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 260ms; }
+html[data-skin='dueffe'] .click::after { display: none; }
+html[data-skin='dueffe'] .click:active { transform: scale(0.95); transition: transform 120ms cubic-bezier(0.4, 0, 0.2, 1); }
+html[data-skin='dueffe'] .click:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Cards and rows on --surface: warm gradient and a thin gold line */
+html[data-skin='dueffe'] .click[style*='background: var(--surface)'] { background: var(--df-card) !important; box-shadow: inset 0 0 0 1px var(--df-line); }
+html[data-skin='dueffe'] .click[style*='background: var(--surface)']:hover { background: var(--surfaceHover) !important; }
+html[data-skin='dueffe'] .click[style*='background: var(--accentSoft)'] { box-shadow: inset 0 0 0 1px var(--df-gold-line); }
+html[data-skin='dueffe'] .click[style*='border-radius: 12px'] { border-radius: 20px !important; }
+html[data-skin='dueffe'] .click[style*='height: 96px'] { border-radius: 26px !important; }
+
+/* Gold: gradient, dark text */
+html[data-skin='dueffe'] .click[style*='background: var(--accent)'] { background: var(--df-gold) !important; }
+html[data-skin='dueffe'] .click[style*='background: var(--accent)']:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* Buttons: radius 18 */
+html[data-skin='dueffe'] .click[style*='border-radius: 10px'] { border-radius: 18px !important; }
+
+/* Titles: Bricolage Grotesque */
+html[data-skin='dueffe'] [style*='font-size: 26px'][style*='font-weight: 700'] {
+  font-family: 'Bricolage Grotesque', Inter, system-ui, sans-serif;
+  font-size: 30px !important;
+  line-height: 34px;
+  letter-spacing: -0.02em;
+}
+html[data-skin='dueffe'] [style*='font-weight: 700'] { font-family: 'Bricolage Grotesque', Inter, system-ui, sans-serif; }
+
+/* Login: aurora instead of the blue gradient */
+html[data-skin='dueffe'] [style*='linear-gradient(to bottom'] { background: transparent !important; }
+
+/* Side menu and bars: elevated, a gold line on the edge */
+html[data-skin='dueffe'] [style*='width: 220px'][style*='var(--panel)'] { background: var(--df-side) !important; box-shadow: inset -1px 0 0 var(--df-line); backdrop-filter: blur(18px); }
+/* Bottom bar: the one of Dueffe Home (Home.tsx DueffeNavBar) */
+.df-nav { position: relative; height: 68px; margin: 12px 22px; padding: 6px; display: flex; border-radius: 28px;
+  background: var(--df-bar); border: 1px solid var(--df-line); box-shadow: 0 12px 24px -8px #ffb80040; }
+.df-nav > [role='tab'] { position: relative; z-index: 1; flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; color: var(--text2); cursor: pointer; transition: color .25s; }
+.df-nav > [role='tab'] span { font: 500 11px/14px Inter, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
+.df-nav > .on { color: var(--onAccent); }
+.df-nav > .on svg { animation: df-nav-bounce .7s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.df-nav > [role='tab']:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 22px; }
+@keyframes df-nav-bounce { 0% { transform: scale(.6) rotate(-14deg); } 60% { transform: scale(1.12) rotate(4deg); } 100% { transform: none; } }
+.df-nav-ind { position: absolute; top: 6px; bottom: 6px; border-radius: 22px; background: linear-gradient(135deg, #ffd84d, #ffb800);
+  transition: left .55s cubic-bezier(.3, 1.3, .5, 1), right .55s cubic-bezier(.3, 1.3, .5, 1); }
+.df-nav-ind.right { transition-duration: .62s, .26s; }
+.df-nav-ind.left { transition-duration: .26s, .62s; }
+
+/* Text fields: radius 16, strong line, gold when focused */
+html[data-skin='dueffe'] div:has(> div > input):not(:has(div div input)) { border-radius: 16px !important; }
+html[data-skin='dueffe'] div:has(> div > input):focus-within { border-color: var(--accent) !important; }
+html[data-skin='dueffe'] div:has(> div > input) label { background: transparent !important; }
+
+/* Progress: track Surface Higher, round ends */
+html[data-skin='dueffe'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] { background: var(--df-track) !important; border-radius: 99px !important; }
+
+/* Dialogs and menus: elevated sheet, thin line */
+html[data-skin='dueffe'] [style*='border-radius: 28px'][style*='var(--panel)'],
+html[data-skin='dueffe'] [style*='min-width: 200px'][style*='var(--panel)'] { background: var(--df-sheet) !important; box-shadow: inset 0 0 0 1px var(--strokeStrong) !important; border-radius: 26px !important; }
+
+/* Pages enter rising and zooming in, like the Dueffe reveal */
+@keyframes df-reveal {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+html[data-skin='dueffe'] .app > div:not(:has(video)) { animation: df-reveal 520ms cubic-bezier(0.22, 0.78, 0.16, 1) both; }
+
+html[data-skin='dueffe'] .scroll::-webkit-scrollbar-thumb { background: var(--strokeStrong); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin='dueffe'] *, html[data-skin='dueffe'] body::before { animation: none !important; transition: none !important; }
+}
+
+/* ===================================================================================================
+   Nothing (Impostazioni > Aspetto): the Nothing design system. OLED black with a faint dot grid,
+   flat #111 surfaces separated by thin #222 lines (no shadows, no gradients, no blur), grey text
+   levels, white as the only "accent" (inverted: white fill, black text) and red #D71921 only for
+   what is live or destructive. Space Grotesk for text, Space Mono ALL CAPS for labels and buttons,
+   Doto dot-matrix for page titles. Short ease-out fades instead of the ripple. Same layout.
+   =================================================================================================== */
+@font-face { font-family: 'Space Grotesk'; src: url('/nothing/space-grotesk.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/nothing/space-mono.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('/nothing/space-mono-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Doto'; src: url('/nothing/doto.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+html[data-skin='nothing'] {
+  --accent: #ffffff;
+  --accent2: #e8e8e8;
+  --onAccent: #000000;
+  --btnText: #e8e8e8;
+  --bg: #000000;
+  --panel: #000000;
+  --surface: #111111;
+  --surfaceHover: #1a1a1a;
+  --surfacePressed: #222222;
+  --stroke: #222222;
+  --strokeStrong: #333333;
+  --text: #e8e8e8;
+  --text2: #999999;
+  --text3: #666666;
+  --accentSoft: #ffffff14;
+  --danger: #d71921;
+  --star: #ffffff;
+  --live: #d71921;
+  --nd-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --nd-mono: 'Space Mono', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html[data-skin='nothing'] body {
+  font-family: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
+  letter-spacing: 0;
+  background: #000 radial-gradient(circle, #ffffff1f 1px, transparent 1.2px) 0 0 / 16px 16px fixed;
+}
+html[data-skin='nothing'] .app, html[data-skin='nothing'] .app [style*='background: var(--bg)'] { background: transparent !important; }
+
+/* No shadows, no blur, no text shadow anywhere */
+html[data-skin='nothing'] *:not(.click):not(video) { box-shadow: none !important; text-shadow: none !important; backdrop-filter: none !important; }
+
+/* Press: a short ease-out fade instead of the ripple. Focus: a white line. */
+html[data-skin='nothing'] .click { transition: background-color 180ms var(--nd-ease), opacity 180ms var(--nd-ease), box-shadow 180ms var(--nd-ease); }
+html[data-skin='nothing'] .click::after { display: none; }
+html[data-skin='nothing'] .click:active { opacity: 0.6; }
+html[data-skin='nothing'] .click:focus-visible { box-shadow: inset 0 0 0 1px #fff; }
+
+/* Cards and rows: flat #111 with a thin #222 line, radius at most 16 */
+html[data-skin='nothing'] .click[style*='background: var(--surface)'] { box-shadow: inset 0 0 0 1px var(--stroke); }
+html[data-skin='nothing'] .click[style*='background: var(--surface)']:hover { box-shadow: inset 0 0 0 1px var(--strokeStrong); }
+html[data-skin='nothing'] .click[style*='background: var(--surface)']:focus-visible { box-shadow: inset 0 0 0 1px #fff; }
+html[data-skin='nothing'] .click[style*='height: 96px'] { border-radius: 16px !important; }
+html[data-skin='nothing'] .click[style*='background: var(--accentSoft)'] { box-shadow: inset 2px 0 0 #fff, inset 0 0 0 1px var(--strokeStrong); }
+
+/* Buttons and pills: pill shape, Space Mono ALL CAPS. White = primary (inverted), outline = secondary. */
+html[data-skin='nothing'] .click[style*='border-radius: 10px'],
+html[data-skin='nothing'] .click[style*='border-radius: 999px'] { border-radius: 999px !important; }
+html[data-skin='nothing'] .click[style*='border-radius: 10px'] span,
+html[data-skin='nothing'] .click[style*='border-radius: 999px'] span {
+  font-family: var(--nd-mono);
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+html[data-skin='nothing'] .click[style*='border-radius: 10px'][style*='var(--surface)'],
+html[data-skin='nothing'] .click[style*='border-radius: 999px'][style*='var(--surface)'] { background: transparent !important; box-shadow: inset 0 0 0 1px var(--strokeStrong); }
+html[data-skin='nothing'] .click[style*='border-radius: 10px'][style*='var(--surface)']:hover,
+html[data-skin='nothing'] .click[style*='border-radius: 999px'][style*='var(--surface)']:hover { box-shadow: inset 0 0 0 1px var(--text2); }
+html[data-skin='nothing'] .click[style*='background: var(--accent)']:focus-visible { box-shadow: inset 0 0 0 2px #000, 0 0 0 1px #fff; }
+
+/* Page titles: Doto dot-matrix, the one expressive moment of the screen */
+html[data-skin='nothing'] [style*='font-size: 26px'][style*='font-weight: 700'] {
+  font-family: 'Doto', var(--nd-mono);
+  font-size: 36px !important;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff !important;
+}
+html[data-skin='nothing'] [style*='font-weight: 700']:not([style*='font-size: 26px']),
+html[data-skin='nothing'] [style*='font-weight: 600'] { font-weight: 500 !important; }
+/* The subtitle under a page title is metadata: a Space Mono label */
+html[data-skin='nothing'] [style*='font-size: 26px'][style*='font-weight: 700'] + div {
+  font-family: var(--nd-mono);
+  font-size: 11px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 4px;
+}
+/* The app logo goes monochrome */
+html[data-skin='nothing'] img[src='/logo.png'] { filter: grayscale(1) contrast(1.15); }
+
+/* Labels: Space Mono ALL CAPS, the instrument panel (group titles, badges, small captions) */
+html[data-skin='nothing'] [style*='letter-spacing: 1px'],
+html[data-skin='nothing'] [style*='font-size: 11px'] {
+  font-family: var(--nd-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em !important;
+  font-weight: 400 !important;
+}
+html[data-skin='nothing'] [style*='font-size: 11px'][style*='border-radius: 4px'] { background: transparent !important; box-shadow: inset 0 0 0 1px currentColor !important; }
+html[data-skin='nothing'] [style*='font-size: 11px'][style*='border-radius: 4px'][style*='var(--live)'] { background: var(--live) !important; color: #fff !important; box-shadow: none !important; }
+
+/* Login: plain black instead of the blue gradient */
+html[data-skin='nothing'] [style*='linear-gradient(to bottom'] { background: transparent !important; }
+
+/* Side menu and bottom bar: black with a thin line on the edge */
+html[data-skin='nothing'] [style*='width: 220px'][style*='var(--panel)'] { border-right: 1px solid var(--stroke); }
+html[data-skin='nothing'] .nav-pad[style*='var(--panel)'] { border-top: 1px solid var(--stroke); }
+html[data-skin='nothing'] .nav-pad [style*='font-size: 11px'] { font-size: 10px !important; }
+
+/* Text fields: full border radius 8, white when focused, Space Mono for what you type */
+html[data-skin='nothing'] div:has(> div > input):not(:has(div div input)) { border-radius: 8px !important; background: transparent !important; }
+html[data-skin='nothing'] div:has(> div > input):focus-within { border-color: var(--text) !important; }
+html[data-skin='nothing'] div:has(> div > input) label { background: #000 !important; font-family: var(--nd-mono); text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px !important; }
+html[data-skin='nothing'] input { font-family: var(--nd-mono); }
+
+/* Switch: pill track, white when on with a black thumb */
+html[data-skin='nothing'] [style*='width: 52px; height: 32px'] { background: var(--strokeStrong) !important; border-color: var(--strokeStrong) !important; }
+html[data-skin='nothing'] [style*='width: 52px; height: 32px'] > div { background: var(--text3) !important; }
+html[data-skin='nothing'] [style*='width: 52px; height: 32px'][style*='var(--accent)'] { background: #fff !important; border-color: #fff !important; }
+html[data-skin='nothing'] [style*='width: 52px; height: 32px'][style*='var(--accent)'] > div { background: #000 !important; }
+
+/* Progress: the segmented bar, square blocks with 2px gaps */
+html[data-skin='nothing'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] {
+  background: var(--stroke) !important;
+  border-radius: 0 !important;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+  mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+  min-height: 4px;
+}
+html[data-skin='nothing'] [style*='background: var(--strokeStrong)'][style*='overflow: hidden'] > div { border-radius: 0 !important; min-height: 4px; }
+
+/* Dialogs and menus: #111 sheet, thin visible line, radius 16 */
+html[data-skin='nothing'] [style*='border-radius: 28px'][style*='var(--panel)'],
+html[data-skin='nothing'] [style*='min-width: 200px'][style*='var(--panel)'] { background: var(--surface) !important; outline: 1px solid var(--strokeStrong); border-radius: 16px !important; }
+
+/* Pages fade in, percussive and short */
+@keyframes nd-fade { from { opacity: 0; } to { opacity: 1; } }
+html[data-skin='nothing'] .app > div:not(:has(video)) { animation: nd-fade 260ms var(--nd-ease) both; }
+
+html[data-skin='nothing'] .scroll::-webkit-scrollbar { width: 4px; }
+html[data-skin='nothing'] .scroll::-webkit-scrollbar-thumb { background: #333; border-radius: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin='nothing'] * { animation: none !important; transition: none !important; }
+}

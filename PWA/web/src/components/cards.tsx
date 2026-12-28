@@ -1,13 +1,13 @@
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, animate, motion } from 'framer-motion'
 import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
 import {
-  addBackHandler, app, bestVariant, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp,
+  addBackHandler, app, bestVariant, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp, useAppValue,
 } from '../lib/app.ts'
-import { type Title, type Tmdb, img, useArt, useLookup } from '../lib/tmdb.ts'
+import { type Title, type Tmdb, img, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
 import { haptic } from './motion.ts'
-import { Icon, type IconName, useWide } from './ui.tsx'
+import { Icon, type IconName, useLongPress, useWide } from './ui.tsx'
 
 // The pieces of the streaming look (netflix.css): 16:9 cards, the preview that grows out of a card, rows that turn page, the modal.
 
@@ -17,6 +17,8 @@ export const keyOf = (t: Title) => t.entry.item.key
 export const nameOf = (t: Title) => t.entry.item.name
 // La locandina della lista vince su quella di TMDB: la ricerca per nome a volte trova il titolo sbagliato.
 export const posterOf = (t: Title) => (t.kind === 'movie' ? t.entry.item.poster : t.entry.item.cover)
+/** The same poster at the size of a card: lists often link TMDB's 600x900, four times the pixels to decode while scrolling. */
+const cardPoster = (t: Title, tm: Tmdb | null | undefined) => posterOf(t)?.replace(/(\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//, '$1w342/') || img(tm?.poster)
 const progressOf = (t: Title) => (t.kind === 'movie' ? entryProgress(t.entry) : 0)
 const nowSec = () => Date.now() / 1000
 
@@ -38,16 +40,35 @@ export function playTitle(t: Title) {
   else playSeries(bestVariant(t.entry))
 }
 
-/** True once the element has come near the screen: cards ask for their artwork only then. */
-export function useNear<T extends HTMLElement>(margin = '400px') {
+/** One observer for all the elements of a scroller: with one each, every frame measured the scroller again for all of them. */
+const observers = new WeakMap<Node, Map<string, { io: IntersectionObserver; tell: Map<Element, (near: boolean) => void> }>>()
+
+function observe(el: Element, margin: string, tell: (near: boolean) => void) {
+  // The margin only counts from the element that scrolls: from the window, what is outside it is never "near".
+  const root = el.parentElement!.closest('.scroll, .nx-page, .nx-modal')
+  const mine = observers.get(root ?? document) ?? new Map()
+  observers.set(root ?? document, mine)
+  let o = mine.get(margin)
+  if (!o) {
+    const all = new Map<Element, (near: boolean) => void>()
+    o = { tell: all, io: new IntersectionObserver((l) => l.forEach((x) => all.get(x.target)?.(x.isIntersecting)),
+      // scrollMargin: also the next cards of a row that scrolls sideways (browsers without it load them as they come in).
+      { root, rootMargin: margin, scrollMargin: margin } as IntersectionObserverInit) }
+    mine.set(margin, o)
+  }
+  o.tell.set(el, tell)
+  o.io.observe(el)
+  return () => { o.io.unobserve(el); o.tell.delete(el) }
+}
+
+/** True once the element has come near the screen: cards ask for their artwork only then. With `leaves`, false again when it goes away. */
+export function useNear<T extends HTMLElement>(margin = '250px', leaves = false) {
   const ref = useRef<T>(null)
   const [near, setNear] = useState(false)
+  const done = near && !leaves
   useEffect(() => {
-    if (near || !ref.current) return
-    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setNear(true) }, { rootMargin: margin })
-    o.observe(ref.current)
-    return () => o.disconnect()
-  }, [near, margin])
+    if (!done && ref.current) return observe(ref.current, margin, setNear)
+  }, [done, margin])
   return [ref, near] as const
 }
 
@@ -80,15 +101,15 @@ export function Pic({ src, className }: { src: string | null | undefined; classN
 }
 
 /** The picture of a title: the scene with the title on it, else the scene, else the poster over its own blur. */
-function TitlePicture({ t, tm, near }: { t: Title; tm: Tmdb | null; near: boolean }) {
+function TitlePicture({ t, tm, near }: { t: Title; tm: Tmdb | null | undefined; near: boolean }) {
   const art = useArt(tm, near)
-  const poster = posterOf(t) || img(tm?.poster)
+  const poster = cardPoster(t, tm)
   const scene = art?.card ? img(art.card, 'w500') : art || !tm ? img(tm?.backdrop, 'w500') : null
   // Until the artwork answers the card stays plain: no picture that changes under the eyes.
   if (!near) return null
   return (
     <>
-      {scene ? <Pic src={scene} /> : (art || !tm) && <><Pic src={poster} className="blur" /><Pic src={poster} className="fit" /></>}
+      {scene ? <Pic src={scene} /> : (art || tm === null) && <><Pic src={poster} className="blur" /><Pic src={poster} className="fit" /></>}
       {!art?.card && <div className="name clamp3">{tm?.title || nameOf(t)}</div>}
     </>
   )
@@ -97,27 +118,30 @@ function TitlePicture({ t, tm, near }: { t: Title; tm: Tmdb | null; near: boolea
 type CardProps = { t: Title; known?: Tmdb | null; badge?: string | null; top?: boolean; play?: boolean; still?: boolean; onLong?: () => void }
 
 /** One title. The pointer resting on it opens the preview; on the phone it is a poster. */
-export function TitleCard({ t, known, badge, top, play, still, onLong }: CardProps) {
+export const TitleCard = memo(function TitleCard({ t, known, badge, top, play, still, onLong }: CardProps) {
   const wide = useWide()
   const [ref, near] = useNear<HTMLDivElement>()
-  const tm = useLookup(t.kind, nameOf(t), t.entry.item.year, known ?? t.tmdb, near)
-  const p = progressOf(t)
+  useAppValue(tmdbKey)
+  // On the phone the card is the poster of the list: TMDB is asked only when there is none.
+  const tm = useLookup(t.kind, nameOf(t), t.entry.item.year, known ?? t.tmdb, near && (wide || !posterOf(t)))
+  const p = useAppValue(() => progressOf(t))
+  const press = useLongPress(onLong && (() => { closePreview(); onLong() }))
   const hover = useHover(() => ({ kind: 'title', t, tm, onLong }))
   const go = () => (play ? playTitle(t) : openTitle(t, ref.current?.getBoundingClientRect()))
   return (
     <div ref={ref} className={'nx-card' + (wide ? '' : ' poster')} role="button" tabIndex={0} aria-label={nameOf(t)}
-      onClick={(e) => { e.stopPropagation(); go() }} onKeyDown={(e) => { if (e.key === 'Enter') go() }} onContextMenu={(e) => { if (onLong) { e.preventDefault(); onLong() } }} {...(still ? {} : hover)}>
+      onClick={(e) => { e.stopPropagation(); go() }} onKeyDown={(e) => { if (e.key === 'Enter') go() }} {...press} {...(still ? {} : hover)}>
       {wide ? <TitlePicture t={t} tm={tm} near={near} />
-        : near && (posterOf(t) || tm?.poster ? <Pic src={posterOf(t) || img(tm?.poster)} /> : <div className="name clamp3">{nameOf(t)}</div>)}
+        : near && (cardPoster(t, tm) ? <Pic src={cardPoster(t, tm)} /> : <div className="name clamp3">{nameOf(t)}</div>)}
       {top && <div className="nx-top10">TOP<b>10</b></div>}
       {badge && !(p > 0) && <div className="nx-ribbon">{badge}</div>}
       {p > 0 && p < 1 && <div className="nx-line"><i style={{ width: `${p * 100}%` }} /></div>}
     </div>
   )
-}
+})
 
 /** Top 10: the big outlined number with the poster next to it. */
-export function RankCard({ t, n }: { t: Title; n: number }) {
+export const RankCard = memo(function RankCard({ t, n }: { t: Title; n: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const hover = useHover(() => ({ kind: 'title', t, tm: t.tmdb }))
   const go = () => openTitle(t, ref.current?.getBoundingClientRect())
@@ -126,10 +150,10 @@ export function RankCard({ t, n }: { t: Title; n: number }) {
       <svg viewBox="0 0 100 114" preserveAspectRatio="xMaxYMid meet" aria-hidden>
         <text x="96" y="110" textAnchor="end" fontSize="148" fontWeight="900" letterSpacing={n === 10 ? -22 : -6} fill="var(--bg)" stroke="var(--text3)" strokeWidth="2.5" textLength={n === 10 ? 118 : undefined} lengthAdjust="spacingAndGlyphs">{n}</text>
       </svg>
-      <div className="nx-card"><Pic src={posterOf(t) || img(t.tmdb?.poster)} /></div>
+      <div className="nx-card"><Pic src={cardPoster(t, t.tmdb)} /></div>
     </div>
   )
-}
+})
 
 // --- live channels ------------------------------------------------------------------------------------
 
@@ -143,26 +167,30 @@ function LogoOver({ src }: { src: string }) {
     onLoad={(e) => { const s = e.currentTarget.previousElementSibling as HTMLElement | null; if (s) s.style.visibility = 'hidden' }} onError={(e) => { e.currentTarget.style.display = 'none' }} />
 }
 
-export function ChannelCard({ ch, playlist, onInfo }: { ch: Channel; playlist: Channel[]; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+export const ChannelCard = memo(function ChannelCard({ ch, playlist, onInfo }: { ch: Channel; playlist: Channel[]; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
+  useAppValue(() => app.epgVersion)
+  const on = useAppValue(() => ch.streamId === app.settings.lastStreamId)
+  const fav = useAppValue(() => app.favorites.has(ch.streamId))
   const [now] = guideOf(ch)
   const hover = useHover(() => ({ kind: 'channel', ch, playlist, onInfo }))
   const go = () => { closePreview(); playChannel(ch, playlist) }
+  const press = useLongPress(() => { closePreview(); onInfo(ch, playlist) })
   return (
-    <div className={'nx-card nx-channel' + (ch.streamId === app.settings.lastStreamId ? ' now' : '')} role="button" tabIndex={0} aria-label={ch.name}
-      onClick={go} onKeyDown={(e) => { if (e.key === 'Enter') go() }} onContextMenu={(e) => { e.preventDefault(); onInfo(ch, playlist) }} {...hover}>
+    <div className={'nx-card nx-channel' + (on ? ' now' : '')} role="button" tabIndex={0} aria-label={ch.name}
+      onClick={go} onKeyDown={(e) => { if (e.key === 'Enter') go() }} {...press} {...hover}>
       <ChannelLogo ch={ch} />
       {ch.num > 0 && <div className="num">{ch.num}</div>}
-      {app.favorites.has(ch.streamId) && <Icon name="star" size={16} color="var(--star)" style={{ position: 'absolute', right: 8, top: 8 }} />}
+      {fav && <Icon name="star" size={16} color="var(--star)" style={{ position: 'absolute', right: 8, top: 8 }} />}
       <div className="what"><b className="ellipsis">{ch.name}</b><span className="ellipsis">{now?.title ?? 'In diretta'}</span></div>
       {now && <div className="nx-line"><i style={{ width: `${progressAt(now, nowSec()) * 100}%` }} /></div>}
     </div>
   )
-}
+})
 
 // --- preview: 420 ms on a card and it grows to 1.5 times, over the others --------------------------------
 
 type Preview =
-  | { kind: 'title'; t: Title; tm: Tmdb | null; onLong?: () => void }
+  | { kind: 'title'; t: Title; tm: Tmdb | null | undefined; onLong?: () => void }
   | { kind: 'channel'; ch: Channel; playlist: Channel[]; onInfo: (ch: Channel, playlist: Channel[]) => void }
 let preview: (Preview & { rect: DOMRect }) | null = null
 let timer: number | undefined
@@ -173,13 +201,12 @@ export function closePreview() { clearTimeout(timer); if (preview) setPreview(nu
 function useHover(make: () => Preview) {
   const last = useRef(make)
   last.current = make
-  // A card that goes away must not open its preview later.
-  useEffect(() => () => clearTimeout(timer), [])
   return {
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType !== 'mouse') return
       const el = e.currentTarget
       clearTimeout(timer)
+      // A card that has gone away meanwhile must not open its preview.
       timer = window.setTimeout(() => { if (el.isConnected) setPreview({ ...last.current(), rect: el.getBoundingClientRect() }) }, 420)
     },
     onPointerLeave: () => clearTimeout(timer),
@@ -286,17 +313,21 @@ function ChannelPreview({ p }: { p: Extract<Preview, { kind: 'channel' }> }) {
 /** How far each row was scrolled, to find it again coming back. */
 const rowX = new Map<string, number>()
 
-export function Row({ id, title, onAll, children }: { id: string; title: string; onAll?: () => void; children: ReactNode }) {
+export function Row({ id, title, onAll, children }: { id: string; title: string; onAll?: () => void; children: ReactNode[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ start: true, fits: true })
+  // Only the cards on screen until the row is touched: scrolling the page brings in a row every few frames, and most go by unseen.
+  const [all, setAll] = useState(() => (rowX.get(id) ?? 0) > 0)
+  const wake = () => { setAll(true); measure() }
   const measure = () => {
     const el = ref.current
     if (!el) return
     const s = { start: el.scrollLeft < 4, fits: el.scrollWidth <= el.clientWidth + 4 }
     setAt((a) => (a.start === s.start && a.fits === s.fits ? a : s))
   }
-  useEffect(() => { if (ref.current) ref.current.scrollLeft = rowX.get(id) ?? 0; measure() }, [id])
-  useEffect(measure)
+  useEffect(() => { const x = rowX.get(id); if (ref.current && x) ref.current.scrollLeft = x }, [id])
+  // The arrows show with the mouse on the row: measuring at every render made the browser lay out the page once more per row.
+  useEffect(() => { if (all) measure() }, [all])
   /** A page of whole cards; after the last page it starts again. */
   const page = (d: number) => {
     const el = ref.current
@@ -310,10 +341,10 @@ export function Row({ id, title, onAll, children }: { id: string; title: string;
     animate(el.scrollLeft, to, { duration: 0.75, ease: pageEase, onUpdate: (v) => { el.scrollLeft = v } })
   }
   return (
-    <section className="nx-row">
+    <section className="nx-row" onPointerEnter={wake} onPointerDown={wake} onFocus={wake}>
       <header><h2>{title}</h2>{onAll && <button type="button" className="nx-all" onClick={onAll}>Esplora tutti<Icon name="chevron_right" size={20} /></button>}</header>
       <div className="nx-track">
-        <div ref={ref} className="nx-slider" onScroll={(e) => { rowX.set(id, e.currentTarget.scrollLeft); measure() }}>{children}</div>
+        <div ref={ref} className="nx-slider" onScroll={(e) => { rowX.set(id, e.currentTarget.scrollLeft); measure() }}>{all ? children : children.slice(0, 8)}</div>
         {!at.start && <button type="button" className="nx-arrow" style={{ left: 'calc(var(--pad) - 14px)' }} aria-label="Indietro" onClick={() => page(-1)}><Icon name="chevron_left" /></button>}
         {!at.fits && <button type="button" className="nx-arrow" style={{ right: 'calc(var(--pad) - 14px)' }} aria-label="Avanti" onClick={() => page(1)}><Icon name="chevron_right" /></button>}
       </div>
@@ -321,14 +352,19 @@ export function Row({ id, title, onAll, children }: { id: string; title: string;
   )
 }
 
-export function RowSkeleton() {
-  return <section className="nx-row"><header /><div className="nx-slider">{Array.from({ length: 6 }, (_, i) => <div key={i} className="nx-skel" style={{ animationDelay: `${i * 0.2}s` }} />)}</div></section>
+/** `still`: without the pulse, for the rows off screen. A hundred of them pulsing kept the processor at 100% even with the page still. */
+export function RowSkeleton({ still }: { still?: boolean }) {
+  return <section className="nx-row"><header /><div className="nx-slider" style={{ overflow: 'clip' }}>{Array.from({ length: 6 }, (_, i) => <div key={i} className="nx-skel" style={still ? { animation: 'none' } : { animationDelay: `${i * 0.2}s` }} />)}</div></section>
 }
 
-/** Builds its row only when it comes near the screen: a list can have a hundred categories. */
-export function LazyRow({ children }: { children: () => ReactNode }) {
-  const [ref, near] = useNear<HTMLDivElement>('700px')
-  return near ? <>{children()}</> : <div ref={ref}><RowSkeleton /></div>
+/**
+ * Keeps its row only while it is near the screen: a list can have a hundred categories of 36 cards. The skeleton
+ * is as tall as the row, so nothing moves. The row is built again when `deps` change, not at every change of the app.
+ */
+export function LazyRow({ children, deps }: { children: () => ReactNode; deps: unknown[] }) {
+  const [ref, near] = useNear<HTMLDivElement>('700px', true)
+  const row = useMemo(() => (near ? children() : null), [near, ...deps])
+  return <div ref={ref}>{row ?? <RowSkeleton still />}</div>
 }
 
 // --- menu and modal -----------------------------------------------------------------------------------------

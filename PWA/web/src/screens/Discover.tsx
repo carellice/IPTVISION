@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Movie, Series } from '../../../shared/model.ts'
 import { groupVariants } from '../../../shared/text.ts'
 import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, watchedAt } from '../components/cards.tsx'
@@ -121,6 +121,8 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
     return Array.from({ length: Math.max(m.length, s.length) }, (_, i) => [m[i], s[i]]).flat().filter((c) => c != null)
   }, [movies, series, kind])
 
+  const card = useCallback((t: Title) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} top={topKeys.has(keyOf(t))} badge={recentKeys.has(keyOf(t)) ? 'Aggiunto di recente' : null} />, [match, topKeys, recentKeys])
+
   const lib = kind === 'movie' ? movies : kind === 'tv' ? series : movies ?? series
   const loading = kind === 'movie' ? app.moviesLoading : kind === 'tv' ? app.seriesLoading : app.moviesLoading || app.seriesLoading
   const heading = kind && (
@@ -139,7 +141,6 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
     )
   }
   const pending = rows == null && !error
-  const card = (t: Title) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} top={topKeys.has(keyOf(t))} badge={recentKeys.has(keyOf(t)) ? 'Aggiunto di recente' : null} />
   const id = (s: string) => `${section}:${s}`
   return (
     <Page section={section} hero ready={!pending}>
@@ -151,9 +152,9 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
       {charts.slice(0, 2).map((r) => <ChartRow key={r.id} r={r} id={id(r.id)} card={card} kind={kind} />)}
       {mine.length > 0 && <Row id={id('mine')} title="La mia lista">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} onLong={() => setRemove({ t, from: 'list' })} />)}</Row>}
       {recent.length > 0 && <Row id={id('recent')} title="Aggiunti di recente" onAll={() => openCategoryHit({ section: 'Movies', id: ALL_ID, name: '', count: 0 })}>{recent.map(card)}</Row>}
-      {charts.slice(2).map((r) => <LazyRow key={r.id}>{() => <ChartRow r={r} id={id(r.id)} card={card} kind={kind} />}</LazyRow>)}
+      {charts.slice(2).map((r) => <LazyRow key={r.id} deps={[r, card]}>{() => <ChartRow r={r} id={id(r.id)} card={card} kind={kind} />}</LazyRow>)}
       {cats.map((c) => (
-        <LazyRow key={c.kind + c.id}>{() => (
+        <LazyRow key={c.kind + c.id} deps={[movies, series, app.settings.sorts, card, wide]}>{() => (
           <Row id={id(c.kind + c.id)} title={c.name} onAll={() => openCategoryHit({ section: c.kind === 'movie' ? 'Movies' : 'Series', id: c.id, name: c.name, count: c.n })}>
             {(c.kind === 'movie' ? moviesFor(c.id).slice(0, wide ? 36 : 24).map(film) : seriesFor(c.id).slice(0, wide ? 36 : 24).map(serie)).map(card)}
           </Row>

@@ -10,7 +10,7 @@ import { type Title, type Tmdb, hasTmdb, img, useArt, useLookup } from '../lib/t
 // The card of a film or a series over the page: scene, buttons, plot, episodes, similar titles.
 
 function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
-  item: Movie | Series; tm: Tmdb | null; poster: string | null; play: ReactNode; left?: ReactNode; meta: ReactNode; plot?: string | null
+  item: Movie | Series; tm: Tmdb | null | undefined; poster: string | null; play: ReactNode; left?: ReactNode; meta: ReactNode; plot?: string | null
   facts: [string, string | null | undefined][]; children?: ReactNode
 }) {
   const art = useArt(tm)

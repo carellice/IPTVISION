@@ -73,8 +73,8 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 }
 
 /* --- pages and rows ---------------------------------------------------------------------------------- */
-.nx-page { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; padding: var(--head) 0 60px; animation: nx-fade .25s; }
-.nx-page.hero { background: radial-gradient(120vw 70vh at 50% -14vh, #6b521bb0 19%, #3a2c0f73 60%, transparent) no-repeat 0 0 / 100% 900px local; }
+.nx-page { position: absolute; inset: 0; background-color: var(--bg); overflow: hidden auto; overscroll-behavior: contain; padding: var(--head) 0 60px; animation: nx-fade .25s; }
+.nx-page.hero { background: radial-gradient(120vw 70vh at 50% -14vh, #6b521bb0 19%, #3a2c0f73 60%, transparent) no-repeat 0 0 / 100% 900px local var(--bg); }
 .nx-page::-webkit-scrollbar { width: 10px; } .nx-page::-webkit-scrollbar-thumb { background: var(--surfacePressed); border-radius: 5px; }
 @media (max-width: 719px) { .nx-page { padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
 .nx-title { display: flex; align-items: center; gap: 16px; min-height: 66px; padding: 0 var(--pad); }
@@ -101,7 +101,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-arrow:hover { background: #000 !important; }
 .nx-row:hover .nx-arrow { opacity: 1; }
 @media (hover: none) { .nx-arrow { display: none; } }
-@media (max-width: 719px) { .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-title { min-height: 52px; gap: 8px; } .nx-menu.right .nx-drop { width: 240px; } .nx-title .dup { display: none; } }
+@media (max-width: 719px) { .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-page:not(.live) .nx-skel { aspect-ratio: 2 / 3; border-radius: 6px; } .nx-title { min-height: 52px; gap: 8px; } .nx-menu.right .nx-drop { width: 240px; } .nx-title .dup { display: none; } }
 
 .nx-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 17vw, 240px), 1fr)); gap: 8px; padding: 8px var(--pad); }
 .nx-cats button { height: 84px; padding: 0 16px; border: 1px solid #fffaf026; border-radius: 12px; background: linear-gradient(135deg, #3a3220, #14110b); text-align: left; font-size: 16px; line-height: 21px; font-weight: 600; transition: border-color .2s; }
@@ -112,7 +112,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 
 /* --- cards -------------------------------------------------------------------------------------------- */
 .nx-card { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--surface) !important; cursor: pointer; user-select: none; }
-.nx-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: nx-fade .3s; }
+.nx-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .nx-card .blur { filter: blur(18px) brightness(.55); transform: scale(1.25); }
 .nx-card .fit { object-fit: contain; }
 .nx-card .name { position: absolute; inset: auto 0 0; padding: 34px 12px 12px; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: var(--text); font-size: 17px; line-height: 1.12; font-weight: 800; letter-spacing: -.02em; text-align: left; text-shadow: 0 1px 6px #000; }
@@ -125,7 +125,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-rank { position: relative; display: flex; justify-content: flex-end; width: 100%; aspect-ratio: 7 / 5; cursor: pointer; }
 .nx-rank svg { position: absolute; left: 0; top: 0; height: 100%; width: 62%; overflow: visible; }
 .nx-rank .nx-card { width: 50%; aspect-ratio: auto; height: 100%; border-radius: 4px; }
-.nx-skel { aspect-ratio: 16 / 9; border-radius: 12px; animation: nx-pulse 3.6s infinite cubic-bezier(.4, 0, .2, 1); }
+.nx-skel { aspect-ratio: 16 / 9; border-radius: 12px; background: var(--surface); animation: nx-pulse 3.6s infinite cubic-bezier(.4, 0, .2, 1); }
 
 .nx-channel { background: radial-gradient(120% 130% at 50% 0, #3a2f17, #15120c 70%) !important; }
 .nx-channel .logo { position: absolute; inset: 13% 22% 36%; }

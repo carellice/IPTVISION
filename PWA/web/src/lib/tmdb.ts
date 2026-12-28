@@ -39,7 +39,7 @@ function request<T>(k: string, path: string, params: Record<string, string | num
 
 async function fetchJson<T>(url: string, headers: Record<string, string>, tries = 3): Promise<T> {
   let r: Response
-  try { r = await fetch(url, { headers }) } catch { throw new Error('TMDB non raggiungibile.') }
+  try { r = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) }) } catch { throw new Error('TMDB non raggiungibile.') }
   // Too many requests at once: wait as TMDB says (or a second) and try again.
   if (r.status === 429 && tries > 0) {
     await new Promise((ok) => setTimeout(ok, (Number(r.headers.get('Retry-After')) || 1) * 1000))
@@ -58,7 +58,8 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   running++
   try { return await work() } finally {
     running--
-    waiting.shift()?.()
+    // The last asked first: after a fast scroll those are the cards on screen, the others went by.
+    waiting.pop()?.()
   }
 }
 
@@ -233,13 +234,13 @@ export function lookup(type: Kind, name: string, year: string | null): Promise<T
   }).catch(() => null)
 }
 
-/** The card already known (from the rows), else asked to TMDB; nothing when `enabled` is false. */
-export function useLookup(type: Kind, name: string, year: string | null, known?: Tmdb | null, enabled = true): Tmdb | null {
-  const [t, setT] = useState<Tmdb | null>(known ?? null)
+/** The card already known (from the rows), else asked to TMDB: undefined until it answers, null when it has none; nothing when `enabled` is false. */
+export function useLookup(type: Kind, name: string, year: string | null, known?: Tmdb | null, enabled = true): Tmdb | null | undefined {
+  const [t, setT] = useState<Tmdb | null | undefined>(known ?? undefined)
   useEffect(() => {
-    if (known || !enabled) { setT(known ?? null); return }
+    if (known || !enabled) { setT(known ?? undefined); return }
     let alive = true
-    setT(null)
+    setT(undefined)
     lookup(type, name, year).then((r) => { if (alive) setT(r) })
     return () => { alive = false }
   }, [type, name, year, known, enabled, key])

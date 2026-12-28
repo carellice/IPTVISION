@@ -23,7 +23,8 @@ export function VirtualGrid({
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [height, setHeight] = useState(0)
-  const [scroll, setScroll] = useState(0)
+  // The first row in view, not the pixels: the list is drawn again only when a row comes in, not at every step of the scroll.
+  const [row, setRow] = useState(0)
   const scrolled = useRef(false)
 
   useLayoutEffect(() => {
@@ -52,8 +53,11 @@ export function VirtualGrid({
     if (row > 0) ref.current.scrollTop = pv + row * (rh + rowGap)
   }, [width, columns, rh, rowGap, pv, initialIndex])
 
-  const first = Math.max(0, Math.floor((scroll - pv) / (rh + rowGap)) - 3)
-  const last = Math.min(rows - 1, Math.ceil((scroll + height - pv) / (rh + rowGap)) + 3)
+  const step = rh + rowGap
+  // About a screen of rows ready on each side, however low they are: a fast scroll doesn't run into the empty part.
+  const extra = Math.max(3, Math.ceil(600 / step))
+  const first = Math.max(0, row - extra)
+  const last = Math.min(rows - 1, row + Math.ceil(height / step) + extra)
   const items: ReactNode[] = []
   if (width > 0) {
     for (let r = first; r <= last; r++) {
@@ -61,7 +65,7 @@ export function VirtualGrid({
         const i = r * columns + c
         if (i >= count) break
         items.push(
-          <div key={keyOf(i)} style={{ position: 'absolute', top: pv + r * (rh + rowGap), left: ph + c * (cell + gap), width: cell, height: rh }}>
+          <div key={keyOf(i)} style={{ position: 'absolute', top: pv + r * step, left: ph + c * (cell + gap), width: cell, height: rh, contain: 'layout size style' }}>
             {render(i, cell)}
           </div>,
         )
@@ -69,11 +73,11 @@ export function VirtualGrid({
     }
   }
   // Scorso a lungo (primo elemento in vista oltre il 15°, come BackToTop su Android): il tasto per tornare in cima.
-  const far = Math.floor((scroll - pv) / (rh + rowGap)) * columns >= 15
+  const far = row * columns >= 15
   return (
     <div style={{ flex: 1, height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div ref={ref} className="scroll" style={{ flex: 1, height: '100%', position: 'relative', overflowX: 'hidden' }}
-        onScroll={(e) => setScroll((e.target as HTMLDivElement).scrollTop)}>
+      <div ref={ref} className="scroll" style={{ flex: 1, height: '100%', position: 'relative', overflowX: 'hidden', background: 'var(--bg)' }}
+        onScroll={(e) => setRow(Math.floor((e.currentTarget.scrollTop - pv) / step))}>
         <div style={{ height: total, position: 'relative' }}>{items}</div>
       </div>
       {far && <Clickable title="Torna in cima" radius="50%" background="var(--accent)" onClick={() => ref.current?.scrollTo({ top: 0, behavior: 'smooth' })}

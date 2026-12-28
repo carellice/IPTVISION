@@ -160,9 +160,16 @@ export function emit() {
   syncHistory()
 }
 
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+
 /** Re-renders the caller whenever the state changes; read the fields from `app`. */
 export function useApp(): number {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => app.version)
+  return useSyncExternalStore(subscribe, () => app.version)
+}
+
+/** Re-renders the caller only when what it reads changes: for the cards, which are hundreds. */
+export function useAppValue<T>(read: () => T): T {
+  return useSyncExternalStore(subscribe, read)
 }
 
 player.onChange = emit

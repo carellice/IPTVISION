@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyn
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { uiIcons } from '../lib/icons.gen.ts'
-import { spring, tween } from './motion.ts'
+import { haptic, spring, tween } from './motion.ts'
 
 // The components of ui/Components.kt and the Material 3 pieces the app uses, hand built.
 
@@ -13,6 +13,42 @@ export function Icon({ name, size = 24, color, style }: { name: IconName; size?:
     <svg viewBox="0 0 24 24" width={size} height={size} fill={color ?? 'currentColor'} style={{ flexShrink: 0, display: 'block', ...style }}
       aria-hidden dangerouslySetInnerHTML={{ __html: uiIcons[name] }} />
   )
+}
+
+/**
+ * Long press of the finger or the mouse, or the context menu key. The timer is what makes it work on iPhone
+ * and iPad, where Safari never sends "contextmenu". The click at the end of the press is swallowed.
+ */
+export function useLongPress(onLong?: () => void) {
+  const timer = useRef<number | undefined>(undefined)
+  const done = useRef(false)
+  const start = useRef<[number, number]>([0, 0])
+  const cancel = () => clearTimeout(timer.current)
+  useEffect(() => cancel, [])
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      done.current = false
+      start.current = [e.clientX, e.clientY]
+      cancel()
+      if (!onLong) return
+      timer.current = window.setTimeout(() => { done.current = true; haptic(true); onLong() }, 500)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (Math.abs(e.clientX - start.current[0]) > 10 || Math.abs(e.clientY - start.current[1]) > 10) cancel()
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => {
+      if (!onLong) return
+      e.preventDefault()
+      cancel()
+      if (!done.current) onLong()
+      done.current = true
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (done.current) { done.current = false; e.preventDefault(); e.stopPropagation() }
+    },
+  }
 }
 
 /**
@@ -32,14 +68,7 @@ export function Clickable({
   title?: string
   disabled?: boolean
 }) {
-  const timer = useRef<number | null>(null)
-  const longDone = useRef(false)
-  const start = useRef<[number, number]>([0, 0])
-  const cancel = () => {
-    if (timer.current != null) clearTimeout(timer.current)
-    timer.current = null
-  }
-  useEffect(() => cancel, [])
+  const press = useLongPress(onLongClick)
   return (
     <div
       role="button"
@@ -48,34 +77,9 @@ export function Clickable({
       title={title}
       className={'click ' + (className ?? '')}
       style={{ borderRadius: radius, background, ...style, opacity: disabled ? 0.5 : style?.opacity }}
-      onPointerDown={(e) => {
-        longDone.current = false
-        start.current = [e.clientX, e.clientY]
-        if (!onLongClick) return
-        cancel()
-        timer.current = window.setTimeout(() => {
-          longDone.current = true
-          try { navigator.vibrate?.(25) } catch { /* not supported */ }
-          onLongClick()
-        }, 500)
-      }}
-      onPointerMove={(e) => {
-        if (Math.abs(e.clientX - start.current[0]) > 10 || Math.abs(e.clientY - start.current[1]) > 10) cancel()
-      }}
-      onPointerUp={cancel}
-      onPointerLeave={cancel}
-      onPointerCancel={cancel}
-      onContextMenu={(e) => {
-        if (!onLongClick) return
-        e.preventDefault()
-        if (!longDone.current) onLongClick()
-        longDone.current = true
-      }}
-      onClick={() => {
-        if (disabled) return
-        if (longDone.current) { longDone.current = false; return }
-        onClick?.()
-      }}
+      {...press}
+      onPointerLeave={press.onPointerUp}
+      onClick={() => { if (!disabled) onClick?.() }}
       onKeyDown={(e) => {
         if (disabled) return
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() }
@@ -401,10 +405,6 @@ export function ToastHost() {
 }
 
 /** Width from tablet/TV: categories as cards and a side menu; below, the phone layout. */
-export function useWide(): boolean {
-  const q = '(min-width: 720px)'
-  return useSyncExternalStore(
-    (l) => { const m = matchMedia(q); m.addEventListener('change', l); return () => m.removeEventListener('change', l) },
-    () => matchMedia(q).matches,
-  )
-}
+const wide = matchMedia('(min-width: 720px)')
+const onWide = (l: () => void) => { wide.addEventListener('change', l); return () => wide.removeEventListener('change', l) }
+export const useWide = (): boolean => useSyncExternalStore(onWide, () => wide.matches)

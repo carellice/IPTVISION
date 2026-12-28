@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Channel } from '../../../shared/model.ts'
 import { listFor, progressAt, timeRange } from '../../../shared/epg.ts'
 import { ChannelCard, ChannelLogo, DropMenu, LazyRow, Modal, Row, RoundButton, RowSkeleton, useBack } from '../components/cards.tsx'
@@ -67,8 +67,8 @@ export function LiveSection({ section = 'Live', id }: { section?: Section; id?: 
   const [info, setInfo] = useState<Info | null>(null)
   useBack(info != null, () => setInfo(null))
   const open = id ?? app.open.Live ?? (liveLocked('Live') ? ALL_ID : null)
-  if (!lib) return <div className="nx-page">{app.error ? <Empty text={app.error} /> : <><div className="nx-title"><h1>Canali live</h1></div><RowSkeleton /><RowSkeleton /><RowSkeleton /></>}</div>
-  const onInfo = (ch: Channel, playlist: Channel[]) => setInfo({ ch, playlist })
+  const onInfo = useCallback((ch: Channel, playlist: Channel[]) => setInfo({ ch, playlist }), [])
+  if (!lib) return <div className="nx-page live">{app.error ? <Empty text={app.error} /> : <><div className="nx-title"><h1>Canali live</h1></div><RowSkeleton /><RowSkeleton /><RowSkeleton /></>}</div>
   return (
     <>
       {open ? <ChannelGrid key={open} section={section} id={open} onInfo={onInfo} /> : <LiveHome onInfo={onInfo} />}
@@ -100,7 +100,7 @@ function LiveHome({ onInfo }: { onInfo: (ch: Channel, playlist: Channel[]) => vo
       {top ? <LiveHero ch={top} playlist={favs.includes(top) ? favs : channelsFor(top.categoryId ?? ALL_ID)} last={top === last} onInfo={onInfo} /> : <Empty text="Nessun canale." />}
       {favs.length > 0 && <Row id="Live:fav" title="I tuoi canali preferiti" onAll={() => openCategory('Live', FAVORITES_ID)}>{favs.map((c) => <ChannelCard key={c.streamId} ch={c} playlist={favs} onInfo={onInfo} />)}</Row>}
       {lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => (
-        <LazyRow key={c.id}>{() => {
+        <LazyRow key={c.id} deps={[lib, app.settings.sorts.Live]}>{() => {
           const list = channelsFor(c.id)
           return <Row id={`Live:${c.id}`} title={c.name} onAll={() => openCategory('Live', c.id)}>{list.slice(0, 40).map((ch) => <ChannelCard key={ch.streamId} ch={ch} playlist={list} onInfo={onInfo} />)}</Row>
         }}</LazyRow>

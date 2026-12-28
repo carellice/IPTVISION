@@ -2,13 +2,8 @@
 
 /** Lowercase, no accents nor punctuation: search doesn't tell "Città" from "citta". */
 export function normalize(s: string): string {
-  const d = s.normalize('NFD').replace(/\p{Mn}+/gu, '')
-  let out = ''
-  for (const c of d) {
-    if (/[\p{L}\p{N}]/u.test(c)) out += c.toLowerCase()
-    else if (out.length > 0 && out[out.length - 1] !== ' ') out += ' '
-  }
-  return out.trim()
+  // Σ apart: lowercased inside a word it depends on its place, the native apps do one letter at a time.
+  return s.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replaceAll('Σ', 'σ').toLowerCase().trim()
 }
 
 const letterOrDigit = (c: string) => /[\p{L}\p{N}]/u.test(c)
@@ -47,10 +42,17 @@ const qualityTags = new Set([
 ])
 const langPrefix = /^\s*[[(|]?\s*[A-Z]{2,3}\s*[\])|:-]\s*/
 
-/** Key that recognizes the same title published more than once. */
+const variantKeys = new Map<string, string>()
+
+/** Key that recognizes the same title published more than once. Kept once found: the same names are grouped again at every row and page. */
 export function variantKey(name: string): string {
-  const words = normalize(name.replace(langPrefix, '')).split(' ').filter((w) => w !== '' && !qualityTags.has(w))
-  return words.length === 0 ? normalize(name) : words.join(' ')
+  let key = variantKeys.get(name)
+  if (key === undefined) {
+    const words = normalize(name.replace(langPrefix, '')).split(' ').filter((w) => w !== '' && !qualityTags.has(w))
+    key = words.length === 0 ? normalize(name) : words.join(' ')
+    variantKeys.set(name, key)
+  }
+  return key
 }
 
 // Only video quality tags: other languages and audio stay separate channels.
