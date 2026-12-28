@@ -150,6 +150,7 @@ public sealed partial class MainViewModel
             .Concat(_series.Select(s => (Item: (ArtworkItem)s, U: _positions.GetLastEpisode(s.SeriesId)?.UpdatedAt)).Where(x => x.U != null))
             .OrderByDescending(x => x.U)
             .DistinctBy(x => TextHelpers.VariantKey(x.Item.ItemName) + (x.Item is Series ? "|s" : "|m"))
+            .Where(x => x.Item is not Series s || ToContinue(s))
             .Select(x => TitleOf(x.Item)).ToList();
 
     public IReadOnlyList<Title> MyListTitles() =>
@@ -275,7 +276,7 @@ public sealed partial class MainViewModel
         return key != null && ResumeMs(key) > 0 ? ProgressOf(key) : 0;
     }
 
-    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : _positions.GetLastEpisode(((Series)i).SeriesId) != null;
+    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : ToContinue((Series)i);
 
     /// <summary>"12:30 di 1:45:00", o null se il film non è iniziato.</summary>
     public string? LeftText(string key) =>

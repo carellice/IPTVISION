@@ -170,9 +170,10 @@ public sealed class XtreamClient
         return list;
     }
 
-    public async Task<List<VodData>> GetVodStreamsAsync(CancellationToken ct)
+    /// <param name="extra">"fresh=1" al server di casa: aspetta la lista nuova invece di dare la sua copia vecchia.</param>
+    public async Task<List<VodData>> GetVodStreamsAsync(CancellationToken ct, string? extra = null)
     {
-        using var doc = await GetJsonAsync(ApiUrl("get_vod_streams"), TimeSpan.FromSeconds(90), ct);
+        using var doc = await GetJsonAsync(ApiUrl("get_vod_streams", extra), TimeSpan.FromSeconds(90), ct);
         var list = new List<VodData>();
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
         foreach (var e in doc.RootElement.EnumerateArray())
@@ -195,9 +196,9 @@ public sealed class XtreamClient
         return list;
     }
 
-    public async Task<List<SeriesData>> GetSeriesAsync(CancellationToken ct)
+    public async Task<List<SeriesData>> GetSeriesAsync(CancellationToken ct, string? extra = null)
     {
-        using var doc = await GetJsonAsync(ApiUrl("get_series"), TimeSpan.FromSeconds(90), ct);
+        using var doc = await GetJsonAsync(ApiUrl("get_series", extra), TimeSpan.FromSeconds(90), ct);
         var list = new List<SeriesData>();
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
         foreach (var e in doc.RootElement.EnumerateArray())
@@ -293,6 +294,7 @@ public sealed class XtreamClient
                         DurationSecs = hasInfo ? GetInt(info, "duration_secs") ?? 0 : 0,
                         Plot = hasInfo ? NullIfEmpty(GetString(info, "plot")) : null,
                         Image = hasInfo ? NullIfEmpty(GetString(info, "movie_image")) : null,
+                        Added = long.TryParse(GetString(e, "added"), out var added) ? added : 0,
                     });
                 }
             }

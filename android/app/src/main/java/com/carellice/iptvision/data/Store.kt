@@ -223,11 +223,11 @@ class PositionStore(private val file: File) {
     @Synchronized
     fun updatedAt(key: String): Long? = positions[key]?.updatedAt
 
-    /** Aggiorna la posizione. Restituisce true se il contenuto risulta finito. */
+    /** Aggiorna la posizione. Restituisce true se il contenuto risulta finito: dai titoli di coda in poi. */
     @Synchronized
     fun update(key: String, positionMs: Long, durationMs: Long): Boolean {
         if (durationMs <= 0 || positionMs <= 0) return false
-        if (positionMs >= durationMs * 0.95 || durationMs - positionMs < 90_000) {
+        if (positionMs >= durationMs * 0.95 || durationMs - positionMs < maxOf(90_000L, TextHelpers.creditsMs(durationMs))) {
             markWatched(key)
             return true
         }
@@ -246,11 +246,21 @@ class PositionStore(private val file: File) {
         onChange?.invoke(JSONObject().put("op", "watched").put("key", key))
     }
 
+    /** Un episodio già visto torna da vedere, dall'inizio. */
     @Synchronized
-    fun setLastEpisode(seriesId: Int, episodeId: String) {
-        lastEpisode[seriesId] = episodeId to System.currentTimeMillis()
+    fun restart(key: String, durationMs: Long) {
+        positions[key] = Entry(0, durationMs, System.currentTimeMillis())
+        watched.remove(key)
         dirty = true
-        onChange?.invoke(JSONObject().put("op", "lastEpisode").put("seriesId", seriesId).put("id", episodeId))
+        onChange?.invoke(JSONObject().put("op", "position").put("key", key).put("p", 0).put("d", durationMs))
+    }
+
+    /** [at] solo se l'episodio non si apre adesso: la serie torna al momento in cui è uscito. */
+    @Synchronized
+    fun setLastEpisode(seriesId: Int, episodeId: String, at: Long? = null) {
+        lastEpisode[seriesId] = episodeId to (at ?: System.currentTimeMillis())
+        dirty = true
+        onChange?.invoke(JSONObject().put("op", "lastEpisode").put("seriesId", seriesId).put("id", episodeId).apply { if (at != null) put("u", at) })
     }
 
     @Synchronized

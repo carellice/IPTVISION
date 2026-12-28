@@ -102,6 +102,9 @@ const val FAVORITES_ID = "__fav"
 const val CONTINUE_ID = "__continue"
 const val MYLIST_ID = "__mylist"
 
+/** Film e serie salvati da più di così si riscaricano, in sottofondo, quando si entra nell'app. */
+private const val LIST_MAX_AGE = 3600_000L
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx: Context get() = getApplication()
     private val cacheDir = File(app.filesDir, "cache").apply { mkdirs() }
@@ -279,8 +282,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Il primo download di film e serie: byte arrivati e totale (-1 se ignoto); null quando non si scarica. */
     var moviesProgress by mutableStateOf<Pair<Long, Long>?>(null); private set
     var seriesProgress by mutableStateOf<Pair<Long, Long>?>(null); private set
-    /** Film o serie che si aggiornano in sottofondo: la lista salvata resta a schermo. */
-    var catalogUpdating by mutableStateOf(0); private set
+    /** File delle liste di film e serie che si aggiornano in sottofondo, senza che si veda: quella salvata resta a schermo. */
+    private val updating = mutableSetOf<String>()
     /** Messaggio breve da mostrare una volta (es. "12 film nuovi"). */
     var notice by mutableStateOf<String?>(null)
     /** Liste da riscaricare anche se la copia salvata è recente ("Aggiorna"). */
@@ -401,7 +404,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 epgVersion++
                 savePosition()
                 // Server di casa: le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
-                if (settings.homeServer != null && !VpnGate.blocked) { flushServerOps(); pullServer() }
+                if (VpnGate.blocked) continue
+                flushServerOps()
+                syncContinue()
             }
         }
     }
@@ -577,13 +582,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshAll() {
+    /** [announce]: chi ha premuto "Aggiorna" vuole sapere quanti titoli nuovi ci sono. */
+    fun refreshAll(announce: Boolean = true) {
         val c = client ?: return
-        // Film e serie: la lista salvata resta a schermo, quella nuova si scarica in sottofondo e si annunciano le novità.
+        // Film e serie: la lista salvata resta a schermo, quella nuova si scarica in sottofondo.
         val m = movies != null || section == Section.Movies || section == Section.Discover
         val s = series != null || section == Section.Series || section == Section.Discover
-        if (m) ensureMovies(refresh = true)
-        if (s) ensureSeries(refresh = true)
+        if (m) ensureMovies(refresh = true, announce)
+        if (s) ensureSeries(refresh = true, announce)
         openAccount(c.account, autoPlay = false)
         viewModelScope.launch { loadEpg(c, force = true) }
     }
@@ -660,8 +666,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun file(kind: String, key: String) = File(cacheDir, "${kind}_$key.json")
 
-    private suspend fun downloadList(c: XtreamClient, action: String, kind: String, timeoutSec: Long = 30, onProgress: ((Long, Long) -> Unit)? = null) =
-        c.download(action, file(kind, c.account.key), timeoutSec, onProgress)
+    private suspend fun downloadList(c: XtreamClient, action: String, kind: String, timeoutSec: Long = 30, extra: String? = null, onProgress: ((Long, Long) -> Unit)? = null) =
+        c.download(action, file(kind, c.account.key), timeoutSec, extra, onProgress)
 
     private fun <T> library(cats: List<Category>, items: List<T>, catOf: (T) -> String?): Library<T> {
         // "Nascondi XXX": via le categorie con XXX nel nome e tutto il loro contenuto, anche da Tutti e dalla ricerca.
@@ -721,7 +727,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         epgVersion++
     }
 
-    fun ensureMovies(refresh: Boolean = false) {
+    fun ensureMovies(refresh: Boolean = false, announce: Boolean = false) {
         val c = client ?: return
         if ((movies != null && !refresh) || moviesLoading || reload != null) return
         if (refresh) staleKinds += "vod"
@@ -731,7 +737,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 movies = loadOrDownload(
                     c, "vod", "get_vod_categories", "get_vod_streams", XtreamClient::parseMovies, Movie::categoryId, XtreamClient.MOVIE_FIELDS,
                     onProgress = { moviesProgress = it },
-                    onUpdated = { if (client === c) { announceNew(movies, it, Movie::streamId, "film nuovo", "film nuovi"); movies = it } },
+                    onUpdated = { if (client === c) { if (announce) announceNew(movies, it, Movie::streamId, "film nuovo", "film nuovi"); movies = it } },
                 )
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = (e as? XtreamException)?.message ?: "Impossibile caricare i film."
@@ -739,7 +745,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun ensureSeries(refresh: Boolean = false) {
+    fun ensureSeries(refresh: Boolean = false, announce: Boolean = false) {
         val c = client ?: return
         if ((series != null && !refresh) || seriesLoading || reload != null) return
         if (refresh) staleKinds += "series"
@@ -749,12 +755,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 series = loadOrDownload(
                     c, "series", "get_series_categories", "get_series", XtreamClient::parseSeries, Series::categoryId, XtreamClient.SERIES_FIELDS,
                     onProgress = { seriesProgress = it },
-                    onUpdated = { if (client === c) { announceNew(series, it, Series::seriesId, "serie nuova", "serie nuove"); series = it } },
+                    onUpdated = { if (client === c) { if (announce) announceNew(series, it, Series::seriesId, "serie nuova", "serie nuove"); series = it } },
                 )
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = (e as? XtreamException)?.message ?: "Impossibile caricare le serie."
             } finally { seriesLoading = false; seriesProgress = null }
+            syncContinue()
         }
+    }
+
+    /** Rientrando nell'app: le liste con più di un'ora si aggiornano dietro a quelle a schermo. */
+    private fun refreshOldLists() {
+        val key = client?.account?.key ?: return
+        fun old(kind: String) = file(kind, key).let { it.name !in updating && System.currentTimeMillis() - it.lastModified() > LIST_MAX_AGE }
+        if (movies != null && old("vod")) ensureMovies(refresh = true)
+        if (series != null && old("series")) ensureSeries(refresh = true)
     }
 
     /** Dopo un aggiornamento in sottofondo: quanti titoli non c'erano prima, detto una volta. */
@@ -765,7 +780,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Film e serie: dalla cache se ha meno di 12 ore, altrimenti dal server. Una cache più vecchia si
+     * Film e serie: dalla cache se ha meno di un'ora, altrimenti dal server. Una cache più vecchia si
      * mostra subito e si aggiorna in sottofondo, passando la lista nuova a [onUpdated]: si aspetta il
      * download, con [onProgress], solo la prima volta.
      */
@@ -779,27 +794,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val forced = staleKinds.remove(kind)
         // Una lista vuota salvata (il provider ha risposto "[]") vale come nessuna: si riscarica aspettando.
         if (f.exists() && XtreamClient.isEmptyList(f)) f.delete()
-        val fresh = !forced && f.exists() && System.currentTimeMillis() - f.lastModified() < 12 * 3600_000L
+        val fresh = !forced && f.exists() && System.currentTimeMillis() - f.lastModified() < LIST_MAX_AGE
         suspend fun read() = withContext(Dispatchers.Default) {
             val cats = file("${kind}_cats", key).takeIf { it.exists() }?.let(XtreamClient::parseCategories) ?: emptyList()
             library(cats, parse(f), catOf)
         }
         suspend fun download(progress: Boolean) {
-            downloadList(c, catAction, "${kind}_cats")
-            downloadList(c, action, kind, 60, if (progress) { read, total -> onProgress(read to total) } else null)
+            // Col server di casa, in sottofondo si può aspettare che scarichi la lista nuova invece di avere la sua copia vecchia.
+            val extra = if (!progress && settings.homeServer != null) "fresh=1" else null
+            downloadList(c, catAction, "${kind}_cats", extra = extra)
+            downloadList(c, action, kind, 60, extra, if (progress) { read, total -> onProgress(read to total) } else null)
             withContext(Dispatchers.IO) { XtreamClient.compact(file(kind, key), fields) }
         }
         if (!fresh && f.exists()) {
             val stale = try { read() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             if (stale != null) {
-                viewModelScope.launch {
-                    catalogUpdating++
+                if (updating.add(f.name)) viewModelScope.launch {
                     try {
                         download(progress = false)
                         onUpdated(read())
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         Log.w("Aggiornamento $kind fallito, resta la cache", e)
-                    } finally { catalogUpdating-- }
+                    } finally { updating -= f.name }
                 }
                 return stale
             }
@@ -888,8 +904,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildSeries(l: Library<Series>, categoryId: String): List<Entry<Series>> {
         val list = when (categoryId) {
             ALL_ID -> l.items
-            CONTINUE_ID -> l.items.mapNotNull { s -> positions.lastEpisode(s.seriesId)?.let { s to it.second } }
-                .sortedByDescending { it.second }.map { it.first }
+            CONTINUE_ID -> startedSeries(l).let { started ->
+                // Tutte le versioni dei titoli con un episodio da vedere: decide quella guardata per ultima.
+                val open = started.distinctBy { it.variantKey }.filter(::toContinue).mapTo(HashSet()) { it.variantKey }
+                started.filter { it.variantKey in open }
+            }
             MYLIST_ID -> inListOrder(l.items) { it.key }
             else -> l.byCategory[categoryId] ?: emptyList()
         }
@@ -901,6 +920,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> list
         }
         return groupVariants(sorted) { it.variantKey }
+    }
+
+    // ---------- Continua a guardare: le serie ----------
+
+    /** Le serie iniziate, dall'ultima guardata. */
+    private fun startedSeries(l: Library<Series>): List<Series> =
+        l.items.mapNotNull { s -> positions.lastEpisode(s.seriesId)?.let { s to it.second } }.sortedByDescending { it.second }.map { it.first }
+
+    /** La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare". */
+    fun toContinue(s: Series): Boolean = positions.lastEpisode(s.seriesId)?.let { !positions.isWatched("e:${it.first}") } ?: false
+
+    /** "Continua a guardare" segue la serie in riproduzione: l'episodio in corso o, quando è finito, il successivo. */
+    private fun followSeries(over: Boolean) {
+        val p = playing as? Playing.Ep ?: return
+        // Tra i soli episodi scaricati il successivo può mancare: lo trova checkNewEpisodes.
+        val next = if (over && localUrl(p.episode.key) == null) nextEpisode() else null
+        val ep = next ?: p.episode
+        if (positions.lastEpisode(p.series.seriesId)?.first == ep.id) return
+        // Si sta riguardando la serie: anche il successivo torna da vedere.
+        if (next != null && positions.isWatched(next.key)) positions.restart(next.key, next.durationSecs * 1000L)
+        positions.setLastEpisode(p.series.seriesId, ep.id)
+    }
+
+    /** Quando cercare di nuovo l'episodio dopo questo (per id): tra un'ora, o tra 5 minuti se il provider non ha risposto. */
+    private val nextCheck = HashMap<String, Long>()
+    private var episodesJob: Job? = null
+
+    /** Le posizioni degli altri dispositivi, col server di casa, e poi gli episodi nuovi. */
+    private fun syncContinue() { if (settings.homeServer != null) pullServer() else checkNewEpisodes() }
+
+    /** Le serie in attesa tornano in "Continua a guardare" quando esce l'episodio successivo. */
+    private fun checkNewEpisodes() {
+        val c = client ?: return
+        val l = series ?: return
+        if (!foreground || VpnGate.blocked || episodesJob?.isActive == true) return
+        val waiting = startedSeries(l).distinctBy { it.variantKey }.filterNot(::toContinue)
+        episodesJob = viewModelScope.launch {
+            for (s in waiting) {
+                val (last, at) = positions.lastEpisode(s.seriesId) ?: continue
+                if ((nextCheck[last] ?: 0) > System.currentTimeMillis()) continue
+                val eps = try { c.seriesInfo(s.seriesId).episodes } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                if (client !== c) return@launch
+                nextCheck[last] = System.currentTimeMillis() + if (eps != null) 3600_000 else 300_000
+                val next = eps?.dropWhile { it.id != last }?.drop(1)?.firstOrNull { !positions.isWatched(it.key) } ?: continue
+                // Nel frattempo la serie può essere andata avanti, qui o su un altro dispositivo.
+                if (positions.lastEpisode(s.seriesId)?.first != last || toContinue(s)) continue
+                positions.setLastEpisode(s.seriesId, next.id, at = maxOf(at, next.added * 1000).coerceAtMost(System.currentTimeMillis()))
+                positionsVersion++
+            }
+        }
     }
 
     // ---------- La mia lista ----------
@@ -1092,6 +1161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ServerApi.state(url, token, if (force) null else settings.homeRevision)?.let(::applyServerState)
                 serverSyncedAt = System.currentTimeMillis()
                 serverError = null
+                checkNewEpisodes()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServerException) {
@@ -1178,6 +1248,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 settings.homeRevision = -1
                 applyServerState(o.getJSONObject("state"))
                 profilePicker = null
+                checkNewEpisodes()
                 onDone()
                 if (start && settings.autoPlayLastChannel) autoPlayLast()
             } catch (e: CancellationException) {
@@ -1620,6 +1691,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Playing.Ep -> {
                 positions.markWatched(p.episode.key)
                 leaveMyListIfFinished(p)
+                followSeries(over = true)
                 positionsVersion++
                 if (nextEpisode() == null) { back(); return }
                 // Alla fine di un episodio parte il successivo dopo 10 secondi, annullabile.
@@ -1646,7 +1718,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> null
         }
         if (key != null && player.isActive) {
-            if (positions.update(key, player.currentPosition(), player.currentDuration())) { leaveMyListIfFinished(playing); positionsVersion++ }
+            val over = positions.update(key, player.currentPosition(), player.currentDuration())
+            if (over) { leaveMyListIfFinished(playing); positionsVersion++ }
+            followSeries(over)
         }
         positions.save(force)
         if (force) flushServerOps()
@@ -1676,7 +1750,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restart() {
         error = null
-        if (!started) start() else { checkServer(atStart = false); refreshAll() }
+        if (!started) start() else { checkServer(atStart = false); refreshAll(announce = false) }
     }
 
     /** L'avviso "VPN spenta" copre tutto tranne le impostazioni, dove si può spegnere "Solo con VPN". */
@@ -1695,6 +1769,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         VpnGate.refresh()
         if (vpnBack) { vpnBack = false; restart() }
         checkServer(atStart = false)
+        if (started && !VpnGate.blocked) { refreshOldLists(); syncContinue() }
     }
 
     /** L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando. */
@@ -1711,7 +1786,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 do delay(3_000) while (settings.homeServer == url && (!foreground || screen == Screen.Player || !ServerApi.reachable(url)))
                 serverDown = false
                 if (settings.homeServer != url) { profilesPending = false; return@launch }
-                refreshAll()
+                refreshAll(announce = false)
                 if (!atStart) pullServer()
             }
             if (atStart) loadProfiles(atStart = true)

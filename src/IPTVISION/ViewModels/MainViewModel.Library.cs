@@ -9,7 +9,9 @@ namespace IPTVISION.ViewModels;
 /// <summary>Film e serie TV (on demand): catalogo, dettaglio serie, riproduzione con ripresa.</summary>
 public sealed partial class MainViewModel
 {
-    private static readonly TimeSpan LibraryMaxAge = TimeSpan.FromHours(12);
+    /// <summary>Film e serie salvati da più di così si riscaricano, in sottofondo, quando si entra nel programma.</summary>
+    private static readonly TimeSpan LibraryMaxAge = TimeSpan.FromHours(1);
+    private DateTimeOffset _moviesAt, _seriesAt;
 
     private readonly PositionStore _positions = PositionStore.Load();
     private readonly Dictionary<int, SeriesInfo> _seriesInfo = [];
@@ -106,6 +108,14 @@ public sealed partial class MainViewModel
     private Task ReloadMoviesAsync() => _moviesTask = LoadMoviesAsync(force: true);
     private Task ReloadSeriesAsync() => _seriesTask = LoadSeriesAsync(force: true);
 
+    /// <summary>Tornando sul programma: le liste con più di un'ora si aggiornano dietro a quelle a schermo.</summary>
+    public void RefreshOldLibrary()
+    {
+        if (!_started || VpnGate.Blocked) return;
+        if (HasMovies && _moviesTask is { IsCompleted: true } && DateTimeOffset.Now - _moviesAt > LibraryMaxAge) _moviesTask = LoadMoviesAsync(force: false);
+        if (HasSeries && _seriesTask is { IsCompleted: true } && DateTimeOffset.Now - _seriesAt > LibraryMaxAge) _seriesTask = LoadSeriesAsync(force: false);
+    }
+
     private async Task LoadMoviesAsync(bool force)
     {
         if (_client == null) return;
@@ -115,25 +125,32 @@ public sealed partial class MainViewModel
         try
         {
             var cache = await Task.Run(() => CacheService.LoadLibrary<VodData>("vod", client.Account.Key));
-            if (cache != null && _movies.Count == 0) { PopulateMovies(cache.Categories, cache.Items); CatalogChanged(); }
+            if (cache != null && _movies.Count == 0) { PopulateMovies(cache.Categories, cache.Items); _moviesAt = cache.SavedAt; CatalogChanged(); }
             if (cache != null && !force && DateTimeOffset.Now - cache.SavedAt < LibraryMaxAge) return;
             IsLibraryLoading = _movies.Count == 0;
     
             var cats = await client.GetVodCategoriesAsync(CancellationToken.None);
-            var items = await client.GetVodStreamsAsync(CancellationToken.None);
+            // Fuori dall'interfaccia: leggere migliaia di titoli la fermerebbe un attimo.
+            var items = await Task.Run(() => client.GetVodStreamsAsync(CancellationToken.None, FreshList));
             if (client != _client) return;
+            _moviesAt = DateTimeOffset.Now;
             _ = Task.Run(() => CacheService.SaveLibrary("vod", client.Account.Key, new LibraryCache<VodData> { SavedAt = DateTimeOffset.Now, Categories = cats, Items = items }));
-            // Solo le novità si annunciano.
-            var oldIds = _movies.Select(m => m.StreamId).ToHashSet();
-            var news = oldIds.Count == 0 ? 0 : items.Select(i => i.StreamId).Distinct().Count(id => !oldIds.Contains(id));
+            var oldIds = _rawMovies?.Items.Select(m => m.StreamId).ToHashSet() ?? [];
+            var ids = items.Select(i => i.StreamId).ToHashSet();
+            // In sottofondo, senza titoli nuovi o tolti la pagina resta com'è.
+            if (!force && ids.SetEquals(oldIds)) return;
+            var news = oldIds.Count == 0 ? 0 : ids.Count(id => !oldIds.Contains(id));
             PopulateMovies(cats, items);
             CatalogChanged();
+            // Le novità le annuncia solo "Aggiorna".
+            if (!force) return;
             if (news > 0) ShowToast(news == 1 ? "1 film nuovo" : $"{news} film nuovi");
-            else if (force) ShowToast("Film aggiornati: nessun titolo nuovo");
+            else ShowToast("Film aggiornati: nessun titolo nuovo");
         }
         catch (XtreamException ex)
         {
-            ShowToast(_movies.Count == 0 ? ex.Message : "Server non raggiungibile: uso l'elenco film salvato");
+            if (_movies.Count == 0) ShowToast(ex.Message);
+            else if (force) ShowToast("Server non raggiungibile: uso l'elenco film salvato");
             if (_movies.Count == 0) _moviesTask = null; // riprova alla prossima apertura
         }
         finally
@@ -142,6 +159,9 @@ public sealed partial class MainViewModel
             IsRefreshing = false;
             }
     }
+
+    /// <summary>Col server di casa, con una lista già a schermo, si può aspettare che scarichi quella nuova.</summary>
+    private string? FreshList => IsHomeServer ? "fresh=1" : null;
 
     private async Task LoadSeriesAsync(bool force)
     {
@@ -152,31 +172,37 @@ public sealed partial class MainViewModel
         try
         {
             var cache = await Task.Run(() => CacheService.LoadLibrary<SeriesData>("series", client.Account.Key));
-            if (cache != null && _series.Count == 0) { PopulateSeries(cache.Categories, cache.Items); CatalogChanged(); }
+            if (cache != null && _series.Count == 0) { PopulateSeries(cache.Categories, cache.Items); _seriesAt = cache.SavedAt; CatalogChanged(); }
             if (cache != null && !force && DateTimeOffset.Now - cache.SavedAt < LibraryMaxAge) return;
     
             var cats = await client.GetSeriesCategoriesAsync(CancellationToken.None);
-            var items = await client.GetSeriesAsync(CancellationToken.None);
+            var items = await Task.Run(() => client.GetSeriesAsync(CancellationToken.None, FreshList));
             if (client != _client) return;
+            _seriesAt = DateTimeOffset.Now;
             _ = Task.Run(() => CacheService.SaveLibrary("series", client.Account.Key, new LibraryCache<SeriesData> { SavedAt = DateTimeOffset.Now, Categories = cats, Items = items }));
             if (force) _seriesInfo.Clear();
-            var oldIds = _series.Select(s => s.SeriesId).ToHashSet();
-            var news = oldIds.Count == 0 ? 0 : items.Select(i => i.SeriesId).Distinct().Count(id => !oldIds.Contains(id));
+            var oldIds = _rawSeries?.Items.Select(s => s.SeriesId).ToHashSet() ?? [];
+            var ids = items.Select(i => i.SeriesId).ToHashSet();
+            if (!force && ids.SetEquals(oldIds)) return;
+            var news = oldIds.Count == 0 ? 0 : ids.Count(id => !oldIds.Contains(id));
             PopulateSeries(cats, items);
             CatalogChanged();
+            if (!force) return;
             if (news > 0) ShowToast(news == 1 ? "1 serie nuova" : $"{news} serie nuove");
-            else if (force) ShowToast("Serie aggiornate: nessun titolo nuovo");
+            else ShowToast("Serie aggiornate: nessun titolo nuovo");
         }
         catch (XtreamException ex)
         {
-            ShowToast(_series.Count == 0 ? ex.Message : "Server non raggiungibile: uso l'elenco serie salvato");
+            if (_series.Count == 0) ShowToast(ex.Message);
+            else if (force) ShowToast("Server non raggiungibile: uso l'elenco serie salvato");
             if (_series.Count == 0) _seriesTask = null;
         }
         finally
         {
             IsLibraryLoading = false;
             IsRefreshing = false;
-            }
+            _ = SyncContinueAsync();
+        }
     }
 
     private void PopulateMovies(List<Category> cats, List<VodData> items)
@@ -208,7 +234,7 @@ public sealed partial class MainViewModel
         _series = items.GroupBy(i => i.SeriesId).Select(g => g.First()).Select(d =>
         {
             var s = new Series(d);
-            s.Progress = _positions.GetLastEpisode(d.SeriesId) != null ? 0.5 : 0;
+            s.Progress = ToContinue(s) ? 0.5 : 0;
             return s;
         }).ToList();
         if (playingId is int id && _series.FirstOrDefault(s => s.SeriesId == id) is { } cur)
@@ -260,6 +286,78 @@ public sealed partial class MainViewModel
         }
         NotifyBrowse();
         ShowToast($"{item.ItemName} tolto da Continua a guardare");
+    }
+
+    // ---------- Continua a guardare: le serie ----------
+
+    /// <summary>La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare".</summary>
+    private bool ToContinue(Series s) => _positions.GetLastEpisode(s.SeriesId) is { } last && !_positions.IsWatched($"e:{last.EpisodeId}");
+
+    /// <summary>"Continua a guardare" segue la serie in riproduzione: l'episodio in corso o, quando è finito, il successivo.</summary>
+    private void FollowSeries(bool over)
+    {
+        if (CurrentEpisode is not { } ep) return;
+        // Tra i soli episodi scaricati il successivo può mancare: lo trova CheckNewEpisodesAsync.
+        var next = over && _seriesInfo.ContainsKey(ep.SeriesId) ? EpisodeOffset(ep, +1) : null;
+        var id = (next ?? ep).Id;
+        if (_positions.GetLastEpisode(ep.SeriesId)?.EpisodeId != id)
+        {
+            // Si sta riguardando la serie: anche il successivo torna da vedere.
+            if (next != null && _positions.IsWatched(next.Key))
+            {
+                _positions.Restart(next.Key, next.DurationSecs * 1000L);
+                next.Progress = 0;
+                next.IsWatched = false;
+            }
+            _positions.SetLastEpisode(ep.SeriesId, id);
+        }
+        if (_playingSeries is { } s) s.Progress = ToContinue(s) ? 0.5 : 0;
+    }
+
+    /// <summary>Quando cercare di nuovo l'episodio dopo questo (per id): tra un'ora, o tra 5 minuti se il provider non ha risposto.</summary>
+    private readonly Dictionary<string, DateTimeOffset> _nextCheck = [];
+    private bool _checkingEpisodes;
+
+    /// <summary>Le posizioni degli altri dispositivi, col server di casa, e poi gli episodi nuovi.</summary>
+    private Task SyncContinueAsync() => IsHomeServer ? PullServerAsync() : CheckNewEpisodesAsync();
+
+    /// <summary>Le serie in attesa tornano in "Continua a guardare" quando esce l'episodio successivo.</summary>
+    private async Task CheckNewEpisodesAsync()
+    {
+        if (_checkingEpisodes || _client is not { } client || VpnGate.Blocked) return;
+        _checkingEpisodes = true;
+        try
+        {
+            // Di un titolo in più versioni conta quella guardata per ultima.
+            var waiting = _series.Select(s => (Series: s, At: _positions.GetLastEpisode(s.SeriesId)?.UpdatedAt)).Where(x => x.At != null)
+                .OrderByDescending(x => x.At).DistinctBy(x => TextHelpers.VariantKey(x.Series.Name)).Select(x => x.Series).Where(s => !ToContinue(s)).ToList();
+            var back = false;
+            foreach (var s in waiting)
+            {
+                // La serie aperta o in riproduzione tiene il suo elenco di episodi: si guarda dopo.
+                if (_positions.GetLastEpisode(s.SeriesId) is not { } last || _nextCheck.GetValueOrDefault(last.EpisodeId) > DateTimeOffset.Now
+                    || CurrentEpisode?.SeriesId == s.SeriesId || OpenSeries?.SeriesId == s.SeriesId) continue;
+                SeriesInfo? info = null;
+                try { info = await client.GetSeriesInfoAsync(s.SeriesId, CancellationToken.None); }
+                catch (Exception ex) { Log.Write($"Episodi nuovi della serie {s.SeriesId} non disponibili", ex); }
+                if (client != _client) return;
+                _nextCheck[last.EpisodeId] = DateTimeOffset.Now + (info != null ? TimeSpan.FromHours(1) : TimeSpan.FromMinutes(5));
+                var next = info?.Episodes.SkipWhile(e => e.Id != last.EpisodeId).Skip(1).FirstOrDefault(e => !_positions.IsWatched(e.Key));
+                // Nel frattempo la serie può essere andata avanti, qui o su un altro dispositivo.
+                if (next == null || _positions.GetLastEpisode(s.SeriesId)?.EpisodeId != last.EpisodeId || ToContinue(s)) continue;
+                var added = DateTimeOffset.FromUnixTimeSeconds(Math.Clamp(next.Added, 0, DateTimeOffset.Now.ToUnixTimeSeconds()));
+                var at = added > last.UpdatedAt ? added : last.UpdatedAt;
+                _positions.SetLastEpisode(s.SeriesId, next.Id, at);
+                if (OpenSeries?.SeriesId != s.SeriesId && CurrentEpisode?.SeriesId != s.SeriesId) _seriesInfo.Remove(s.SeriesId);
+                s.Progress = 0.5;
+                back = true;
+            }
+            if (!back) return;
+            _positions.Save(force: true);
+            if (Mode == LibraryMode.Series) RefreshContinueCount();
+            NotifyBrowse();
+        }
+        finally { _checkingEpisodes = false; }
     }
 
     // ---------- La mia lista ----------
@@ -605,7 +703,9 @@ public sealed partial class MainViewModel
         var pos = Player.IsActive ? Player.Time : PositionMs;
         var len = Player.IsActive ? Player.Length : DurationMs;
         if (pos <= 0 || len <= 0) return;
-        if (_positions.Update(key, pos, len)) LeaveMyListIfFinished();
+        var over = _positions.Update(key, pos, len);
+        if (over) LeaveMyListIfFinished();
+        FollowSeries(over);
         var progress = _positions.GetProgress(key);
         if (CurrentMovie != null) CurrentMovie.Progress = progress;
         if (CurrentEpisode != null)
@@ -734,6 +834,7 @@ public sealed partial class MainViewModel
         if (!IsVod || CurrentVodKey is not { } key) return;
         _positions.MarkWatched(key);
         LeaveMyListIfFinished();
+        FollowSeries(over: true);
         _positions.Save(force: true);
         if (CurrentMovie != null)
         {

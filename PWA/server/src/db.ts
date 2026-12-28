@@ -255,7 +255,7 @@ export function applyOps(ops: Op[]) {
           break
         case 'lastEpisode':
           if (!validInt(o.seriesId) || typeof o.id !== 'string' || o.id.length > 64) break
-          pdb.prepare('INSERT OR REPLACE INTO last_episode (seriesId, episodeId, u) VALUES (?, ?, ?)').run(o.seriesId, o.id, now)
+          pdb.prepare('INSERT OR REPLACE INTO last_episode (seriesId, episodeId, u) VALUES (?, ?, ?)').run(o.seriesId, o.id, validInt(o.u) ? Math.min(o.u, now) : now)
           break
         case 'forgetSeries':
           if (validInt(o.seriesId)) pdb.prepare('DELETE FROM last_episode WHERE seriesId = ?').run(o.seriesId)

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Movie, Op, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
-import { creditsMs, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
+import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
@@ -122,8 +122,6 @@ export const app = {
   series: null as Library<Series> | null,
   moviesLoading: false,
   seriesLoading: false,
-  /** Films or series refreshing in the background: the saved list stays on screen. */
-  catalogUpdating: 0,
 
   epg: {} as Record<string, Programme[]>,
   shortEpg: {} as Record<number, Programme[]>,
@@ -380,8 +378,9 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   if (hideChanged) rebuildLibraries()
   // The server never had a key: this device's one becomes the account's.
   if (s.tmdbKey === undefined) { if (hasTmdb()) queue({ op: 'tmdbKey', key: tmdbKey() }, true) }
-  else if (s.tmdbKey !== tmdbKey()) { applyTmdb(s.tmdbKey); return }
+  else if (s.tmdbKey !== tmdbKey()) applyTmdb(s.tmdbKey)
   emit()
+  checkNewEpisodes()
 }
 
 export async function loginXtream(server: string, username: string, password: string, alias = '') {
@@ -530,54 +529,85 @@ async function loadEpg(force: boolean) {
   } catch { /* no guide: the lists work without it */ }
 }
 
+/** A list older than this is refreshed when the app is opened or comes back in front. */
+const LIST_MAX_AGE = 3600_000
+/** When the lists on screen were downloaded, and the kinds being refreshed now. */
+const listAt = { movies: 0, series: 0 }
+const refreshing = new Set<string>()
+
 /**
- * Films and series: the browser's copy shows at once, even when old; when it has more than 12 hours (or on
- * "Aggiorna") the server's comes in the background and only the new titles are announced. The wait with
- * the loading screen is only the very first time.
+ * Films and series: the browser's copy shows at once, even when old; when it has more than an hour (or on
+ * "Aggiorna") the server's comes in the background, without a word: only "Aggiorna" tells how many titles
+ * are new. The wait with the loading screen is only the very first time.
  */
 function loadCatalog<C, T>(
   kind: 'movies' | 'series', force: boolean, convert: (c: C) => Raw<T>, current: () => Raw<T> | null, set: (r: Raw<T>) => void,
   id: (t: T) => number, one: string, many: string, loadingFlag: 'moviesLoading' | 'seriesLoading', failed: string,
 ) {
-  app[loadingFlag] = true
+  // Only the first time there is something to wait for.
+  if (!current()) app[loadingFlag] = true
+  const key = cacheKey(kind)
+  refreshing.add(key)
   emit()
   ;(async () => {
     try {
       // A saved empty list (the provider answered [] for a moment) counts as none: it is asked again.
-      const saved = await cacheGet<C & { at: number; items: unknown[] }>(cacheKey(kind))
+      const saved = await cacheGet<C & { at: number; items: unknown[] }>(key)
       const cached = saved?.items?.length ? saved : null
-      if (cached && !current()) { set(convert(cached)); rebuildLibraries(); emit() }
-      if (cached && !force && Date.now() - cached.at < 12 * 3600_000) return
-      const load = () => api<C>(`/api/lists/${kind}${force ? '?force=1' : ''}`).then((r) => { cachePut(cacheKey(kind), { ...r, at: Date.now() }); return r })
-      if (!current()) { set(convert(await load())); rebuildLibraries(); return }
-      app.catalogUpdating++
+      if (cached && !current()) { set(convert(cached)); listAt[kind] = cached.at; rebuildLibraries(); emit() }
+      if (cached && !force && Date.now() - cached.at < LIST_MAX_AGE) return
+      const load = (query: string) => api<C>(`/api/lists/${kind}${query}`).then((r) => { listAt[kind] = Date.now(); cachePut(key, { ...r, at: listAt[kind] }); return r })
+      if (!current()) {
+        const r = await load(force ? '?force=1' : '')
+        if (key === cacheKey(kind)) { set(convert(r)); rebuildLibraries() }
+        return
+      }
+      app[loadingFlag] = false
       emit()
-      load().then((r) => {
+      await load(force ? '?force=1' : '?fresh=1').then((r) => {
+        // Meanwhile the IPTV list may have changed.
+        if (key !== cacheKey(kind)) return
         const seen = new Set(current()?.items.map(id))
         const fresh = convert(r)
         const n = fresh.items.filter((t) => !seen.has(id(t))).length
         set(fresh)
         rebuildLibraries()
-        if (n > 0) toast(n === 1 ? `1 ${one}` : `${n} ${many}`)
-      }).catch(() => { /* the saved list stays */ }).finally(() => { app.catalogUpdating--; emit() })
+        if (force && n > 0) toast(n === 1 ? `1 ${one}` : `${n} ${many}`)
+      }).catch(() => { /* the saved list stays */ })
     } catch (e) {
       app.error = (e as Error).message || failed
       toast(app.error, true)
     } finally {
       app[loadingFlag] = false
+      refreshing.delete(key)
       emit()
+      if (kind === 'series') checkNewEpisodes()
     }
   })()
 }
 
+/** Back in front of the app: the lists older than an hour are refreshed behind the ones on screen. */
+function refreshOldLists() {
+  if (app.movies && Date.now() - listAt.movies > LIST_MAX_AGE) loadMovies(false)
+  if (app.series && Date.now() - listAt.series > LIST_MAX_AGE) loadSeries(false)
+}
+
 export function ensureMovies(force = false) {
-  if (!app.xtream || (app.movies && !force) || app.moviesLoading) return
+  if (!app.movies || force) loadMovies(force)
+}
+
+function loadMovies(force: boolean) {
+  if (!app.xtream || refreshing.has(cacheKey('movies'))) return
   loadCatalog<CompactMovies, Movie>('movies', force, toMovies, () => app.rawMovies, (r) => { app.rawMovies = r }, (m) => m.streamId,
     'film nuovo', 'film nuovi', 'moviesLoading', 'Impossibile caricare i film.')
 }
 
 export function ensureSeries(force = false) {
-  if (!app.xtream || (app.series && !force) || app.seriesLoading) return
+  if (!app.series || force) loadSeries(force)
+}
+
+function loadSeries(force: boolean) {
+  if (!app.xtream || refreshing.has(cacheKey('series'))) return
   loadCatalog<CompactSeries, Series>('series', force, toSeries, () => app.rawSeries, (r) => { app.rawSeries = r }, (s) => s.seriesId,
     'serie nuova', 'serie nuove', 'seriesLoading', 'Impossibile caricare le serie.')
 }
@@ -670,13 +700,13 @@ export async function pull() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { savePosition(true); flush() } else pull()
+  if (document.visibilityState === 'hidden') { savePosition(true); flush() } else { pull(); refreshOldLists() }
 })
 window.setInterval(() => {
   // Programmes in progress move on, positions are saved, other devices' changes arrive.
   app.epgVersion++
   savePosition()
-  if (document.visibilityState === 'visible') pull()
+  if (document.visibilityState === 'visible') pull().then(checkNewEpisodes)
   emit()
 }, 30_000)
 
@@ -710,9 +740,58 @@ function markWatched(key: string) {
   queue({ op: 'watched', key }, true)
 }
 
-function setLastEpisode(seriesId: number, id: string) {
-  app.pos.lastEpisode = { ...app.pos.lastEpisode, [String(seriesId)]: { id, u: Date.now() } }
-  queue({ op: 'lastEpisode', seriesId, id })
+function setLastEpisode(seriesId: number, id: string, u?: number) {
+  app.pos.lastEpisode = { ...app.pos.lastEpisode, [String(seriesId)]: { id, u: u ?? Date.now() } }
+  queue({ op: 'lastEpisode', seriesId, id, u })
+}
+
+/** "Continua a guardare" follows the series playing: this episode or, once it is over, the next one. */
+function followSeries(over: boolean) {
+  const p = app.playing
+  if (p?.kind !== 'Ep') return
+  const next = over ? nextEpisode() : null
+  const id = (next ?? p.episode).id
+  if (lastEpisode(p.series.seriesId)?.id === id) return
+  // Watching the series again: the next one is to watch once more.
+  if (next && isWatched(`e:${id}`)) {
+    app.pos.watched.delete(`e:${id}`)
+    queue({ op: 'position', key: `e:${id}`, p: 0, d: next.durationSecs * 1000 })
+  }
+  setLastEpisode(p.series.seriesId, id)
+}
+
+/** The started series, the last watched first; "over" when the last episode opened is finished. */
+const startedSeries = () => (app.series?.items ?? []).flatMap((s) => {
+  const le = lastEpisode(s.seriesId)
+  return le ? [{ s, le, key: variantKey(s.name), over: isWatched(`e:${le.id}`) }] : []
+}).sort((a, b) => b.le.u - a.le.u)
+
+/** Of a title in several versions, the one watched last. */
+const lastVersions = (started: ReturnType<typeof startedSeries>) => {
+  const seen = new Set<string>()
+  return started.filter((x) => !seen.has(x.key) && seen.add(x.key))
+}
+
+/** When to look again for the episode after this one (by id): in an hour, or in 5 minutes if the provider didn't answer. */
+const nextCheck = new Map<string, number>()
+let checking = false
+
+/** A series with nothing left to watch is not in "Continua a guardare": it comes back when the next episode is out. */
+async function checkNewEpisodes() {
+  if (checking) return
+  checking = true
+  try {
+    for (const { s, le } of lastVersions(startedSeries()).filter((x) => x.over && (nextCheck.get(x.le.id) ?? 0) <= Date.now())) {
+      const info = await api<SeriesInfo>(`/api/series/${s.seriesId}`).catch(() => null)
+      nextCheck.set(le.id, Date.now() + (info ? 3600_000 : 300_000))
+      const next = info && episodeAfter(info.episodes, le.id, app.pos.watched)
+      // Meanwhile the series may have gone on, here or on another device.
+      if (!next || lastEpisode(s.seriesId)?.id !== le.id || !isWatched(`e:${le.id}`)) continue
+      setLastEpisode(s.seriesId, next.id, Math.min(Date.now(), Math.max(le.u, next.added * 1000)))
+      app.positionsVersion++
+      emit()
+    }
+  } finally { checking = false }
 }
 
 /** In which categories of the list the channel, film or series is: for a title, those of all its versions. */
@@ -830,12 +909,18 @@ export function moviesFor(categoryId: string): Entry<Movie>[] {
   return groupVariants(sortMovies(list, sortOf('Movies')), (m) => m.name)
 }
 
+/** Every version of the titles with an episode to watch: the version watched last decides. */
+function seriesToContinue(): Series[] {
+  const started = startedSeries()
+  const open = new Set(lastVersions(started).filter((x) => !x.over).map((x) => x.key))
+  return started.filter((x) => open.has(x.key)).map((x) => x.s)
+}
+
 export function seriesFor(categoryId: string): Entry<Series>[] {
   const l = app.series
   if (!l) return []
   const list = categoryId === ALL_ID ? l.items
-    : categoryId === CONTINUE_ID ? l.items.flatMap((s) => { const le = lastEpisode(s.seriesId); return le ? [[s, le.u] as const] : [] })
-      .sort((a, b) => b[1] - a[1]).map((x) => x[0])
+    : categoryId === CONTINUE_ID ? seriesToContinue()
       : categoryId === MYLIST_ID ? inListOrder(l.items, seriesKey)
         : l.byCategory.get(categoryId) ?? []
   return groupVariants(sortSeries(list, sortOf('Series')), (s) => s.name)
@@ -1210,6 +1295,7 @@ player.onEnded = () => {
   if (p?.kind === 'Ep') {
     markWatched(`e:${p.episode.id}`)
     leaveMyListIfFinished()
+    followSeries(true)
     app.positionsVersion++
     if (!nextEpisode()) { back(); return }
     // At the end of an episode the next one starts after 10 seconds, unless cancelled.
@@ -1243,7 +1329,9 @@ export function savePosition(force = false) {
   const p = app.playing
   const key = p?.kind === 'Film' ? p.movie.key : p?.kind === 'Ep' ? `e:${p.episode.id}` : null
   if (key && player.isActive && player.state !== 'Connecting' && player.state !== 'Reconnecting') {
-    if (recordPosition(key, player.currentPosition(), player.currentDuration())) { leaveMyListIfFinished(); app.positionsVersion++ }
+    const over = recordPosition(key, player.currentPosition(), player.currentDuration())
+    if (over) { leaveMyListIfFinished(); app.positionsVersion++ }
+    followSeries(over)
   }
   if (force) flush()
 }

@@ -274,11 +274,11 @@ class XtreamClient(val account: XtreamAccount) {
      * totale: una lista grande su una rete lenta veniva interrotta a metà e riscaricata da capo.
      * [onProgress] riceve i byte arrivati e il totale, -1 se il server non lo dice.
      */
-    suspend fun download(action: String, target: File, timeoutSec: Long, onProgress: ((Long, Long) -> Unit)? = null) {
+    suspend fun download(action: String, target: File, timeoutSec: Long, extra: String? = null, onProgress: ((Long, Long) -> Unit)? = null) {
         val tmp = File(target.path + ".part")
         withRetry {
             val call = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(timeoutSec, TimeUnit.SECONDS).build()
-                .newCall(Request.Builder().url(apiUrl(action)).build())
+                .newCall(Request.Builder().url(apiUrl(action, extra)).build())
             call.execute().use { resp ->
                 checkResponse(resp.code)
                 val body = resp.body ?: throw IOException("Risposta vuota")
@@ -363,6 +363,7 @@ class XtreamClient(val account: XtreamAccount) {
                 durationSecs = info?.let { intOf(it.str("duration_secs")) } ?: 0,
                 plot = info?.let { nn(it.str("plot")) },
                 image = info?.let { nn(it.str("movie_image")) },
+                added = e.str("added")?.toLongOrNull() ?: 0,
             )
         }
         val si = root.optJSONObject("info")

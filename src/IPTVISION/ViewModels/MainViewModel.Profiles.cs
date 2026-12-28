@@ -189,6 +189,7 @@ public sealed partial class MainViewModel
             _pendingOps.Clear();
             _settings.HomeRevision = -1;
             if (o["state"] is JsonObject state) ApplyServerState(state);
+            _ = CheckNewEpisodesAsync();
             LockedProfile = null;
             if (ManagingProfiles) return true;
             IsProfilePickerOpen = false;

@@ -165,13 +165,12 @@ private fun pct(p: Pair<Long, Long>?): String {
     return if (total > 0) " · ${(read * 100 / total).coerceIn(0, 100)}%" else String.format(java.util.Locale.ITALY, " · %.1f MB", read / 1_048_576.0)
 }
 
-/** Cosa si sta caricando, sempre in vista in alto: una linea che scorre sul bordo e un'etichetta. Niente se non carica nulla. */
+/** Il primo download di film e serie, sempre in vista in alto: una linea che scorre sul bordo e un'etichetta. Gli aggiornamenti dopo non si vedono. */
 @Composable
 internal fun BoxScope.LoadingBadge(vm: AppViewModel, extra: String?) {
     val text = when {
-        vm.moviesLoading && vm.movies == null -> "Carico i film" + pct(vm.moviesProgress)
-        vm.seriesLoading && vm.series == null -> "Carico le serie" + pct(vm.seriesProgress)
-        vm.catalogUpdating > 0 || vm.moviesLoading || vm.seriesLoading -> "Cerco titoli nuovi…"
+        vm.moviesProgress != null -> "Carico i film" + pct(vm.moviesProgress)
+        vm.seriesProgress != null -> "Carico le serie" + pct(vm.seriesProgress)
         else -> extra
     }
     // L'ultima etichetta resta mentre il riquadro sparisce.

@@ -58,6 +58,8 @@ export type Episode = {
   durationSecs: number
   plot: string | null
   image: string | null
+  /** When the provider added it, Unix seconds (0 = unknown). */
+  added: number
 }
 
 /** Unix seconds. */
@@ -109,7 +111,8 @@ export type Op =
   | { op: 'position'; key: string; p: number; d: number }
   | { op: 'watched'; key: string }
   | { op: 'forgetPosition'; key: string }
-  | { op: 'lastEpisode'; seriesId: number; id: string }
+  /** "u" only when it isn't being opened now: a new episode brings the series back at the time it came out. */
+  | { op: 'lastEpisode'; seriesId: number; id: string; u?: number }
   | { op: 'forgetSeries'; seriesId: number }
   | { op: 'favorite'; streamId: number; on: boolean }
   | { op: 'myList'; key: string; on: boolean }

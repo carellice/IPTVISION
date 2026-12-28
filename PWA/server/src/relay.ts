@@ -116,10 +116,10 @@ export async function playerApi(req: IncomingMessage, res: ServerResponse, url: 
       json(res, 200, root)
       return
     }
-    const extra = [...url.searchParams].filter(([k]) => !['username', 'password', 'action'].includes(k))
+    const extra = [...url.searchParams].filter(([k]) => !['username', 'password', 'action', 'fresh'].includes(k))
     if (action in LIST_ACTIONS && extra.length === 0) {
       // Whole lists come from the server's copy: shared by every device, fresh like on the phone.
-      const file = await listFile(c.account, action as ListAction)
+      const file = await listFile(c.account, action as ListAction, false, url.searchParams.get('fresh') === '1')
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': statSync(file).size, 'Cache-Control': 'no-store' })
       createReadStream(file).pipe(res)
       return

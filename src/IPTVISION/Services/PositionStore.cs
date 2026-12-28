@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using IPTVISION.Models;
 
 namespace IPTVISION.Services;
 
@@ -70,11 +71,11 @@ public sealed class PositionStore
 
     public DateTimeOffset? GetUpdatedAt(string key) => _data.Positions.TryGetValue(key, out var e) ? e.UpdatedAt : null;
 
-    /// <summary>Aggiorna la posizione. Restituisce true se il contenuto risulta finito.</summary>
+    /// <summary>Aggiorna la posizione. Restituisce true se il contenuto risulta finito: dai titoli di coda in poi.</summary>
     public bool Update(string key, long positionMs, long durationMs)
     {
         if (durationMs <= 0 || positionMs <= 0) return false;
-        if (positionMs >= durationMs * 0.95 || durationMs - positionMs < 90_000)
+        if (positionMs >= durationMs * 0.95 || durationMs - positionMs < Math.Max(90_000, TextHelpers.CreditsMs(durationMs)))
         {
             MarkWatched(key);
             return true;
@@ -94,11 +95,23 @@ public sealed class PositionStore
         Changed?.Invoke(new JsonObject { ["op"] = "watched", ["key"] = key });
     }
 
-    public void SetLastEpisode(int seriesId, string episodeId)
+    /// <summary>Un episodio già visto torna da vedere, dall'inizio.</summary>
+    public void Restart(string key, long durationMs)
     {
-        _data.LastEpisode[seriesId] = new LastEpisodeEntry(episodeId, DateTimeOffset.Now);
+        _data.Positions[key] = new Entry(0, durationMs, DateTimeOffset.Now);
+        _data.Watched.Remove(key);
         _dirty = true;
-        Changed?.Invoke(new JsonObject { ["op"] = "lastEpisode", ["seriesId"] = seriesId, ["id"] = episodeId });
+        Changed?.Invoke(new JsonObject { ["op"] = "position", ["key"] = key, ["p"] = 0, ["d"] = durationMs });
+    }
+
+    /// <param name="at">Solo se l'episodio non si apre adesso: la serie torna al momento in cui è uscito.</param>
+    public void SetLastEpisode(int seriesId, string episodeId, DateTimeOffset? at = null)
+    {
+        _data.LastEpisode[seriesId] = new LastEpisodeEntry(episodeId, at ?? DateTimeOffset.Now);
+        _dirty = true;
+        var op = new JsonObject { ["op"] = "lastEpisode", ["seriesId"] = seriesId, ["id"] = episodeId };
+        if (at is { } u) op["u"] = u.ToUnixTimeMilliseconds();
+        Changed?.Invoke(op);
     }
 
     public LastEpisodeEntry? GetLastEpisode(int seriesId) => _data.LastEpisode.GetValueOrDefault(seriesId);

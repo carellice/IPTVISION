@@ -87,6 +87,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += (_, _) => NativeMethods.ApplyWindowStyle(new WindowInteropHelper(this).Handle);
         Loaded += OnLoaded;
+        Activated += (_, _) => _vm.RefreshOldLibrary();
         StateChanged += (_, _) => UpdateWindowStateVisuals();
         SizeChanged += (_, _) => { if (_vm.IsTvMode) FitTv(); };
         PreviewKeyDown += (_, e) => { if (HandleKey(e)) e.Handled = true; };

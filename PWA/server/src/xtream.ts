@@ -140,10 +140,10 @@ export async function authenticate(a: XtreamAccount): Promise<AuthInfo> {
 export const LIST_ACTIONS = {
   get_live_categories: 30 * 60_000,
   get_live_streams: 30 * 60_000,
-  get_vod_categories: 12 * 3600_000,
-  get_vod_streams: 12 * 3600_000,
-  get_series_categories: 12 * 3600_000,
-  get_series: 12 * 3600_000,
+  get_vod_categories: 3600_000,
+  get_vod_streams: 3600_000,
+  get_series_categories: 3600_000,
+  get_series: 3600_000,
 } as const
 
 export type ListAction = keyof typeof LIST_ACTIONS
@@ -175,9 +175,10 @@ function isEmptyList(file: string): boolean {
 
 /**
  * The provider's JSON for [action], from the cache while fresh. Several devices asking at once
- * share one download. On failure an older copy is better than nothing.
+ * share one download. On failure an older copy is better than nothing. With [wait] an old copy is not
+ * enough: who already has a list on screen asks in the background and can wait for the new one.
  */
-export function listFile(a: XtreamAccount, action: ListAction, force = false): Promise<string> {
+export function listFile(a: XtreamAccount, action: ListAction, force = false, wait = force): Promise<string> {
   const file = join(cacheDir(a), `${action}.json`)
   const exists = existsSync(file)
   // An empty copy is never fresh nor shown at once: it is downloaded again.
@@ -185,7 +186,7 @@ export function listFile(a: XtreamAccount, action: ListAction, force = false): P
   const fresh = usable && Date.now() - statSync(file).mtimeMs < LIST_ACTIONS[action]
   if (fresh && !force) return Promise.resolve(file)
   const known = downloading.get(file)
-  if (known) return usable && !force ? Promise.resolve(file) : known
+  if (known) return usable && !wait ? Promise.resolve(file) : known
   const timeout = action === 'get_vod_streams' || action === 'get_series' ? 180 : action === 'get_live_streams' ? 90 : 30
   const job = withRetry(async () => {
     const r = await providerFetch(apiUrl(a, action), timeout)
@@ -206,7 +207,7 @@ export function listFile(a: XtreamAccount, action: ListAction, force = false): P
   }).finally(() => downloading.delete(file))
   downloading.set(file, job)
   // An old copy answers at once: the new one downloads in the background for the next request.
-  if (usable && !force) { job.catch(() => {}); return Promise.resolve(file) }
+  if (usable && !wait) { job.catch(() => {}); return Promise.resolve(file) }
   return job
 }
 
@@ -274,8 +275,8 @@ export async function compactLive(a: XtreamAccount, force = false): Promise<Comp
   }))
 }
 
-export async function compactMovies(a: XtreamAccount, force = false): Promise<CompactMovies> {
-  const [cats, items] = await Promise.all([listFile(a, 'get_vod_categories', force), listFile(a, 'get_vod_streams', force)])
+export async function compactMovies(a: XtreamAccount, force = false, wait = force): Promise<CompactMovies> {
+  const [cats, items] = await Promise.all([listFile(a, 'get_vod_categories', force, wait), listFile(a, 'get_vod_streams', force, wait)])
   return memo(items, [cats, items], () => ({
     categories: categories(cats),
     items: readArray(items).flatMap((m) => {
@@ -288,8 +289,8 @@ export async function compactMovies(a: XtreamAccount, force = false): Promise<Co
   }))
 }
 
-export async function compactSeries(a: XtreamAccount, force = false): Promise<CompactSeries> {
-  const [cats, items] = await Promise.all([listFile(a, 'get_series_categories', force), listFile(a, 'get_series', force)])
+export async function compactSeries(a: XtreamAccount, force = false, wait = force): Promise<CompactSeries> {
+  const [cats, items] = await Promise.all([listFile(a, 'get_series_categories', force, wait), listFile(a, 'get_series', force, wait)])
   return memo(items, [cats, items], () => ({
     categories: categories(cats),
     items: readArray(items).flatMap((m) => {
@@ -348,6 +349,7 @@ export async function seriesInfo(a: XtreamAccount, seriesId: number): Promise<Se
         durationSecs: info ? intOf(info.duration_secs) ?? 0 : 0,
         plot: info ? nn(info.plot) : null,
         image: info ? nn(info.movie_image) : null,
+        added: intOf(e.added) ?? 0,
       })
     }
   }

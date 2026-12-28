@@ -1,4 +1,4 @@
-import type { Op, PositionEntry } from './model.ts'
+import type { Episode, Op, PositionEntry } from './model.ts'
 
 // PositionStore of the native apps (data/Store.kt): where films and episodes were left, which were
 // watched and the last episode opened of each series. Keys: "m:{id}" films, "e:{id}" episodes.
@@ -25,10 +25,16 @@ export function progress(s: Positions, key: string): number {
 /** How long before the end "Prossimo episodio" shows: 3 minutes, less in short episodes (22 minutes: about one and a half). */
 export const creditsMs = (d: number) => Math.min(180_000, d * 0.07)
 
-/** The rule of PositionStore.update: what a reached position becomes (null = nothing to record). */
+/** The first episode still to watch after [id]; null while none is out (or the list no longer has [id]). */
+export function episodeAfter(episodes: Episode[], id: string, watched: Set<string>): Episode | null {
+  const i = episodes.findIndex((e) => e.id === id)
+  return i < 0 ? null : episodes.slice(i + 1).find((e) => !watched.has(`e:${e.id}`)) ?? null
+}
+
+/** The rule of PositionStore.update: what a reached position becomes (null = nothing to record). Over from the closing credits on. */
 export function positionOp(key: string, p: number, d: number): Op | null {
   if (d <= 0 || p <= 0) return null
-  if (p >= d * 0.95 || d - p < 90_000) return { op: 'watched', key }
+  if (p >= d * 0.95 || d - p < Math.max(90_000, creditsMs(d))) return { op: 'watched', key }
   if (p < 30_000) return null
   return { op: 'position', key, p: Math.round(p), d: Math.round(d) }
 }

@@ -67,6 +67,8 @@ data class Episode(
     val durationSecs: Int,
     val plot: String?,
     val image: String?,
+    /** Quando il provider l'ha aggiunto, in secondi Unix (0 = non si sa). */
+    val added: Long = 0,
 ) {
     val key get() = "e:$id"
     val label get() = "S$season E$number"

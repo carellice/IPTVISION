@@ -141,7 +141,7 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
             vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it) { vm.toggleMyList(s) } },
-            if (vm.positions.lastEpisode(s.seriesId) != null) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
+            if (vm.toContinue(s)) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
         sides = mapOf(

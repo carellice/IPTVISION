@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         ServerAddress = _settings.HomeServer ?? "";
         // Le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
         _serverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _serverTimer.Tick += (_, _) => { if (!_started) return; if (IsHomeServer) { _ = FlushServerOpsAsync(); _ = PullServerAsync(); } };
+        _serverTimer.Tick += (_, _) => { if (!_started) return; if (IsHomeServer) _ = FlushServerOpsAsync(); _ = SyncContinueAsync(); };
         _serverTimer.Start();
     }
 
@@ -125,6 +125,7 @@ public sealed partial class MainViewModel
         {
             if (await ServerApi.StateAsync(url, token, force ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
             ServerStatus = null;
+            _ = CheckNewEpisodesAsync();
         }
         catch (ServerException ex)
         {
@@ -145,7 +146,7 @@ public sealed partial class MainViewModel
         NotifyBrowse();
         foreach (var c in _all) c.IsFavorite = _settings.Favorites.Contains(c.StreamId);
         foreach (var m in _movies) m.Progress = _positions.GetProgress(m.Key);
-        foreach (var s in _series) s.Progress = _positions.GetLastEpisode(s.SeriesId) != null ? 0.5 : 0;
+        foreach (var s in _series) s.Progress = ToContinue(s) ? 0.5 : 0;
         if (Mode == LibraryMode.Live)
         {
             if (Categories.FirstOrDefault(c => c.IsFavorites) is { } fav) fav.Count = _all.Count(c => c.IsFavorite);

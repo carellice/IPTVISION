@@ -395,10 +395,12 @@ route('GET', '/api/xtream/info', async (_req, res) => {
 // --- catalog and guide -----------------------------------------------------------------------------
 
 const force = (url: URL) => url.searchParams.get('force') === '1'
+/** "fresh=1": a background refresh, that waits for the new list when the server's copy is old. */
+const wait = (url: URL) => force(url) || url.searchParams.get('fresh') === '1'
 
 route('GET', '/api/lists/live', async (_req, res, _p, url) => json(res, 200, await provider(() => xtream.compactLive(requireXtream(), force(url)))))
-route('GET', '/api/lists/movies', async (_req, res, _p, url) => json(res, 200, await provider(() => xtream.compactMovies(requireXtream(), force(url)))))
-route('GET', '/api/lists/series', async (_req, res, _p, url) => json(res, 200, await provider(() => xtream.compactSeries(requireXtream(), force(url)))))
+route('GET', '/api/lists/movies', async (_req, res, _p, url) => json(res, 200, await provider(() => xtream.compactMovies(requireXtream(), force(url), wait(url)))))
+route('GET', '/api/lists/series', async (_req, res, _p, url) => json(res, 200, await provider(() => xtream.compactSeries(requireXtream(), force(url), wait(url)))))
 route('GET', '/api/epg', async (_req, res, _p, url) => json(res, 200, await guide(requireXtream(), force(url))))
 
 route('GET', '/api/epg/short/:id', async (_req, res, p) => {

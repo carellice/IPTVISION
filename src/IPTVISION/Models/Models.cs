@@ -522,6 +522,8 @@ public sealed partial class Episode : ArtworkItem
     public int DurationSecs { get; init; }
     public string? Plot { get; init; }
     public string? Image { get; init; }
+    /// <summary>Quando il provider l'ha aggiunto, in secondi Unix (0 = non si sa).</summary>
+    public long Added { get; init; }
 
     public string Key => $"e:{Id}";
     public override string ItemName => DisplayTitle;
