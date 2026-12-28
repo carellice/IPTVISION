@@ -146,6 +146,7 @@ public partial class MainWindow : Window
 
     private const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x00000080;
+    private const int WmMouseActivate = 0x21, MaNoActivate = 3;
     private const int WsExNoActivate = 0x08000000;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
@@ -191,6 +192,15 @@ public partial class MainWindow : Window
         NameScope.SetNameScope(_overlay, NameScope.GetNameScope(this));
         _overlayHwnd = new WindowInteropHelper(_overlay).EnsureHandle();
         SetWindowLong(_overlayHwnd, GwlExStyle, GetWindowLong(_overlayHwnd, GwlExStyle) | WsExNoActivate | WsExToolWindow);
+
+        // Un clic sui comandi la attiverebbe, e i tasti (frecce, Spazio...) non arriverebbero più a nessuno.
+        HwndSource.FromHwnd(_overlayHwnd).AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+        {
+            if (msg != WmMouseActivate) return IntPtr.Zero;
+            if (!IsActive) Dispatcher.BeginInvoke(Activate);
+            handled = true;
+            return MaNoActivate;
+        });
 
         LocationChanged += (_, _) => UpdateOverlayBounds();
         SizeChanged += (_, _) => UpdateOverlayBounds();

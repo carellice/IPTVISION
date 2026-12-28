@@ -230,7 +230,8 @@ export function Player() {
                     {live && button('keyboard_arrow_up', 'Canale successivo', () => zap(+1))}
                     <div className="nx-vol">
                       {button(volume > 0 ? 'volume_up' : 'volume_off', volume > 0 ? 'Disattiva audio' : 'Attiva audio', () => setVolume(volume > 0 ? 0 : 1))}
-                      <div className="v"><input type="range" aria-label="Volume" style={{ '--v': `${volume * 100}%` } as CSSProperties} min={0} max={1} step={0.05} value={volume} onChange={(e) => { setVolume(Number(e.target.value)); show() }} /></div>
+                      {/* The pointer leaves no focus here either: the arrows go back to skipping 10 seconds. */}
+                      <div className="v"><input type="range" aria-label="Volume" onPointerUp={(e) => e.currentTarget.blur()} style={{ '--v': `${volume * 100}%` } as CSSProperties} min={0} max={1} step={0.05} value={volume} onChange={(e) => { setVolume(Number(e.target.value)); show() }} /></div>
                     </div>
                   </>}
                 </div>
