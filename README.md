@@ -147,7 +147,7 @@ Un solo APK per telefoni, tablet, Android TV, Google TV e box Android (Android 7
 2. Aprilo e consenti l'installazione da origini sconosciute, se Android lo chiede.
 3. Accedi con gli stessi dati di Windows.
 
-Sul telefono si usa col dito: nel player trascinando in verticale a destra cambia il volume e a sinistra la luminosità; con **Gesti per volume e luminosità** spento nelle impostazioni ci sono invece i pulsanti Volume e Luminosità, che aprono uno slider. Sulla TV basta il telecomando:
+Sul telefono si usa col dito: nel player trascinando in verticale a destra cambia il volume e a sinistra la luminosità; con **Gesti per volume e luminosità** spento nelle impostazioni ci sono invece i pulsanti Volume e Luminosità, che aprono uno slider. Nei film e negli episodi il doppio tocco a destra o a sinistra va avanti o indietro di 10 secondi, e ogni tocco in più ne aggiunge altri 10. Sulla TV basta il telecomando:
 
 | Telecomando | Mentre guardi la TV | Mentre guardi film/episodi |
 |---|---|---|

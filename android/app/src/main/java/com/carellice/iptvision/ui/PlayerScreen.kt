@@ -13,8 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -58,6 +60,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,7 @@ import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Playing
 import com.carellice.iptvision.player.PlaybackState
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class Overlay { None, Info, Controls }
@@ -137,6 +142,30 @@ fun PlayerScreen(vm: AppViewModel) {
         digits = ""
     }
     LaunchedEffect(vm.player.state) { if (pc.state == PlaybackState.Reconnecting) show(Overlay.Info) }
+
+    // Telefono, film ed episodi: doppio tocco a destra o a sinistra = 10 secondi avanti o indietro, e ogni
+    // tocco in più ne aggiunge altri 10. Ai lati il tocco singolo aspetta il secondo; al centro è immediato.
+    var tapSide by remember { mutableIntStateOf(0) } // lato dell'ultimo tocco (-1, +1), finché ne può seguire un altro
+    var skipped by remember { mutableIntStateOf(0) } // secondi saltati finora, col segno
+    var sideTaps by remember { mutableIntStateOf(0) }
+    fun toggleControls() = show(if (overlay != Overlay.None) Overlay.None else Overlay.Controls)
+    LaunchedEffect(sideTaps) {
+        if (tapSide == 0) return@LaunchedEffect
+        delay(if (skipped == 0) 300 else 700)
+        if (tapSide != 0 && skipped == 0) toggleControls()
+        tapSide = 0; skipped = 0
+    }
+    fun onTap(side: Int) {
+        when {
+            locked -> { unlockShown = true; lockTaps++ }
+            page != null -> { page = null; interaction++ }
+            side == 0 -> { tapSide = 0; skipped = 0; toggleControls() }
+            else -> {
+                if (side == tapSide) { pc.seekBy(side * 10_000L); skipped += side * 10; interaction++ } else skipped = 0
+                tapSide = side; sideTaps++
+            }
+        }
+    }
 
     fun onBack() {
         when {
@@ -203,10 +232,9 @@ fun PlayerScreen(vm: AppViewModel) {
                     },
                 )
             })
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (locked) { unlockShown = true; lockTaps++ }
-                else if (page != null) { page = null; interaction++ }
-                else show(if (overlay != Overlay.None) Overlay.None else Overlay.Controls)
+            .semantics { onClick { onTap(0); true } }
+            .pointerInput(live) {
+                detectTapGestures { o -> onTap(if (live) 0 else if (o.x < size.width / 3) -1 else if (o.x > size.width * 2 / 3) 1 else 0) }
             },
     ) {
         AndroidView(
@@ -240,6 +268,17 @@ fun PlayerScreen(vm: AppViewModel) {
             ) {
                 Icon(if (vol) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.BrightnessMedium, null, tint = Color.White, modifier = Modifier.size(28.dp))
                 Text("  ${(lvl * 100).roundToInt()}%", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (skipped != 0) {
+            Column(
+                Modifier.align(if (skipped > 0) Alignment.CenterEnd else Alignment.CenterStart).safeDrawingPadding().padding(horizontal = 56.dp)
+                    .background(Color(0xAA000000), RoundedCornerShape(12.dp)).padding(18.dp, 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(if (skipped > 0) Icons.Default.FastForward else Icons.Default.FastRewind, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                Text("${if (skipped > 0) "+" else "−"}${abs(skipped)} s", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
 
