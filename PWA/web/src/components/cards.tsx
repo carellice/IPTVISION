@@ -202,6 +202,18 @@ const subs = new Set<() => void>()
 const setPreview = (p: typeof preview) => { preview = p; subs.forEach((s) => s()) }
 export function closePreview() { clearTimeout(timer); if (preview) setPreview(null) }
 
+/** The page under the preview. */
+let under: Element | null = null
+/**
+ * The preview is outside the page that scrolls: the wheel turned on it is passed to the page. preventDefault, or
+ * Chrome keeps the whole turn of the wheel on the preview, even after it is gone, until the mouse moves.
+ */
+function wheelUnder(e: WheelEvent) {
+  if (e.ctrlKey) return // zoom
+  e.preventDefault()
+  under?.scrollBy(0, e.deltaY)
+}
+
 function useHover(make: () => Preview) {
   const last = useRef(make)
   last.current = make
@@ -211,7 +223,11 @@ function useHover(make: () => Preview) {
       const el = e.currentTarget
       clearTimeout(timer)
       // A card that has gone away meanwhile must not open its preview.
-      timer = window.setTimeout(() => { if (el.isConnected) setPreview({ ...last.current(), rect: el.getBoundingClientRect() }) }, 420)
+      timer = window.setTimeout(() => {
+        if (!el.isConnected) return
+        under = el.closest('.scroll, .nx-page')
+        setPreview({ ...last.current(), rect: el.getBoundingClientRect() })
+      }, 420)
     },
     onPointerLeave: () => clearTimeout(timer),
   }
@@ -220,7 +236,9 @@ function useHover(make: () => Preview) {
 export function PreviewHost() {
   const p = useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l) }, () => preview)
   useApp()
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement | null>(null)
+  // On the element and not in the effect: it must last while the preview closes.
+  const attach = useRef((el: HTMLDivElement | null) => { box.current = el; el?.addEventListener('wheel', wheelUnder, { passive: false }) }).current
   useEffect(() => {
     if (!p) return
     const move = (e: PointerEvent) => {
@@ -246,7 +264,7 @@ export function PreviewHost() {
   return (
     <AnimatePresence>
       {p && (
-        <motion.div key={p.kind === 'title' ? keyOf(p.t) : p.ch.streamId} ref={box} className="nx nx-pop" style={style}
+        <motion.div key={p.kind === 'title' ? keyOf(p.t) : p.ch.streamId} ref={attach} className="nx nx-pop" style={style}
           initial={{ scale: 0.667, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.667, opacity: 0, transition: { duration: 0.16 } }}
           transition={{ scale: { duration: 0.3, ease: [0.2, 0.6, 0.2, 1] }, opacity: { duration: 0.05 } }}>
           {p.kind === 'title' ? <TitlePreview p={p} box={box} /> : <ChannelPreview p={p} />}
