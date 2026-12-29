@@ -1,5 +1,6 @@
 package com.carellice.iptvision.data
 
+import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
 
@@ -91,6 +92,14 @@ data class Programme(val start: Long, val stop: Long, val title: String, val des
 /** Con il server di casa: [index] e [active] vengono dal server, la password resta lì. */
 data class SavedList(val alias: String, val server: String, val username: String, val password: String, val expiresAt: Long?, val index: Int = -1, val active: Boolean = false) {
     fun isSame(server: String?, username: String?) = this.server.equals(server, ignoreCase = true) && this.username == username
+
+    fun toJson(): JSONObject = JSONObject().put("alias", alias).put("server", server).put("username", username)
+        .put("password", password).put("expiresAt", expiresAt ?: JSONObject.NULL)
+
+    companion object {
+        fun from(o: JSONObject) = SavedList(o.getString("alias"), o.getString("server"), o.getString("username"), o.getString("password"),
+            if (o.isNull("expiresAt")) null else o.getLong("expiresAt"))
+    }
 }
 
 data class AuthInfo(val status: String?, val expiresAt: Long?, val maxConnections: Int)

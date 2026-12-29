@@ -88,6 +88,15 @@ Su Windows la pagina è quella del browser: **Account e server** (liste IPTV, se
 
 Sugli altri dispositivi le impostazioni hanno le stesse sezioni, nello stesso ordine: **Account**, **Server di casa**, **TV in diretta**, **Riproduzione**, **Film e serie**, **Contenuti**, **Aspetto** e **App** (versione, aggiornamenti, cache). In cima ci sono i pulsanti che portano dritti a ogni sezione, anche col telecomando.
 
+### 📲 Copia la configurazione dal telefono
+Sulla TV e sul PC non serve scrivere server e password col telecomando:
+
+1. alla prima apertura, o in **Impostazioni → Account e server** (sulla TV e su Windows), scegli **Copia dal telefono**: compare un codice QR;
+2. inquadralo con la fotocamera del telefono o del tablet Android dove D Vision è già configurata, sulla stessa rete Wi-Fi, e tocca **Copia da questo telefono**;
+3. conferma con **Invia**.
+
+Si copiano il collegamento al server di casa (ogni dispositivo riceve un accesso suo, che si può togliere dall'elenco dei dispositivi) oppure le liste IPTV con le password e la chiave TMDB, più le opzioni dei canali. Senza server di casa, preferiti e "Continua a guardare" restano quelli di ogni dispositivo. I dati passano direttamente da un dispositivo all'altro dentro la rete di casa, senza cifratura: usalo su una rete di cui ti fidi. La prima volta Windows può chiedere di consentire a D Vision l'accesso alla rete.
+
 ### 🙈 Nascondi XXX
 Nelle impostazioni (su Windows e Android) c'è **Nascondi XXX**: spariscono tutte le categorie che hanno "XXX" nel nome, in TV in diretta, film e serie, insieme al loro contenuto, che non compare più nemmeno in **Tutti** e nella ricerca. Non distingue maiuscole e minuscole ed è spenta di base; spegnendola torna tutto com'era.
 

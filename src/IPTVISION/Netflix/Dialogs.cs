@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using IPTVISION.Models;
 using IPTVISION.Services;
@@ -208,6 +209,49 @@ internal sealed class Field : Grid
         host.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         host.SetValue(FocusableProperty, false);
         return new ControlTemplate(type) { VisualTree = host };
+    }
+}
+
+/// <summary>"Copia dal telefono": il codice da inquadrare, dall'accesso e dalle impostazioni.</summary>
+internal static class SetupDialog
+{
+    public static void Show(MainViewModel vm, DialogLayer dialogs)
+    {
+        var (error, help) = (DialogLayer.Error(), Nx.T(null, 14, color: Nx.Text2, line: 20, clamp: 0));
+        void Receive(System.Text.Json.Nodes.JsonObject setup) => dialogs.Try(error, async () =>
+        {
+            var text = help.Text;
+            help.Text = "Copio la configurazione…";
+            try { await vm.ReceiveSetupAsync(setup, () => { dialogs.Close(); vm.ShowToast("Configurazione copiata dal telefono"); }); }
+            finally { help.Text = text; }
+        });
+        SetupReceiver receiver;
+        try { receiver = new SetupReceiver(o => dialogs.Dispatcher.BeginInvoke(() => Receive(o))); }
+        catch (System.Net.Sockets.SocketException ex) { Log.Write("Copia dal telefono non disponibile", ex); vm.ShowToast("Rete non disponibile"); return; }
+        var close = Nx.Action("Annulla", "arrow_back", false, dialogs.Close);
+        help.Text = receiver.Url == null ? "Collega il PC alla rete di casa e riprova."
+            : "Inquadra il codice con la fotocamera del telefono o del tablet Android dove D Vision è già configurata, sulla stessa rete Wi-Fi, e tocca «Copia da questo telefono». Se Windows lo chiede, consenti a D Vision l'accesso alla rete.";
+        dialogs.Form("Copia dal telefono", 18, receiver.Dispose, close, help, receiver.Url is { } url ? Code(url) : null, receiver.Url is { } text ? Address(text) : null, error, close);
+    }
+
+    private static TextBlock Address(string url)
+    {
+        var t = Nx.T(url, 12, color: Nx.Text3, line: 16, clamp: 0);
+        t.TextAlignment = TextAlignment.Center;
+        return t;
+    }
+
+    private static Border Code(string url)
+    {
+        using var data = QRCoder.QRCodeGenerator.GenerateQrCode(url, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.StreamSource = new System.IO.MemoryStream(new QRCoder.PngByteQRCode(data).GetGraphic(8, drawQuietZones: false));
+        image.EndInit();
+        var code = new Border { Width = 220, Height = 220, Padding = new Thickness(14), CornerRadius = new CornerRadius(12), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Child = new Image { Source = image } };
+        AutomationProperties.SetName(code, "Codice QR da inquadrare");
+        return code;
     }
 }
 

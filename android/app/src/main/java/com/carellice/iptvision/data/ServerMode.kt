@@ -84,6 +84,15 @@ object ServerApi {
         return ServerLogin(o.getString("username"), o.getString("token"), o.optBoolean("hasXtream"))
     }
 
+    /** Con il gettone di un dispositivo già collegato, uno nuovo per questo: niente password (vedi [SetupReceiver]). */
+    suspend fun pair(url: String, token: String): ServerLogin {
+        val o = try { call(url, "POST", "/api/device/pair", token, JSONObject().put("device", deviceName)) } catch (e: ServerException) {
+            // La risposta di un server di prima dei collegamenti dal telefono.
+            throw if (e.message == "Non trovato") ServerException("Per copiare dal telefono aggiorna D Vision sul server di casa.") else e
+        }
+        return ServerLogin(o.getString("username"), o.getString("token"), o.optBoolean("hasXtream"))
+    }
+
     /** Porta sul server l'account IPTV che c'era su questo dispositivo (se il server non ne ha uno). */
     suspend fun sendXtream(url: String, token: String, account: XtreamAccount, alias: String = "") {
         call(url, "POST", "/api/xtream", token, JSONObject().put("server", account.server).put("username", account.username).put("password", account.password).put("alias", alias))

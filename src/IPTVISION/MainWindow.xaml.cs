@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         RestorePlacement();
 
         PageHolder.Children.Clear();
-        LoginPage.Children.Add(_login = new LoginView(vm));
+        LoginPage.Children.Add(_login = new LoginView(vm, _dialogs));
         _settings = new SettingsView(vm, _dialogs, Shortcuts);
         _browse = new BrowseView(vm, _dialogs) { SettingsPage = _settings, DownloadsPage = DownloadsPage, ItemMenu = ShowItemMenu, Voice = StartVoiceSearch };
         BrowseHost.Children.Add(_browse);
@@ -283,7 +283,7 @@ public partial class MainWindow : Window
     private bool HandleKeyCore(Key key, ModifierKeys mods, bool repeat = false)
     {
         if (_vm.ShowVpnBlock) return _vpnBlock.Press(key, mods);
-        if (!_vm.IsLoggedIn) return false;
+        if (!_vm.IsLoggedIn) return _dialogs.IsOpen && _dialogs.Press(key, false);
         var ctrl = mods.HasFlag(ModifierKeys.Control);
 
         if (_vm.ShowServerDown) return _serverDown.Press(key, mods);

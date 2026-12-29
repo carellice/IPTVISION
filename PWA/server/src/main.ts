@@ -217,6 +217,16 @@ route('POST', '/api/device/login', async (req, res) => {
   json(res, 200, { username: user!.username, token, hasXtream, version: VERSION })
 })
 
+/**
+ * A TV or a PC set up from a phone already connected (QR code): it asks with the phone's token and gets a session
+ * of its own, so each can be disconnected without the other. No password goes around.
+ */
+route('POST', '/api/device/pair', async (req, res, _p, _u, user) => {
+  const { device } = await readJson<Credentials>(req)
+  const token = accounts.startSession(user.id, String(device ?? '').trim() || 'App D Vision')
+  json(res, 200, { username: user.username, token, hasXtream: data.xtreamAccount() != null, version: VERSION })
+})
+
 route('POST', '/api/logout', (req, res) => {
   const token = requestToken(req)
   if (token) {

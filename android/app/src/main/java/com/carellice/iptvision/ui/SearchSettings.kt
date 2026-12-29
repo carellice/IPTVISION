@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ fun SettingsSection(vm: AppViewModel) {
         Info("Utente", vm.settings.username ?: "")
         vm.settings.activeList?.let { Info("Scadenza", expiryText(it.expiresAt)) }
         ListsGroup(vm)
+        if (vm.isTv) ActionButton("Copia dal telefono", Icons.Default.QrCode2, modifier = Modifier.padding(vertical = 6.dp)) { vm.serverError = null; vm.setupDialog = true }
         ActionButton("Esci dall'account", Icons.Default.Logout, modifier = Modifier.padding(vertical = 6.dp)) { vm.logout() }
         Sub("Server di casa")
         ServerGroup(vm)

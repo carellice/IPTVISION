@@ -154,6 +154,7 @@ internal sealed class SettingsView : Grid
                     l.IsActive ? null : Nx.TextButton("Usa", Nx.Accent, () => _vm.UseListCommand.Execute(l)),
                     Nx.TextButton("Rimuovi", Nx.Danger, () => _dialogs.Alert($"Rimuovere la lista \"{l.Alias}\"?", null, "Rimuovi", Nx.Danger, () => _vm.RemoveListCommand.Execute(l)))));
             _lists.Children.Add(Row(Nx.Action("Aggiungi lista", "list", false, () => _vm.AddListCommand.Execute(null))));
+            _lists.Children.Add(Row(Nx.Action("Copia dal telefono", "qr_code", false, () => SetupDialog.Show(_vm, _dialogs))));
             _lists.Children.Add(Row(Nx.Action("Esci dall'account IPTV", "logout", false, () => _vm.LogoutXtreamCommand.Execute(null))));
         });
     }

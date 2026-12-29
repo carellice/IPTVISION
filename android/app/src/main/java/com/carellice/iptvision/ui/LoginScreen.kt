@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -74,6 +75,8 @@ fun LoginScreen(vm: AppViewModel) {
                 }
             }
             VSpace(6.dp)
+            // Col telecomando scrivere è scomodo: se il telefono è già configurato basta inquadrare un codice.
+            if (vm.isTv && !adding) ActionButton("Copia dal telefono", Icons.Default.QrCode2, primary = true, modifier = Modifier.fillMaxWidth()) { vm.serverError = null; vm.setupDialog = true }
             if (saved.isNotEmpty()) {
                 Text("Liste salvate", color = C.Text2, fontSize = 14.sp)
                 saved.forEach { l -> ActionButton(l.alias, Icons.Default.List, modifier = Modifier.fillMaxWidth()) { vm.useList(l) } }

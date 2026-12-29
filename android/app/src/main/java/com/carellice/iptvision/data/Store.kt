@@ -124,11 +124,7 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
             val out = ArrayList<SavedList>()
             try {
                 val a = JSONArray(p.getString("lists", "[]"))
-                for (i in 0 until a.length()) {
-                    val o = a.getJSONObject(i)
-                    out += SavedList(o.getString("alias"), o.getString("server"), o.getString("username"), o.getString("password"),
-                        if (o.isNull("expiresAt")) null else o.getLong("expiresAt"))
-                }
+                for (i in 0 until a.length()) out += SavedList.from(a.getJSONObject(i))
             } catch (e: Exception) {
                 Log.w("Liste salvate illeggibili", e)
             }
@@ -139,12 +135,7 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         }
 
     private fun writeLists(lists: List<SavedList>) {
-        val a = JSONArray()
-        lists.forEach {
-            a.put(JSONObject().put("alias", it.alias).put("server", it.server).put("username", it.username)
-                .put("password", it.password).put("expiresAt", it.expiresAt ?: JSONObject.NULL))
-        }
-        p.edit().putString("lists", a.toString()).apply()
+        p.edit().putString("lists", JSONArray(lists.map { it.toJson() }).toString()).apply()
     }
 
     /** Aggiunge la lista o aggiorna quella con stesso server e utente (il nome resta se non se ne dà uno nuovo). */

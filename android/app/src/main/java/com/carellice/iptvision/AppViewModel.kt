@@ -36,7 +36,12 @@ import com.carellice.iptvision.data.Series
 import com.carellice.iptvision.data.SeriesInfo
 import com.carellice.iptvision.data.ServerApi
 import com.carellice.iptvision.data.ServerException
+import com.carellice.iptvision.data.ServerLogin
 import com.carellice.iptvision.data.Settings
+import com.carellice.iptvision.data.SetupSender
+import com.carellice.iptvision.data.applySetupOptions
+import com.carellice.iptvision.data.setupLists
+import com.carellice.iptvision.data.toSetup
 import com.carellice.iptvision.data.SpeedTest
 import com.carellice.iptvision.data.TextHelpers
 import com.carellice.iptvision.data.Tmdb
@@ -470,6 +475,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val token = settings.password ?: ""
             viewModelScope.launch { ServerApi.logout(url, token) }
             settings.restoreOwnAccount()
+            profiles = emptyList()
         }
         player.stop()
         playing = null
@@ -1368,26 +1374,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             serverError = "Inserisci indirizzo del server, nome utente e password."
             return
         }
+        connect(url) { ServerApi.login(url, user.trim(), pass, register, invite) }
+    }
+
+    /** [onDone] prima che liste e guida ripartano dal server. */
+    private fun connect(url: String, onDone: () -> Unit = {}, access: suspend () -> ServerLogin) {
         serverBusy = true
         serverError = null
         viewModelScope.launch {
             var token: String? = null
             try {
-                val login = ServerApi.login(url, user.trim(), pass, register, invite)
+                val login = access()
                 token = login.token
-                val own = if (settings.homeServer == null) settings.account else null
+                val old = settings.homeServer
+                val own = if (old == null) settings.account else null
                 if (!login.hasXtream) {
                     if (own == null) throw ServerException("Questo account non ha ancora un account IPTV: aggiungilo da D Vision nel browser, poi riprova.")
                     ServerApi.sendXtream(url, login.token, own)
                 }
                 val mine = positions.toJson().put("favorites", JSONArray(favorites.toList()))
                 // Le liste salvate qui si aggiungono a quelle del server.
-                if (own != null) mine.put("lists", JSONArray(settings.lists.map {
-                    JSONObject().put("alias", it.alias).put("server", it.server).put("username", it.username)
-                        .put("password", it.password).put("expiresAt", it.expiresAt ?: JSONObject.NULL)
-                }))
-                val state = ServerApi.importNative(url, login.token, mine)
-                val old = settings.homeServer
+                if (own != null) mine.put("lists", JSONArray(settings.lists.map { it.toJson() }))
+                // Già collegati a un server: preferiti e posizioni di qui sono di quell'account, non vanno in un altro.
+                val state = (if (old == null) ServerApi.importNative(url, login.token, mine) else ServerApi.state(url, login.token, null)) ?: JSONObject()
                 if (old != null) ServerApi.logout(old, settings.password ?: "") else settings.stashOwnAccount()
                 player.stop()
                 playing = null
@@ -1400,12 +1409,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 settings.lastCategoryId = null
                 applyServerState(state)
                 serverDialog = false
+                onDone()
                 reopen()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (token != null && settings.password != token) ServerApi.logout(url, token)
                 serverError = (e as? ServerException)?.message ?: (e as? XtreamException)?.message ?: "Collegamento non riuscito."
+            } finally {
+                serverBusy = false
+            }
+        }
+    }
+
+    // ---------- Copia dal telefono (data/PhoneSetup.kt) ----------
+    /** TV: si vede il codice QR da inquadrare. */
+    var setupDialog by mutableStateOf(false)
+    /** Telefono: la pagina della TV o del PC che chiede la configurazione, dal codice inquadrato. */
+    var setupTo by mutableStateOf<String?>(null)
+    var setupBusy by mutableStateOf(false); private set
+
+    /** Il link della pagina aperta col codice: dvision://send?to=… */
+    fun askSetup(to: String?) {
+        setupTo = SetupSender.homePage(to)
+        notice = when {
+            setupTo == null -> "Codice non valido: deve venire da D Vision sulla TV o sul PC, nella stessa rete."
+            settings.account == null -> { setupTo = null; "Prima accedi a D Vision su questo telefono, poi inquadra di nuovo il codice." }
+            else -> return
+        }
+    }
+
+    fun sendSetup() {
+        val to = setupTo ?: return
+        setupBusy = true
+        viewModelScope.launch {
+            val ok = SetupSender.send(to, settings.toSetup())
+            setupBusy = false
+            if (ok) setupTo = null
+            notice = if (ok) "Configurazione inviata: guarda l'altro schermo." else "Invio non riuscito: il codice deve essere ancora sullo schermo, sulla stessa rete Wi-Fi."
+        }
+    }
+
+    /** La configurazione arrivata dal telefono prende il posto di quella di qui; se non funziona resta tutto com'era. */
+    fun receiveSetup(o: JSONObject) {
+        if (serverBusy) return
+        fun done() {
+            settings.applySetupOptions(o)
+            setupDialog = false
+            notice = "Configurazione copiata dal telefono"
+        }
+        val home = o.optJSONObject("home")
+        if (home != null) {
+            val url = home.optString("url")
+            connect(url, ::done) { ServerApi.pair(url, home.optString("token")) }
+            return
+        }
+        val lists = setupLists(o)
+        val list = lists.firstOrNull { it.active } ?: lists.firstOrNull()
+        if (list == null) { serverError = "Il telefono non ha mandato nessuna lista."; return }
+        serverBusy = true
+        serverError = null
+        viewModelScope.launch {
+            try {
+                XtreamClient(XtreamAccount(list.server, list.username, list.password)).authenticate()
+                if (settings.homeServer != null) disconnectServer()
+                lists.forEach(settings::saveList)
+                o.optString("tmdbKey").let { if (it.isNotEmpty()) setTmdb(it) }
+                done()
+                useList(list)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                serverError = (e as? XtreamException)?.message ?: "Impossibile contattare il server. Controlla la connessione."
             } finally {
                 serverBusy = false
             }
@@ -1421,6 +1496,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playing = null
         synchronized(pendingOps) { pendingOps.clear() }
         settings.restoreOwnAccount()
+        profiles = emptyList()
         serverSyncedAt = null
         reopen()
     }

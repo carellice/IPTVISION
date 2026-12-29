@@ -22,6 +22,12 @@ const call = async (path, method = 'GET', body, tok) => {
 try {
   let [s,u]=await call('/api/device/login','POST',{username:'mario',password:'secret12',register:true,device:'test'})
   const t=u.token
+  // A TV set up from the phone: a session of its own, that stays when the phone's one ends.
+  let [ps,tv]=await call('/api/device/pair','POST',{device:'TV'},t); assert(ps===200&&tv.username==='mario'&&tv.token!==t&&tv.hasXtream===false,'paired device gets its own token')
+  ;[ps]=await call('/api/device/pair','POST',{device:'TV'}); assert(ps===401,'no pairing without a session')
+  let [,phone]=await call('/api/device/pair','POST',{device:'Phone'},t); await call('/api/logout','POST',{},phone.token)
+  ;[ps]=await call('/api/device/pair','POST',{},phone.token); assert(ps===401,'no pairing from a device logged out')
+  ;[ps]=await call('/api/state','GET',null,tv.token); assert(ps===200,'the paired device stays connected')
   let [,p]=await call('/api/profiles','GET',null,t); assert(p.profiles.length===1&&p.current===0,'main profile only')
   await call('/api/ops','POST',{ops:[{op:'hideAdult',on:false},{op:'favorite',streamId:5,on:true},{op:'myList',key:'m:1',on:true}]},t)
   ;[s,p]=await call('/api/profiles','POST',{name:'Bimbi',pin:'1234'},t); assert(s===200&&p.profiles.length===2&&p.profiles[1].hasPin&&p.profiles[1].pinLength===4,'add with pin')

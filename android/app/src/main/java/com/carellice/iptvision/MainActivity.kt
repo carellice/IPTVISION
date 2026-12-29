@@ -46,6 +46,7 @@ import com.carellice.iptvision.ui.PlaylistDialogs
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.ServerDialog
 import com.carellice.iptvision.ui.ServerDownDialog
+import com.carellice.iptvision.ui.SetupDialogs
 import com.carellice.iptvision.ui.VpnBlockDialog
 
 class MainActivity : ComponentActivity() {
@@ -87,6 +88,17 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    /** dvision://send?to=…, dalla pagina aperta col codice della TV o del PC; riaprendo l'app dalle recenti il link vecchio non vale. */
+    private fun openLink(intent: Intent) {
+        val data = intent.data?.takeIf { it.scheme == "dvision" && it.host == "send" } ?: return
+        if (vm.isTouch && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) vm.askSetup(data.getQueryParameter("to"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
@@ -97,6 +109,7 @@ class MainActivity : ComponentActivity() {
         Skin.netflix = true
         // Il telefono resta in verticale, come Netflix (il tablet gira); il player si mette da sé in orizzontale.
         if (vm.isTouch && resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (savedInstanceState == null) openLink(intent)
         setContent {
             IptvTheme(dark = true) {
                 // Dueffe chiaro: icone scure nelle barre di sistema.
@@ -166,6 +179,7 @@ class MainActivity : ComponentActivity() {
                     PlaylistDialogs(vm)
                     ServerDialog(vm)
                     ProfilePicker(vm)
+                    SetupDialogs(vm)
                     ServerDownDialog(vm)
                     VpnBlockDialog(vm)
                 }

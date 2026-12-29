@@ -14,6 +14,7 @@ namespace IPTVISION.Netflix;
 internal sealed class LoginView : Grid
 {
     private readonly MainViewModel _vm;
+    private readonly DialogLayer _dialogs;
     private readonly TextBlock _subtitle = Nx.T(null, 14, color: Nx.Text2, line: 20), _foot = Nx.T(null, 12, color: Nx.Text3, line: 16, clamp: 0);
     private readonly TextBlock _error = Nx.T(null, 14, color: Nx.Danger, line: 20, clamp: 0);
     private readonly StackPanel _saved = new(), _go = new(), _links = new();
@@ -22,9 +23,9 @@ internal sealed class LoginView : Grid
         _pass = new("Password", password: true), _repeat = new("Ripeti la password", password: true), _invite = new("Codice invito (se il server lo chiede)");
     private string? _mismatch;
 
-    public LoginView(MainViewModel vm)
+    public LoginView(MainViewModel vm, DialogLayer dialogs)
     {
-        _vm = vm;
+        (_vm, _dialogs) = (vm, dialogs);
         TextElement.SetFontFamily(this, Nx.Inter);
         TextElement.SetForeground(this, Nx.Text);
         SizeChanged += (_, _) => Background = GateView.Golden(ActualWidth, ActualHeight);
@@ -111,6 +112,7 @@ internal sealed class LoginView : Grid
             _go.Children.Add(Nx.Action(register ? "Crea account" : "Accedi", "login", true, Go));
             if (_vm.IsAddingList) Link(Nx.Action("Annulla", "arrow_back", false, () => _vm.CancelAddListCommand.Execute(null)));
             if (home) Link(Nx.TextButton(register ? "Ho già un account" : "Non hai un account? Creane uno", Nx.Accent, () => { _mismatch = null; _vm.ServerError = null; _vm.ServerRegister = !_vm.ServerRegister; }));
+            if (!_vm.IsAddingList) Link(Nx.Action("Copia dal telefono", "qr_code", false, () => SetupDialog.Show(_vm, _dialogs)));
             if (!_vm.IsHomeServer) Link(Nx.TextButton(home ? "Usa un account Xtream Codes" : "Usa il server di casa", Nx.Accent, () => { _mismatch = null; _vm.ToggleServerLoginCommand.Execute(null); Start(); }));
         }
         On(_links, _links.Children.Count > 0);

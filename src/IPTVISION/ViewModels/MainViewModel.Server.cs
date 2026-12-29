@@ -182,12 +182,18 @@ public sealed partial class MainViewModel
             ServerError = "Inserisci indirizzo del server, nome utente e password.";
             return;
         }
+        await ConnectAsync(url, () => ServerApi.LoginAsync(url, ServerUser.Trim(), password, ServerRegister, ServerInvite.Trim()));
+    }
+
+    /// <param name="done">Prima che liste e guida ripartano dal server.</param>
+    private async Task ConnectAsync(string url, Func<Task<ServerLogin>> access, Action? done = null)
+    {
         ServerBusy = true;
         ServerError = null;
         string? token = null;
         try
         {
-            var login = await ServerApi.LoginAsync(url, ServerUser.Trim(), password, ServerRegister, ServerInvite.Trim());
+            var login = await access();
             token = login.Token;
             var ownPassword = IsHomeServer ? null : (_settings.HasAccount ? SettingsService.Unprotect(_settings.ProtectedPassword) : null);
             if (!login.HasXtream)
@@ -205,7 +211,8 @@ public sealed partial class MainViewModel
                     ["alias"] = l.Alias, ["server"] = l.Server, ["username"] = l.Username,
                     ["password"] = SettingsService.Unprotect(l.ProtectedPassword) ?? "", ["expiresAt"] = l.ExpiresAt?.ToUnixTimeSeconds(),
                 }).ToArray());
-            var state = await ServerApi.ImportNativeAsync(url, token, mine);
+            // Già collegati a un server: preferiti e posizioni di qui sono di quell'account, non vanno in un altro.
+            var state = IsHomeServer ? await ServerApi.StateAsync(url, token, null) ?? [] : await ServerApi.ImportNativeAsync(url, token, mine);
 
             if (_settings.HomeServer is { } old) await ServerApi.LogoutAsync(old, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
             else
@@ -225,6 +232,7 @@ public sealed partial class MainViewModel
             NotifyServer();
             IsServerLogin = false;
             ServerStatus = null;
+            done?.Invoke();
             _ = LoadProfilesAsync(atStart: true);
             await InitializeAsync();
         }
@@ -237,6 +245,61 @@ public sealed partial class MainViewModel
         {
             ServerBusy = false;
         }
+    }
+
+    /// <summary>
+    /// "Copia dal telefono": la configurazione arrivata a <see cref="SetupReceiver"/> prende il posto di quella di qui
+    /// (il formato è in PhoneSetup.kt). Se non funziona resta tutto com'era; <paramref name="done"/> appena è a posto.
+    /// </summary>
+    public async Task ReceiveSetupAsync(JsonObject setup, Action done)
+    {
+        if (ServerBusy) return;
+        if (setup["home"] is JsonObject home)
+        {
+            var url = (string?)home["url"] ?? "";
+            await ConnectAsync(url, () => ServerApi.PairAsync(url, (string?)home["token"] ?? ""), () => { ApplySetupOptions(setup); done(); });
+            if (ServerError is { } error) throw new ServerException(error);
+            return;
+        }
+        var lists = (setup["lists"] as JsonArray)?.OfType<JsonObject>()
+            .Select(l => (Active: (bool?)l["active"] == true, Password: (string?)l["password"] ?? "", List: new SavedList
+            {
+                Alias = (string?)l["alias"] ?? "", Server = (string?)l["server"] ?? "", Username = (string?)l["username"] ?? "",
+                ExpiresAt = (long?)l["expiresAt"] is { } sec ? DateTimeOffset.FromUnixTimeSeconds(sec) : null,
+            })).Where(l => l.List.Server.Length > 0 && l.List.Username.Length > 0).ToList() ?? [];
+        if (lists.Count == 0) throw new ServerException("Il telefono non ha mandato nessuna lista.");
+        var use = lists.FirstOrDefault(l => l.Active, lists[0]);
+        ServerBusy = true;
+        try
+        {
+            await new XtreamClient(new XtreamAccount(use.List.Server, use.List.Username, use.Password)).AuthenticateAsync(CancellationToken.None);
+        }
+        catch (XtreamException ex) { throw new ServerException(ex.Message); }
+        finally { ServerBusy = false; }
+        if (IsHomeServer) Logout();
+        IsServerLogin = false;
+        foreach (var (_, password, l) in lists)
+        {
+            l.ProtectedPassword = SettingsService.Protect(password);
+            if (l.Alias.Length == 0) l.Alias = l.Username;
+            _settings.Lists.RemoveAll(x => x.Is(l.Server, l.Username));
+            _settings.Lists.Add(l);
+        }
+        if ((string?)setup["tmdbKey"] is { Length: > 0 } key) ApplyTmdbKey(key);
+        ApplySetupOptions(setup);
+        done();
+        await UseList(new SavedListItem(use.List, use.List.Alias, "", false));
+    }
+
+    private void ApplySetupOptions(JsonObject setup)
+    {
+        if (setup["options"] is not JsonObject o) return;
+        // Col server di casa "Nascondi XXX" è del profilo, arriva già da lì.
+        if (!IsHomeServer) _settings.HideAdult = (bool?)o["hideAdult"] ?? _settings.HideAdult;
+        _settings.GroupQualities = (bool?)o["groupQualities"] ?? _settings.GroupQualities;
+        _settings.SingleChannelList = (bool?)o["singleChannelList"] ?? _settings.SingleChannelList;
+        SettingsService.Save(_settings);
+        foreach (var p in new[] { nameof(HideAdult), nameof(GroupQualities), nameof(SingleChannelList), nameof(IsSingleChannelList) }) OnPropertyChanged(p);
     }
 
     /// <summary>I browser e i dispositivi collegati all'account del server.</summary>

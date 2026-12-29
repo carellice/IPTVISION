@@ -299,6 +299,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = ServerApi.LogoutAsync(url, SettingsService.Unprotect(_settings.ProtectedPassword) ?? "");
             _pendingOps.Clear();
             RestoreOwnAccount();
+            Profiles = [];
             // Come nel browser: si torna all'accesso al server.
             IsServerLogin = true;
         }

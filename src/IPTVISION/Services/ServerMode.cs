@@ -60,6 +60,16 @@ public static class ServerApi
         return new ServerLogin((string?)o["username"] ?? username, (string?)o["token"] ?? "", (bool?)o["hasXtream"] ?? false);
     }
 
+    /// <summary>Con il gettone di un dispositivo già collegato, uno nuovo per questo PC: niente password (vedi <see cref="SetupReceiver"/>).</summary>
+    public static async Task<ServerLogin> PairAsync(string url, string token)
+    {
+        JsonObject o;
+        try { o = await CallAsync(url, HttpMethod.Post, "/api/device/pair", token, new JsonObject { ["device"] = DeviceName }); }
+        // La risposta di un server di prima dei collegamenti dal telefono.
+        catch (ServerException ex) when (ex.Message == "Non trovato") { throw new ServerException("Per copiare dal telefono aggiorna D Vision sul server di casa."); }
+        return new ServerLogin((string?)o["username"] ?? "", (string?)o["token"] ?? "", (bool?)o["hasXtream"] ?? false);
+    }
+
     /// <summary>Porta sul server l'account IPTV che c'era su questo PC (se il server non ne ha uno).</summary>
     public static Task SendXtreamAsync(string url, string token, XtreamAccount account, string alias = "") =>
         CallAsync(url, HttpMethod.Post, "/api/xtream", token, new JsonObject

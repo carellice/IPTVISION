@@ -62,6 +62,10 @@ Su Android e Windows, in **Impostazioni → Server di casa → Collega il server
 3. Se l'account del server non ha ancora un account IPTV, l'app gli passa quello che usava finora.
    Preferiti e posizioni del dispositivo si uniscono a quelli del server.
 
+Sulla TV e sul PC si può anche saltare tutto questo: **Copia dal telefono** mostra un codice QR da
+inquadrare con un telefono o tablet Android già collegato al server. Il dispositivo nuovo riceve una
+sessione sua (`POST /api/device/pair`), quindi serve il server 2.53.0 o successivo.
+
 Da quel momento l'app usa il server come se fosse il pannello IPTV: nessuna altra differenza
 nelle schermate. **Scollega il server** riporta l'app all'account IPTV di prima, direttamente dal
 provider. Se all'apertura il server non è raggiungibile, l'app mostra un avviso che resta finché il
