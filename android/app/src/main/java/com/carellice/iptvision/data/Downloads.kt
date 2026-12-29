@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.StatFs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +128,12 @@ class Downloads private constructor(context: Context) {
     @Volatile private var runningKey: String? = null
     /** Android ha fermato il servizio (limite di tempo): si riprende alla prossima apertura dell'app. */
     @Volatile private var timedOut = false
+    /** Il server ha già dato un pezzo di questo file (206): un rifiuto dopo è passeggero, e il file non si ricomincia da capo. */
+    @Volatile private var ranges = false
+    /** Se la velocità crolla si chiede il resto con una connessione nuova, vedi [SpeedDrop]. */
+    @Volatile private var renew = true
+    /** A schermo spento il processore si addormenterebbe e il download andrebbe a singhiozzo. */
+    private val wake by lazy { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dvision:download") }
 
     /** Avvia i download in coda, uno dopo l'altro, se non stanno già andando. */
     fun pump() {
@@ -161,6 +168,8 @@ class Downloads private constructor(context: Context) {
         val part = File(d, next.fileName + ".part")
         val target = File(d, next.fileName)
         runningKey = next.key
+        ranges = false
+        renew = true
         set(next.key) { it.copy(state = State.Running, error = null) }
         try {
             d.mkdirs()
@@ -169,10 +178,14 @@ class Downloads private constructor(context: Context) {
                 waitForNetwork(next.key)
                 val before = if (part.exists()) part.length() else 0
                 try {
-                    withContext(Dispatchers.IO) { downloadOnce(next, part) }
-                    break
+                    wake.acquire()
+                    val done = try { withContext(Dispatchers.IO) { downloadOnce(next, part) } } finally { wake.release() }
+                    if (done) break
+                    attempt = 0
                 } catch (e: IOException) {
-                    if (stopped(next.key) || e is HttpError || isDiskFull(e)) throw e
+                    if (stopped(next.key) || (e is HttpError && !ranges) || isDiskFull(e)) throw e
+                    // Terzo rifiuto di fila di una connessione nuova: da qui in poi meglio lenti che fermi.
+                    if (e is HttpError && attempt >= 2) renew = false
                     // Connessione caduta: si riprende dal punto in cui era arrivato. Se era andato avanti i tentativi ripartono da zero.
                     if (part.exists() && part.length() > before) attempt = 0
                     if (++attempt >= 8) throw e
@@ -194,7 +207,7 @@ class Downloads private constructor(context: Context) {
                     set(next.key) {
                         it.copy(state = State.Failed, error = when {
                             isDiskFull(e) -> "Spazio esaurito"
-                            e is HttpError -> "Il server ha risposto con errore ${e.code}"
+                            e is HttpError && e.code >= 400 -> "Il server ha risposto con errore ${e.code}"
                             e is IOException -> "Connessione non riuscita"
                             else -> "Download non riuscito"
                         })
@@ -229,21 +242,27 @@ class Downloads private constructor(context: Context) {
 
     private fun isDiskFull(e: Throwable) = e.message?.contains("ENOSPC") == true
 
-    private suspend fun downloadOnce(item: Item, part: File) {
+    /** Scarica da dove era arrivato; false se la velocità è crollata e conviene riprendere con una connessione nuova. */
+    private suspend fun downloadOnce(item: Item, part: File): Boolean {
         var have = if (part.exists()) part.length() else 0L
-        val req = Request.Builder().url(item.url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+        // Range anche dall'inizio: un 206 dice che il server sa riprendere.
+        val req = Request.Builder().url(item.url).header("Range", "bytes=$have-").build()
         val c = http.newCall(req).also { call = it }
         if (stopped(item.key)) throw IOException("Fermato") // annullato prima che la chiamata fosse registrata
         c.execute().use { resp ->
-            if (resp.code == 416 && have > 0) return // era già completo
-            if (!resp.isSuccessful) throw HttpError(resp.code)
+            if (resp.code == 416 && have > 0) return true // era già completo
             val resumed = resp.code == 206
+            if (!resp.isSuccessful || (ranges && !resumed)) throw HttpError(resp.code)
             if (!resumed) have = 0 // il server non riprende: si ricomincia
             val body = resp.body ?: throw IOException("Risposta vuota")
+            // Certi pannelli rifiutano con un 200 senza niente: non deve svuotare il file parziale né valere come finito.
+            if (body.source().exhausted()) throw IOException("Risposta vuota")
+            if (resumed) ranges = true
             val length = body.contentLength()
             val total = if (length > 0) have + length else 0
             var done = have
             var last = 0L
+            val drop = SpeedDrop(System.nanoTime() / 1_000_000)
             progress(item.key, done, total)
             body.byteStream().use { input ->
                 FileOutputStream(part, resumed).use { out ->
@@ -253,14 +272,20 @@ class Downloads private constructor(context: Context) {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         done += n
-                        val now = System.currentTimeMillis()
+                        val now = System.nanoTime() / 1_000_000
                         if (now - last > 500) { last = now; progress(item.key, done, total) }
+                        if (drop.add(n, now) && renew && resumed && done < total) {
+                            Log.i("Download rallentato al ${done * 100 / total}% (${item.title}): connessione nuova")
+                            c.cancel()
+                            return false
+                        }
                     }
                 }
             }
             if (total > 0 && done < total) throw IOException("Download incompleto")
             progress(item.key, done, maxOf(total, done))
         }
+        return true
     }
 
     /** Avanzamento: solo in memoria, il file si riscrive quando cambia lo stato. */
@@ -284,17 +309,17 @@ class Downloads private constructor(context: Context) {
         val item = items.firstOrNull { it.state == State.Running }
         val queued = items.count { it.state == State.Queued }
         val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val text = item?.error ?: listOfNotNull(
-            if (item != null && item.total > 0) "${(item.progress * 100).toInt()}%" else null,
-            if (queued > 0) "$queued in coda" else null,
-        ).joinToString(" · ").ifEmpty { "D Vision" }
+        val percent = if (item != null && item.total > 0) "${(item.progress * 100).toInt()}%" else null
+        val text = item?.error ?: listOfNotNull(percent, if (queued > 0) "$queued in coda" else null).joinToString(" · ").ifEmpty { "D Vision" }
         return NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(com.carellice.iptvision.R.drawable.ic_notify)
             .setContentTitle(item?.title ?: "Download")
             .setContentText(text)
+            .setSubText(percent) // con la barra, a notifica chiusa Android nasconde il testo
             .setProgress(100, ((item?.progress ?: 0f) * 100).toInt(), item == null || item.total <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .build()
     }
@@ -361,6 +386,30 @@ class Downloads private constructor(context: Context) {
             val safe = title.replace(Regex("[^A-Za-z0-9 ._()\\-]"), "").trim().take(80).ifEmpty { "video" }
             return "$safe [${key.replace(':', '-')}].$ext"
         }
+    }
+}
+
+/**
+ * Molti pannelli IPTV mandano veloce solo la prima parte di ogni richiesta (per esempio il 20%) e il resto alla velocità
+ * del video. Qui ci si accorge del crollo: chiedendo il resto con una connessione nuova si riparte veloci.
+ * Il confronto è col massimo della stessa connessione: se anche la nuova è lenta è la rete, e si resta su quella.
+ */
+internal class SpeedDrop(private var start: Long) {
+    private var bytes = 0L
+    private var best = 0.0
+    private var slowMs = 0L
+
+    /** A ogni pezzo arrivato, col tempo in millisecondi; true quando da 3 secondi si va a meno di un terzo del massimo. */
+    fun add(n: Int, now: Long): Boolean {
+        bytes += n
+        val ms = now - start
+        if (ms < 1000) return false
+        val speed = bytes.toDouble() / ms
+        best = maxOf(best, speed)
+        slowMs = if (speed < best / 3) slowMs + ms else 0
+        start = now
+        bytes = 0
+        return slowMs >= 3000
     }
 }
 

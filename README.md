@@ -71,8 +71,9 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.
-- **Android (telefoni e tablet):** nella scheda di un film premi **Scarica**; in una serie c'è il pulsante accanto a ogni episodio e **Scarica la stagione**. La sezione **Download** mostra avanzamento, spazio occupato e libero; da lì li guardi o li elimini. I download continuano anche ad app chiusa (con l'avanzamento nelle notifiche) e di base partono solo col Wi-Fi: si cambia in **Altro → Download**. Su Android TV la funzione non c'è.
+- **Android (telefoni e tablet):** nella scheda di un film premi **Scarica**; in una serie c'è il pulsante accanto a ogni episodio e **Scarica la stagione**. La sezione **Download** mostra avanzamento, spazio occupato e libero; da lì li guardi o li elimini. I download continuano anche ad app chiusa e a schermo spento, con l'avanzamento nelle notifiche (da Android 13 l'app chiede il permesso al primo download), e di base partono solo col Wi-Fi: si cambia in **Altro → Download**. Su Android TV la funzione non c'è.
 - **Windows:** **Scarica** nella scheda di un film o di una serie (oppure tasto **D**), clic destro su un episodio; nel dettaglio di una serie c'è **Scarica la stagione**. Il pulsante ⬇ in alto apre il pannello **Download**, con il pulsante per aprire la cartella `Video\IPTVISION`. Se la connessione cade il download riprende da dove era arrivato, anche alla riapertura dell'app.
+- Molti servizi IPTV mandano veloce solo la prima parte del file, per esempio il 20%, poi rallentano: quando la velocità crolla D Vision chiede il resto con una connessione nuova e riparte veloce.
 - Si scarica un file alla volta, gli altri aspettano in coda: molti servizi IPTV accettano una sola connessione per account. Per lo stesso motivo, mentre scarichi la TV in diretta potrebbe non partire.
 - Un titolo scaricato si apre sempre dal file, anche dalle liste normali, e la posizione di ripresa è la stessa della versione in streaming.
 

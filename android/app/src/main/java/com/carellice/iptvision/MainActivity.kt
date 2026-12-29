@@ -3,6 +3,7 @@ package com.carellice.iptvision
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -20,12 +21,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.carellice.iptvision.data.Downloads
 import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.ui.C
 import com.carellice.iptvision.ui.ProfilePicker
@@ -117,6 +122,14 @@ class MainActivity : ComponentActivity() {
                         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> listen()
                         else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
+                }
+
+                // Da Android 13 le notifiche vanno chieste: senza permesso l'avanzamento dei download non si vede.
+                val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                val downloading by remember { derivedStateOf { vm.downloads.items.any { it.state == Downloads.State.Queued || it.state == Downloads.State.Running } } }
+                LaunchedEffect(downloading) {
+                    if (downloading && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
 
                 LaunchedEffect(vm.playError) {

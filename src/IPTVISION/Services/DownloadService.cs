@@ -77,6 +77,10 @@ public sealed class DownloadService
     private CancellationTokenSource? _current;
     private DownloadItem? _running;
     private bool _pumping;
+    /// <summary>Il server ha già dato un pezzo di questo file (206): un rifiuto dopo è passeggero, e il file non si ricomincia da capo.</summary>
+    private bool _ranges;
+    /// <summary>Se la velocità crolla si chiede il resto con una connessione nuova, vedi <see cref="SpeedDrop"/>.</summary>
+    private bool _renew;
 
     public ObservableCollection<DownloadItem> Items { get; } = [];
     // Con un profilo di prova (IPTVISION_PROFILE) anche i video restano lì dentro.
@@ -173,6 +177,8 @@ public sealed class DownloadService
     {
         var cts = _current = new CancellationTokenSource();
         _running = item;
+        _ranges = false;
+        _renew = true;
         item.State = DownloadState.Running;
         item.Error = null;
         Save();
@@ -188,11 +194,13 @@ public sealed class DownloadService
                 using var stop = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, VpnGate.Closing);
                 try
                 {
-                    await DownloadOnceAsync(item, part, stop.Token);
-                    break;
+                    if (await DownloadOnceAsync(item, part, stop.Token)) break;
+                    attempt = 0;
                 }
-                catch (Exception ex) when ((IsNetworkError(ex) || ex is OperationCanceledException) && !cts.IsCancellationRequested && attempt < 5)
+                catch (Exception ex) when ((IsNetworkError(ex) || ex is OperationCanceledException || (_ranges && ex is HttpRequestException)) && !cts.IsCancellationRequested && attempt < 5)
                 {
+                    // Terzo rifiuto di fila di una connessione nuova: da qui in poi meglio lenti che fermi.
+                    if (attempt >= 3 && ex is HttpRequestException { StatusCode: not null }) _renew = false;
                     // Connessione caduta: si riprende dal punto in cui era arrivato.
                     Log.Write($"Download interrotto ({item.Title}), tentativo {attempt}", ex);
                     if (VpnGate.Blocked) attempt = 0; // la VPN spenta non è un tentativo fallito
@@ -216,7 +224,7 @@ public sealed class DownloadService
             item.Error = ex switch
             {
                 IOException io when io.HResult == unchecked((int)0x80070070) => "Spazio su disco esaurito",
-                HttpRequestException { StatusCode: { } code } => $"Il server ha risposto {(int)code}",
+                HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and var code } => $"Il server ha risposto {(int)code}",
                 HttpRequestException => "Connessione non riuscita",
                 _ => "Download non riuscito",
             };
@@ -237,28 +245,35 @@ public sealed class DownloadService
         _ => false,
     };
 
+    /// <summary>Scarica da dove era arrivato; false se la velocità è crollata e conviene riprendere con una connessione nuova.</summary>
     // ConfigureAwait(false): il ciclo di copia gira fuori dal thread dell'interfaccia.
-    private static async Task DownloadOnceAsync(DownloadItem item, string part, CancellationToken ct)
+    private async Task<bool> DownloadOnceAsync(DownloadItem item, string part, CancellationToken ct)
     {
         var have = File.Exists(part) ? new FileInfo(part).Length : 0;
         using var req = new HttpRequestMessage(HttpMethod.Get, item.Url);
-        if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+        // Range anche dall'inizio: un 206 dice che il server sa riprendere.
+        req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
         using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && have > 0) return; // era già completo
+        if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && have > 0) return true; // era già completo
         resp.EnsureSuccessStatusCode();
         var resumed = resp.StatusCode == HttpStatusCode.PartialContent;
+        if (_ranges && !resumed) throw new HttpRequestException("Il server non riprende più il file", null, resp.StatusCode);
         if (!resumed) have = 0; // il server non riprende: si ricomincia
         var length = resp.Content.Headers.ContentLength;
         var total = length is > 0 ? have + length.Value : 0;
 
         await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var output = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, true);
         var buffer = new byte[1 << 16];
+        var n = await input.ReadAsync(buffer, ct).ConfigureAwait(false);
+        // Certi pannelli rifiutano con un 200 senza niente: non deve svuotare il file parziale né valere come finito.
+        if (n == 0) throw new IOException("Risposta vuota");
+        if (resumed) _ranges = true;
+        await using var output = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, true);
         var done = have;
         var lastUi = DateTime.MinValue;
+        var drop = new SpeedDrop(Environment.TickCount64);
         UpdateUi(item, done, total);
-        int n;
-        while ((n = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        for (; n > 0; n = await input.ReadAsync(buffer, ct).ConfigureAwait(false))
         {
             await output.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
             done += n;
@@ -267,9 +282,15 @@ public sealed class DownloadService
                 lastUi = DateTime.UtcNow;
                 UpdateUi(item, done, total);
             }
+            if (drop.Add(n, Environment.TickCount64) && _renew && resumed && done < total)
+            {
+                Log.Write($"Download rallentato al {done * 100 / total}% ({item.Title}): connessione nuova");
+                return false;
+            }
         }
         if (total > 0 && done < total) throw new IOException("Download incompleto");
         UpdateUi(item, done, Math.Max(total, done));
+        return true;
     }
 
     private static void UpdateUi(DownloadItem item, long bytes, long total) =>
@@ -320,4 +341,29 @@ public sealed class DownloadService
         >= 1L << 20 => $"{b / (double)(1L << 20):0} MB",
         _ => $"{b / 1024.0:0} KB",
     };
+}
+
+/// <summary>
+/// Molti pannelli IPTV mandano veloce solo la prima parte di ogni richiesta (per esempio il 20%) e il resto alla velocità
+/// del video. Qui ci si accorge del crollo: chiedendo il resto con una connessione nuova si riparte veloci.
+/// Il confronto è col massimo della stessa connessione: se anche la nuova è lenta è la rete, e si resta su quella.
+/// </summary>
+internal sealed class SpeedDrop(long start)
+{
+    private long _start = start, _bytes, _slowMs;
+    private double _best;
+
+    /// <summary>A ogni pezzo arrivato, col tempo in millisecondi; true quando da 3 secondi si va a meno di un terzo del massimo.</summary>
+    public bool Add(int n, long now)
+    {
+        _bytes += n;
+        var ms = now - _start;
+        if (ms < 1000) return false;
+        var speed = (double)_bytes / ms;
+        _best = Math.Max(_best, speed);
+        _slowMs = speed < _best / 3 ? _slowMs + ms : 0;
+        _start = now;
+        _bytes = 0;
+        return _slowMs >= 3000;
+    }
 }
