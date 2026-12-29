@@ -14,8 +14,8 @@ namespace IPTVISION.Netflix;
 /// </summary>
 internal sealed class TvCard : TvPage
 {
-    /// <summary>Un comando della colonna: apre una pagina (Page) o fa qualcosa.</summary>
-    private sealed record Act(string Label, string Icon, string? Page = null, Action? Run = null);
+    /// <summary>Un comando della colonna: apre una pagina (Page) o fa qualcosa; Hold con OK tenuto premuto o col tasto Menu.</summary>
+    private sealed record Act(string Label, string Icon, string? Page = null, Action? Run = null, Action? Hold = null);
 
     /// <summary>Una pagina con la lista a destra. Groups: le voci a sinistra (stagioni), ognuna col suo elenco.</summary>
     private sealed record Side(IReadOnlyList<(string Label, string? Sub)> Groups, Func<int, IReadOnlyList<object>> Items, Action<object> Open, string Empty, int Group = 0, int At = 0, double Pitch = 142);
@@ -100,7 +100,7 @@ internal sealed class TvCard : TvPage
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
     private static List<(string, string)> Facts(params (string Label, string? Text)[] f) => f.Where(x => Blank(x.Text) != null).Select(x => (x.Label, x.Text!)).ToList();
     private Side Similar(ArtworkItem i) { var l = Vm.Similar(i); return new Side([("Altri contenuti simili", $"{l.Count} titoli")], _ => l, o => V.Open((Title)o), "Nessun titolo simile nella lista."); }
-    private Act MyList(ArtworkItem i) => Vm.InMyList(i) ? new("Rimuovi da La mia lista", "check", Run: () => Vm.ToggleMyList(i)) : new("Aggiungi a La mia lista", "add", Run: () => Vm.ToggleMyList(i));
+    private Act MyList(ArtworkItem i) => new(Vm.InMyList(i) ? "Rimuovi da La mia lista" : "Aggiungi a La mia lista", Vm.InMyList(i) ? "check" : "add", Run: () => Vm.ToggleMyList(i), Hold: () => V.Playlists(i));
 
     private void Film(Movie m)
     {
@@ -206,7 +206,7 @@ internal sealed class TvCard : TvPage
         for (var i = 0; i < _acts.Count; i++)
         {
             var n = i;
-            var l = Choice.Line(_acts[i].Label, null, _acts[i].Icon, 372).Tap(() => { _at = n; Sync(); Ok(); });
+            var l = Choice.Line(_acts[i].Label, _acts[i].Hold == null ? null : "tieni premuto: playlist", _acts[i].Icon, 372).Tap(() => { _at = n; Sync(); Ok(); });
             l.Margin = new Thickness(0, i == 0 ? 18 : 3, 0, 0);
             _lines.Add(l);
             c.Children.Add(l);
@@ -359,10 +359,28 @@ internal sealed class TvCard : TvPage
         if (_open == "info") return;
         if (_open == null)
         {
-            if (_acts[_at].Page is { } p) Go(p); else _acts[_at].Run?.Invoke();
+            var a = _acts[_at];
+            if (a.Page is { } p) Go(p);
+            else if (a.Hold != null && (Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space))) RunOrHold(a);
+            else a.Run?.Invoke();
             return;
         }
         if (_right && _list != null) _sides[_open].Open(_sides[_open].Items(_group)[_row]);
         else { _right = true; Sync(); }
+    }
+
+    public override void Hold() { if (_open == null) _acts[_at].Hold?.Invoke(); }
+
+    /// <summary>I tasti agiscono quando si premono: qui si aspetta di sapere se OK viene lasciato o tenuto giù.</summary>
+    private static async void RunOrHold(Act a)
+    {
+        for (var ms = 0; ms < 500; ms += 25)
+        {
+            await Task.Delay(25);
+            if (Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space)) continue;
+            a.Run?.Invoke();
+            return;
+        }
+        a.Hold!();
     }
 }

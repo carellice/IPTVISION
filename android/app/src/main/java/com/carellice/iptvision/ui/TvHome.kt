@@ -387,13 +387,14 @@ private fun LiveShelves(vm: AppViewModel, front: Front, active: Boolean, away: B
 private fun MyShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boolean) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
+    val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) }.filter { it.second.isNotEmpty() } }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
-    val shelves = remember(cont, mine, favs) {
+    val shelves = remember(cont, mine, playlists, favs) {
         listOfNotNull(
             Shelf("cont", "Continua a guardare") { cont }.takeIf { cont.isNotEmpty() },
             Shelf("mine", "La mia lista") { mine }.takeIf { mine.isNotEmpty() },
-            Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() },
-        )
+        ) + playlists.map { (p, l) -> Shelf("pl:" + p.id, p.name) { l } } +
+            listOfNotNull(Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() })
     }
     val loading = vm.movies == null && vm.series == null && vm.live == null
     if (shelves.isEmpty() && !loading) {
@@ -442,8 +443,12 @@ private fun TvShelves(
                 else if (hero is Title) { if (info) vm.openTitle(hero) else vm.playNow(hero) }
                 else if (hero is Channel) { val l = vm.channelsFor(hero.categoryId ?: ALL_ID); if (info) vm.push(Screen.ChannelDetail(hero, l)) else vm.playChannel(hero, l) }
             },
-            // OK tenuto premuto su un canale: la sua scheda.
-            hold = (item as? Channel)?.let { c -> { vm.push(Screen.ChannelDetail(c, shelf!!.items.filterIsInstance<Channel>())) } },
+            // OK tenuto premuto su un canale: la sua scheda; su un titolo del proprio D Vision: le sue playlist.
+            hold = when (item) {
+                is Channel -> ({ vm.push(Screen.ChannelDetail(item, shelf!!.items.filterIsInstance<Channel>())) })
+                is Title -> ({ vm.choosePlaylists(item) }).takeIf { page == Section.MyList.name }
+                else -> null
+            },
         )
     }
 

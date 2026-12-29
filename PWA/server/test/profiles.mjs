@@ -43,6 +43,17 @@ try {
   ;[s,p]=await call('/api/profiles/0','POST',{name:'Papà'},t); assert(p.profiles[0].avatar==='d-vision-esclusivi/robot','edit keeps the avatar')
   ;[s,p]=await call('/api/profiles/0/avatar','POST',{avatar:''},t); assert(s===200&&!p.profiles[0].avatar,'avatar removed')
   const index=await (await fetch(B+'/avatars/index.json')).json(); const pic=await fetch(B+'/avatars/'+index[0].avatars[0].id+'.jpg'); assert(pic.headers.get('content-type')==='image/jpeg','avatars served')
+  // Playlists: made, renamed, filled and deleted; one with the same name coming from a native app is merged.
+  const ops=async (...o)=>(await call('/api/ops','POST',{ops:o},t))[1].playlists
+  let pl=await ops({op:'playlist',id:'pa',name:' Marvel '},{op:'playlistItem',id:'pa',key:'m:1',on:true},{op:'playlistItem',id:'pa',key:'s:2',on:true},{op:'playlistItem',id:'pa',key:'e:3',on:true},{op:'playlistItem',id:'pzz',key:'m:1',on:true},{op:'playlist',id:'pb',name:'  '},{op:'playlist',id:'__proto__',name:'x'})
+  assert(Object.keys(pl).join()==='pa'&&pl.pa.name==='Marvel'&&Object.keys(pl.pa.items).sort().join()==='m:1,s:2','playlist made, bad ids, names and keys ignored')
+  pl=await ops({op:'playlist',id:'pa',name:'Eroi'},{op:'playlistItem',id:'pa',key:'m:1',on:false}); assert(pl.pa.name==='Eroi'&&Object.keys(pl.pa.items).join()==='s:2','playlist renamed, title removed')
+  ;[s,p]=await call('/api/import-native','POST',{playlists:{px:{name:'eroi',u:5,items:{'m:7':5}},py:{name:'Horror',u:6,items:{'m:8':6}},pz:null}},t); pl=p.playlists??p.state?.playlists
+  assert(s===200&&Object.keys(pl).sort().join()==='pa,py'&&'m:7' in pl.pa.items&&'s:2' in pl.pa.items&&'m:8' in pl.py.items,'native playlists merged by name')
+  pl=await ops({op:'playlistDelete',id:'pa'}); assert(Object.keys(pl).join()==='py','playlist deleted')
+  pl=await ops({op:'playlistItem',id:'pa',key:'m:1',on:true},{op:'playlist',id:'pa',name:'Eroi'}); assert(Object.keys(pl.pa.items).length===0,'deleted titles do not come back')
+  ;[s,p]=await call('/api/profiles','POST',{name:'Vuoto'},t); ;[s,p]=await call('/api/profiles/2/use','POST',{},t); assert(s===200&&Object.keys(p.state.playlists).length===0,'playlists belong to the profile')
+  await call('/api/profiles/0/use','POST',{pin:'5678'},t); await call('/api/profiles/2/delete','POST',{},t)
   ;[s]=await call('/api/profiles/1/delete','POST',{pin:'1'},t); assert(s===403,'delete wrong pin')
   ;[s,p]=await call('/api/profiles/1/delete','POST',{pin:'1234'},t); assert(s===200&&p.profiles.length===1,'delete')
   ;[s]=await call('/api/profiles/0/delete','POST',{pin:'5678'},t); assert(s===400,'cannot delete current/main')

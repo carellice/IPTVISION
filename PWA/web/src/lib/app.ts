@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Movie, Op, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
+import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Movie, Op, Playlist, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
 import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
@@ -110,6 +110,12 @@ export const app = {
   favorites: new Set<number>(),
   /** "La mia lista": films ("m:{id}") and series ("s:{id}") with when they were added. */
   myList: {} as Record<string, number>,
+  /** Playlists made by the user, by id, in the order they were made. */
+  playlists: {} as Record<string, Playlist>,
+  /** The dialog that puts this title in the playlists is open. */
+  playlistFor: null as Movie | Series | null,
+  /** The dialog to rename or delete this playlist is open. */
+  playlistEdit: null as string | null,
   pos: { positions: {}, watched: new Set(), lastEpisode: {} } as Positions,
   revision: -1,
   positionsVersion: 0,
@@ -196,6 +202,8 @@ function push(s: Screen) {
 function depth(): number {
   let d = 0
   if (app.quizOpen) d++
+  if (app.playlistFor) d++
+  if (app.playlistEdit) d++
   d += app.stack.length - 1
   if (screen().kind === 'Home' && app.open[app.section] != null) d++
   if (screen().kind === 'Home' && app.section !== 'Discover') d++
@@ -236,6 +244,8 @@ export function addBackHandler(h: () => boolean): () => void {
 
 /** Returns false when there is nothing to close. */
 export function back(): boolean {
+  if (app.playlistEdit) { app.playlistEdit = null; emit(); return true }
+  if (app.playlistFor) { app.playlistFor = null; emit(); return true }
   if (app.quizOpen) { app.quizOpen = false; emit(); return true }
   if (app.stack.length > 1) {
     const top = app.stack[app.stack.length - 1]
@@ -380,6 +390,9 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   app.hideAdult = s.hideAdult
   app.favorites = new Set(s.favorites)
   app.myList = s.myList ?? {}
+  app.playlists = s.playlists ?? {}
+  // Deleted from another device while its card was open here.
+  if (app.playlistEdit && !app.playlists[app.playlistEdit]) app.playlistEdit = null
   app.pos = { positions: s.positions, watched: new Set(s.watched), lastEpisode: s.lastEpisode }
   app.positionsVersion++
   if (hideChanged) rebuildLibraries()
@@ -828,7 +841,9 @@ const seriesKey = (s: Series) => `s:${s.seriesId}`
 const movieKeys = (m: Movie) => [...new Set([...(app.movies?.items.filter((x) => x.name === m.name).map((x) => x.key) ?? []), m.key])]
 const seriesKeys = (s: Series) => [...new Set([...(app.series?.items.filter((x) => x.name === s.name).map(seriesKey) ?? []), seriesKey(s)])]
 
-export const inMyList = (item: Movie | Series) => ('streamId' in item ? movieKeys(item) : seriesKeys(item)).some((k) => k in app.myList)
+const versionKeys = (item: Movie | Series) => ('streamId' in item ? movieKeys(item) : seriesKeys(item))
+
+export const inMyList = (item: Movie | Series) => versionKeys(item).some((k) => k in app.myList)
 
 function setMyList(keys: string[], key: string, on: boolean) {
   const next = { ...app.myList }
@@ -867,6 +882,63 @@ function leaveMyListIfFinished() {
     if (last?.id === p.episode.id) setMyList(seriesKeys(p.series), seriesKey(p.series), false)
   }
 }
+
+// --- playlists: made by the user, apart from "La mia lista" ----------------------------------------------
+
+export const MAX_PLAYLIST_NAME = 40
+
+export function choosePlaylists(item: Movie | Series) { app.playlistFor = item; emit() }
+export function editPlaylist(id: string) { app.playlistEdit = id; emit() }
+
+const playlistNamed = (name: string) => Object.keys(app.playlists).find((id) => app.playlists[id].name.toLowerCase() === name.toLowerCase())
+
+export const inPlaylist = (id: string, item: Movie | Series) => versionKeys(item).some((k) => k in app.playlists[id].items)
+
+export function togglePlaylist(id: string, item: Movie | Series) {
+  const on = !inPlaylist(id, item)
+  const items = { ...app.playlists[id].items }
+  for (const key of on ? [item.key] : versionKeys(item).filter((k) => k in items)) {
+    if (on) items[key] = Date.now()
+    else delete items[key]
+    queue({ op: 'playlistItem', id, key, on }, true)
+  }
+  app.playlists = { ...app.playlists, [id]: { ...app.playlists[id], items } }
+  emit()
+}
+
+/** Makes the playlist with this title in it; if there is already one with this name, the title goes there. */
+export function addToPlaylist(rawName: string, item: Movie | Series) {
+  const name = rawName.trim().slice(0, MAX_PLAYLIST_NAME)
+  if (!name) return
+  let id = playlistNamed(name)
+  if (!id) {
+    // Not crypto.randomUUID: at home the page is served over plain http, where browsers do not have it.
+    id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+    queue({ op: 'playlist', id, name }, true)
+    app.playlists = { ...app.playlists, [id]: { name, u: Date.now(), items: {} } }
+  }
+  if (!inPlaylist(id, item)) togglePlaylist(id, item)
+}
+
+/** False if the name is empty or already taken. */
+export function renamePlaylist(id: string, rawName: string): boolean {
+  const name = rawName.trim().slice(0, MAX_PLAYLIST_NAME)
+  if (!name || (playlistNamed(name) ?? id) !== id) return false
+  queue({ op: 'playlist', id, name }, true)
+  app.playlists = { ...app.playlists, [id]: { ...app.playlists[id], name } }
+  emit()
+  return true
+}
+
+export function deletePlaylist(id: string) {
+  const { [id]: _gone, ...rest } = app.playlists
+  app.playlists = rest
+  queue({ op: 'playlistDelete', id }, true)
+  emit()
+}
+
+export const moviesIn = (keys: Record<string, number>) => groupVariants((app.movies?.items ?? []).filter((m) => m.key in keys), (m) => m.name)
+export const seriesIn = (keys: Record<string, number>) => groupVariants((app.series?.items ?? []).filter((s) => s.key in keys), (s) => s.name)
 
 /** Removes a film from "Continua a guardare" (every version of the same title). */
 export function removeMovieFromContinue(e: Entry<Movie>) {

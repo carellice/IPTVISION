@@ -393,6 +393,60 @@ public sealed partial class MainViewModel
         ShowToast(on ? $"{item.ItemName} aggiunto alla mia lista" : $"{item.ItemName} tolto dalla mia lista");
     }
 
+    // ---------- Playlist: fatte dall'utente, a parte dalla "Mia lista" ----------
+
+    /// <summary>Si possono fare playlist? Un server di casa di prima non le conserverebbe: in quel caso lo dice.</summary>
+    public bool CanUsePlaylists()
+    {
+        if (_settings.HomeServer == null || _settings.HomePlaylists) return true;
+        ShowToast("Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte.");
+        _ = PullServerAsync();
+        return false;
+    }
+
+    /// <summary>Id e nome delle playlist, nell'ordine in cui sono state fatte.</summary>
+    public IReadOnlyList<(string Id, string Name)> Playlists => _positions.Playlists.Select(p => (p.Key, p.Value.Name)).ToList();
+
+    public bool InPlaylist(string id, ArtworkItem item) => _positions.GetPlaylist(id) is { } p && MyListKeys(item).Any(p.Items.ContainsKey);
+
+    /// <summary>Mette il film o la serie nella playlist, o lo toglie (tutte le versioni).</summary>
+    public void TogglePlaylist(string id, ArtworkItem item)
+    {
+        if (OwnKey(item) is not { } own) return;
+        if (InPlaylist(id, item)) foreach (var k in MyListKeys(item)) _positions.SetPlaylistItem(id, k, false);
+        else _positions.SetPlaylistItem(id, own, true);
+        AfterPlaylistChanged();
+    }
+
+    private string? PlaylistNamed(string name) => Playlists.FirstOrDefault(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)).Id;
+
+    /// <summary>Crea la playlist con dentro il titolo; se ce n'è già una con quel nome, il titolo va lì.</summary>
+    public void AddToPlaylist(string rawName, ArtworkItem item)
+    {
+        var name = rawName.Trim();
+        if (name.Length == 0) { ShowToast("Scrivi un nome"); return; }
+        if (OwnKey(item) is not { } own) return;
+        var id = PlaylistNamed(name);
+        if (id == null) _positions.SetPlaylist(id = "p" + Guid.NewGuid().ToString("N")[..16], name);
+        _positions.SetPlaylistItem(id, own, true);
+        AfterPlaylistChanged();
+    }
+
+    /// <summary>Falso, e lo dice, se il nome manca o è già di un'altra.</summary>
+    public bool RenamePlaylist(string id, string rawName)
+    {
+        var name = rawName.Trim();
+        var taken = PlaylistNamed(name) is { } other && other != id;
+        if (name.Length == 0 || taken) { ShowToast(taken ? "Hai già una playlist con questo nome" : "Scrivi un nome"); return false; }
+        _positions.SetPlaylist(id, name);
+        AfterPlaylistChanged();
+        return true;
+    }
+
+    public void DeletePlaylist(string id) { _positions.DeletePlaylist(id); AfterPlaylistChanged(); }
+
+    private void AfterPlaylistChanged() { _positions.Save(force: true); NotifyBrowse(); }
+
     /// <summary>La serie aperta nel dettaglio è nella "Mia lista".</summary>
     public bool OpenSeriesInMyList => OpenSeries != null && InMyList(OpenSeries);
 

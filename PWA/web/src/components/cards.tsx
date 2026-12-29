@@ -3,7 +3,7 @@ import { AnimatePresence, animate, motion } from 'framer-motion'
 import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
 import {
-  addBackHandler, app, bestVariant, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp, useAppValue,
+  addBackHandler, app, bestVariant, choosePlaylists, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp, useAppValue,
 } from '../lib/app.ts'
 import { type Title, type Tmdb, img, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
 import { haptic } from './motion.ts'
@@ -87,10 +87,14 @@ export function ListMark({ on, size = 22 }: { on: boolean; size?: number }) {
   )
 }
 
+/** Holding the + (or right click) opens the playlists; a tap is "La mia lista". */
+export const usePlaylistPress = (item: Movie | Series) => useLongPress(() => { closePreview(); choosePlaylists(item) })
+
 export function ListButton({ item }: { item: Movie | Series }) {
   const mine = inMyList(item)
   const title = mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'
-  return <button type="button" className="nx-round" title={title} aria-label={title} onClick={(e) => { e.stopPropagation(); haptic(); toggleMyList(item) }}><ListMark on={mine} /></button>
+  const press = usePlaylistPress(item)
+  return <button type="button" className="nx-round" title={title + ' (tieni premuto per le playlist)'} aria-label={title} {...press} onClick={(e) => { e.stopPropagation(); haptic(); toggleMyList(item) }}><ListMark on={mine} /></button>
 }
 
 /** An image that disappears if it can't be loaded, leaving what is under it. */
@@ -313,7 +317,7 @@ function ChannelPreview({ p }: { p: Extract<Preview, { kind: 'channel' }> }) {
 /** How far each row was scrolled, to find it again coming back. */
 const rowX = new Map<string, number>()
 
-export function Row({ id, title, onAll, children }: { id: string; title: string; onAll?: () => void; children: ReactNode[] }) {
+export function Row({ id, title, onAll, tool, children }: { id: string; title: string; onAll?: () => void; tool?: ReactNode; children: ReactNode[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ start: true, fits: true })
   // Only the cards on screen until the row is touched: scrolling the page brings in a row every few frames, and most go by unseen.
@@ -342,7 +346,7 @@ export function Row({ id, title, onAll, children }: { id: string; title: string;
   }
   return (
     <section className="nx-row" onPointerEnter={wake} onPointerDown={wake} onFocus={wake}>
-      <header><h2>{title}</h2>{onAll && <button type="button" className="nx-all" onClick={onAll}>Esplora tutti<Icon name="chevron_right" size={20} /></button>}</header>
+      <header><h2>{title}</h2>{tool}{onAll && <button type="button" className="nx-all" onClick={onAll}>Esplora tutti<Icon name="chevron_right" size={20} /></button>}</header>
       <div className="nx-track">
         <div ref={ref} className="nx-slider" onScroll={(e) => { rowX.set(id, e.currentTarget.scrollLeft); measure() }}>{all ? children : children.slice(0, 8)}</div>
         {!at.start && <button type="button" className="nx-arrow" style={{ left: 'calc(var(--pad) - 14px)' }} aria-label="Indietro" onClick={() => page(-1)}><Icon name="chevron_left" /></button>}

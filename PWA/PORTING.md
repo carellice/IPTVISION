@@ -88,6 +88,7 @@ account (`server/src/db.ts`), with the same shape the native apps already use.
 | positions | key, p, d, u | `positions.json` positions | done |
 | watched | key | `positions.json` watched | done |
 | last_episode | seriesId, episodeId, u | `positions.json` lastEpisode | done |
+| playlists, playlist_items | id, name, u; id, key, u | `positions.json` playlists | done |
 
 Server cache per IPTV account (`data/cache/<key>/`): provider JSON lists as they arrive (live 30 min,
 films and series 12 h), `xmltv.xml` (6 h) and its compact parse for the browser.

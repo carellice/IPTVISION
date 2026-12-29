@@ -235,7 +235,7 @@ internal sealed class RowView : Grid
     private readonly Tap? _prev, _next;
     private double _at;
 
-    public RowView(BrowseView v, string id, string title, List<CardBase> cards, Action? onAll = null)
+    public RowView(BrowseView v, string id, string title, List<CardBase> cards, Action? onAll = null, Action? onEdit = null)
     {
         (_v, _id, _cards, _w, _pad) = (v, id, cards, v.W, v.Pad);
         Background = Brushes.Transparent;
@@ -243,7 +243,7 @@ internal sealed class RowView : Grid
         var ch = cards[0].Height;
         _step = cw + Gap;
         _max = Math.Max(0, 2 * _pad + cards.Count * _step - Gap - _w);
-        var all = Header(v, title, onAll);
+        var all = Header(v, title, onAll, onEdit);
         Children.Add(all.Row);
 
         var clip = new Grid { Margin = new Thickness(0, 32 + HeaderHeight, 0, 0), Height = ch + 8, ClipToBounds = true, VerticalAlignment = VerticalAlignment.Top };
@@ -277,10 +277,11 @@ internal sealed class RowView : Grid
 
     public static double HeightFor(double card) => 32 + HeaderHeight + card + 8;
 
-    public static (StackPanel Row, Tap? All) Header(BrowseView v, string title, Action? onAll)
+    public static (StackPanel Row, Tap? All) Header(BrowseView v, string title, Action? onAll, Action? onEdit = null)
     {
         var h = new StackPanel { Orientation = Orientation.Horizontal, Height = 31, Margin = new Thickness(v.Pad, 32, v.Pad, 0), VerticalAlignment = VerticalAlignment.Top };
         h.Children.Add(Nx.T(title, 24, FontWeights.Medium, line: 31));
+        if (onEdit != null) h.Children.Add(new Tap(onEdit, "Modifica playlist " + title) { Width = 31, CornerRadius = new CornerRadius(16), Margin = new Thickness(6, 0, 0, 0), Hover = Nx.Glass, ToolTip = "Modifica playlist", Child = new Glyph("edit", 18, Nx.Text2) { HorizontalAlignment = HorizontalAlignment.Center } });
         if (onAll == null) return (h, null);
         var row = Nx.Row(0, Nx.T("Esplora tutti", 14, FontWeights.Medium, Nx.Accent), new Glyph("chevron_right", 20, Nx.Accent));
         foreach (FrameworkElement e in row.Children) e.VerticalAlignment = VerticalAlignment.Center;

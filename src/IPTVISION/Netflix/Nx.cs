@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using IPTVISION.Services;
 
 namespace IPTVISION.Netflix;
@@ -318,12 +319,13 @@ internal sealed class ListMark : FrameworkElement
     protected override HitTestResult? HitTestCore(PointHitTestParameters p) => null;
 }
 
-/// <summary>Un riquadro che si può premere: mouse, Invio e Spazio, col nome per i lettori dello schermo.</summary>
+/// <summary>Un riquadro che si può premere: mouse, Invio e Spazio, col nome per i lettori dello schermo. Con Hold anche tenendo premuto.</summary>
 internal sealed class Tap : Border
 {
     private static readonly Style Ring = FocusStyle(-4, 8);
     private Brush _normal = Brushes.Transparent;
     private bool _down;
+    private DispatcherTimer? _held;
 
     public Tap(Action click, string? name = null)
     {
@@ -336,16 +338,38 @@ internal sealed class Tap : Border
     }
 
     public Action Click { get; set; }
+    /// <summary>Tenendo premuto, col tasto destro o col tasto Menu: al posto del clic.</summary>
+    public Action? Hold { get; set; }
     public Brush Normal { get => _normal; set { _normal = value; if (!IsMouseOver) Background = value; } }
     public Brush? Hover { get; set; }
 
     protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); if (Hover != null) Background = Hover; }
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); _down = false; Background = _normal; }
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { base.OnMouseLeftButtonDown(e); _down = true; e.Handled = true; }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        _down = true;
+        e.Handled = true;
+        if (Hold == null) return;
+        _held?.Stop();
+        _held = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _held.Tick += (_, _) => { _held.Stop(); if (_down) { _down = false; Hold(); } };
+        _held.Start();
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (Hold == null) return;
+        e.Handled = true;
+        Hold();
+    }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
+        _held?.Stop();
         if (!_down) return;
         _down = false;
         e.Handled = true;
@@ -355,6 +379,7 @@ internal sealed class Tap : Border
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key == Key.Apps && Hold != null) { e.Handled = true; Hold(); return; }
         if (e.Key is not (Key.Enter or Key.Space) || e.OriginalSource != this) return;
         e.Handled = true;
         Click();

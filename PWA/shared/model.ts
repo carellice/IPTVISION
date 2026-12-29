@@ -89,6 +89,13 @@ export type CompactSeries = { categories: [string, string][]; items: [number, st
 
 /** Per account data kept on the server: the same shape as the native positions.json, plus favorites. */
 export type PositionEntry = { p: number; d: number; u: number }
+export type Playlist = {
+  name: string
+  /** When it was made: the order they are shown in. */
+  u: number
+  items: Record<string, number>
+}
+
 export type UserState = {
   revision: number
   favorites: number[]
@@ -97,6 +104,8 @@ export type UserState = {
   lastEpisode: Record<string, { id: string; u: number }>
   /** "La mia lista": films ("m:{id}") and series ("s:{id}") with when they were added. */
   myList: Record<string, number>
+  /** Playlists made by the user, by id: same keys as "La mia lista". Absent on servers before 2.52. */
+  playlists?: Record<string, Playlist>
   hideAdult: boolean
   /** Profiles of the account, with the names and pictures chosen on any device. */
   profiles?: { id: number; name: string; hasPin: boolean; pinLength?: number; avatar?: string }[]
@@ -116,5 +125,9 @@ export type Op =
   | { op: 'forgetSeries'; seriesId: number }
   | { op: 'favorite'; streamId: number; on: boolean }
   | { op: 'myList'; key: string; on: boolean }
+  /** Makes the playlist, or renames it. The id is chosen by the client. */
+  | { op: 'playlist'; id: string; name: string }
+  | { op: 'playlistDelete'; id: string }
+  | { op: 'playlistItem'; id: string; key: string; on: boolean }
   | { op: 'hideAdult'; on: boolean }
   | { op: 'tmdbKey'; key: string }

@@ -123,7 +123,7 @@ public sealed partial class MainViewModel
         var token = SettingsService.Unprotect(_settings.ProtectedPassword) ?? "";
         try
         {
-            if (await ServerApi.StateAsync(url, token, force ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
+            if (await ServerApi.StateAsync(url, token, force || !_settings.HomePlaylists ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
             ServerStatus = null;
             _ = CheckNewEpisodesAsync();
         }
@@ -138,6 +138,7 @@ public sealed partial class MainViewModel
     {
         if (_pendingOps.Count > 0) return; // prima partono le nostre
         _settings.HomeRevision = (int?)state["revision"] ?? -1;
+        _settings.HomePlaylists = state["playlists"] != null;
         // Nomi e immagini cambiati da un altro dispositivo.
         if (state["profiles"] != null) ShowProfiles(state);
         _settings.Favorites = (state["favorites"] as JsonArray)?.Select(n => (int?)n ?? 0).ToHashSet() ?? [];
@@ -280,6 +281,7 @@ public sealed partial class MainViewModel
         _settings.OwnServer = _settings.OwnUsername = _settings.OwnProtectedPassword = null;
         _settings.HomeServer = null;
         _settings.HomeRevision = -1;
+        _settings.HomePlaylists = false;
         _settings.LastStreamId = null;
         LoginServer = _settings.Server ?? "";
         LoginUsername = _settings.Username ?? "";

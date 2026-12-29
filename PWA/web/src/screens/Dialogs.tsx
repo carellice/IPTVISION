@@ -1,8 +1,84 @@
+import { useEffect, useState } from 'react'
+import type { Movie, Series } from '../../../shared/model.ts'
 import * as quiz from '../../../shared/quiz.ts'
-import { Artwork, Clickable, Dialog, Pill, Spinner } from '../components/ui.tsx'
-import { answerQuiz, app, nextQuizRound, openPick, quizResult, restartQuiz, useApp } from '../lib/app.ts'
+import { ActionButton, AlertDialog, Artwork, Clickable, Dialog, Icon, IconButton, Pill, Spinner, TextButton, TextField, toast } from '../components/ui.tsx'
+import {
+  MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, deletePlaylist, editPlaylist, inPlaylist, nextQuizRound, openPick, quizResult, renamePlaylist, restartQuiz, togglePlaylist, useApp,
+} from '../lib/app.ts'
+import { FormDialog } from './Profiles.tsx'
 
-// QuizDialog (ui/Quiz.kt).
+// QuizDialog (ui/Quiz.kt) and the playlists (ui/Playlists.kt).
+
+/** In which playlists a title goes, and the card to rename or delete one of them. */
+export function PlaylistDialogs() {
+  useApp()
+  const { playlistFor: item, playlistEdit: id } = app
+  const open = item != null || id != null
+  useEffect(() => {
+    if (!open) return
+    // Esc closes these and not the card of the title under them.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); back() } }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [open])
+  return (
+    <>
+      <FormDialog open={item != null} onClose={back} title="Aggiungi a una playlist">{item && <ChoosePlaylists item={item} />}</FormDialog>
+      <FormDialog open={id != null && id in app.playlists} onClose={back} title="Modifica playlist">{id && app.playlists[id] && <EditPlaylist key={id} id={id} />}</FormDialog>
+    </>
+  )
+}
+
+function ChoosePlaylists({ item }: { item: Movie | Series }) {
+  const [name, setName] = useState('')
+  const lists = Object.entries(app.playlists)
+  const make = () => { addToPlaylist(name, item); setName('') }
+  return (
+    <>
+      <div className="clamp2" style={{ color: 'var(--text2)', fontSize: 14, marginTop: -8 }}>{item.name}</div>
+      {lists.length > 0 && (
+        <div className="scroll" style={{ maxHeight: '40dvh', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {lists.map(([id, p]) => {
+            const on = inPlaylist(id, item)
+            return (
+              <div key={id} style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                <Clickable onClick={() => togglePlaylist(id, item)} title={`${on ? 'Togli da' : 'Aggiungi a'} ${p.name}`} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px' }}>
+                  <Icon name={on ? 'check_circle' : 'add'} size={22} color={on ? 'var(--accent)' : 'var(--text2)'} />
+                  <span className="ellipsis" style={{ color: 'var(--text)', fontSize: 15 }}>{p.name}</span>
+                </Clickable>
+                <IconButton icon="edit" size={20} color="var(--text2)" title={`Modifica playlist ${p.name}`} onClick={() => editPlaylist(id)} />
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <TextField value={name} onChange={(v) => setName(v.slice(0, MAX_PLAYLIST_NAME))} label="Nuova playlist" placeholder="Per esempio: Marvel, Horror…" autoComplete="off" onDone={make} autoFocus={lists.length === 0} />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        <TextButton text="Fatto" color="var(--text2)" onClick={back} />
+        <ActionButton text="Crea e aggiungi" icon="add" primary disabled={!name.trim()} onClick={make} />
+      </div>
+    </>
+  )
+}
+
+function EditPlaylist({ id }: { id: string }) {
+  const p = app.playlists[id]
+  const [name, setName] = useState(p.name)
+  const [removing, setRemoving] = useState(false)
+  const save = () => {
+    if (renamePlaylist(id, name)) back()
+    else toast(name.trim() ? 'Hai già una playlist con questo nome' : 'Scrivi un nome')
+  }
+  return (
+    <>
+      <TextField value={name} onChange={(v) => setName(v.slice(0, MAX_PLAYLIST_NAME))} label="Nome" autoComplete="off" onDone={save} />
+      <ActionButton text="Salva" primary onClick={save} style={{ width: '100%' }} />
+      <TextButton text="Elimina playlist" color="var(--danger)" onClick={() => setRemoving(true)} />
+      <AlertDialog open={removing} title={`Eliminare ${p.name}?`} text="I film e le serie restano nel catalogo e nella tua lista: va via solo la playlist." confirm="Elimina" confirmColor="var(--danger)"
+        onDismiss={() => setRemoving(false)} onConfirm={() => { back(); deletePlaylist(id) }} />
+    </>
+  )
+}
 
 const card = { borderRadius: 18, background: 'var(--panel)', padding: 20, display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: '100%' } as const
 

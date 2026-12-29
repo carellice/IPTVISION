@@ -8,7 +8,7 @@ import { Login } from './screens/Login.tsx'
 import { Home } from './screens/Home.tsx'
 import { MovieDetail, SeriesDetail } from './screens/Details.tsx'
 import { Player } from './screens/Player.tsx'
-import { QuizDialog } from './screens/Dialogs.tsx'
+import { PlaylistDialogs, QuizDialog } from './screens/Dialogs.tsx'
 import { ProfilePicker } from './screens/Profiles.tsx'
 
 type Session = { loggedIn: boolean; username: string | null; version: string; inviteRequired: boolean }
@@ -103,6 +103,7 @@ function Screens({ session, setSession }: { session: 'loading' | 'out' | 'in'; s
       </AnimatePresence>
       {s.kind === 'Player' && <Player />}
       <QuizDialog />
+      <PlaylistDialogs />
       <ProfilePicker />
       <ToastHost />
     </div>

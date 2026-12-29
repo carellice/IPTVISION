@@ -414,7 +414,13 @@ internal sealed partial class BrowseView : Grid
         return b;
     }
 
-    private Tap ListButton(ArtworkItem i) => Toggle(() => Vm.InMyList(i), "Aggiungi alla mia lista", "Togli dalla mia lista", () => Vm.ToggleMyList(i));
+    private Tap ListButton(ArtworkItem i)
+    {
+        const string more = " (tieni premuto per le playlist)";
+        var b = Toggle(() => Vm.InMyList(i), "Aggiungi alla mia lista" + more, "Togli dalla mia lista" + more, () => Vm.ToggleMyList(i));
+        b.Hold = () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, i); };
+        return b;
+    }
     private Tap FavButton(Channel c) => Toggle(() => c.IsFavorite, "Aggiungi ai preferiti", "Togli dai preferiti", () => Vm.ToggleFavoriteCommand.Execute(c));
 
     private static Grid Controls(params FrameworkElement?[] left)

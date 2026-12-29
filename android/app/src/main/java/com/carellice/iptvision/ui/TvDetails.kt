@@ -76,8 +76,8 @@ import com.carellice.iptvision.data.Tmdb
 
 // Le schede sulla TV: colonna di comandi a sinistra, scena a destra; episodi, titoli simili e guida in una lista a destra.
 
-/** Un comando della colonna a sinistra: apre una pagina ([page]) o fa qualcosa. */
-private class Act(val label: String, val icon: ImageVector?, val page: String? = null, val mark: Boolean? = null, val run: () -> Unit = {})
+/** Un comando della colonna a sinistra: apre una pagina ([page]) o fa qualcosa; [hold] con OK tenuto premuto. */
+private class Act(val label: String, val icon: ImageVector?, val page: String? = null, val mark: Boolean? = null, val hold: (() -> Unit)? = null, val run: () -> Unit = {})
 
 /** Una pagina con la lista a destra. [groups]: le voci a sinistra (stagioni), ognuna col suo elenco. */
 private class Side(val groups: List<Pair<String, String?>>, val start: Pair<Int, Int> = 0 to 0, val pitch: Dp = 142.dp, val empty: String, val items: (Int) -> List<Any>, val open: (Any) -> Unit)
@@ -107,7 +107,7 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
             Act(if (at > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow) { vm.playMovie(m) },
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) } else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it) { vm.toggleMyList(m) } },
+            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(m) }) { vm.toggleMyList(m) } },
             if (at > 0) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeMovieFromContinue(Entry(m, vm.movies?.items?.filter { it.variantKey == m.variantKey } ?: listOf(m))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -140,7 +140,7 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playEpisode(s, next!!, eps, fromStart = true) } else null,
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it) { vm.toggleMyList(s) } },
+            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(s) }) { vm.toggleMyList(s) } },
             if (vm.toContinue(s)) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -212,6 +212,7 @@ private fun TvPlate(
                         if (on) front.pad = Pad(
                             key = { k -> when (k) { Key.DirectionDown -> { at = (i + 1).coerceAtMost(acts.lastIndex); true }; Key.DirectionUp -> { at = (i - 1).coerceAtLeast(0); true }; else -> false } },
                             ok = { val a = acts[i]; if (a.page != null) page = a.page else a.run() },
+                            hold = acts[i].hold,
                         )
                     }
                     // Con molti comandi la colonna sale: spariscono prima cast e trama.
@@ -227,7 +228,7 @@ private fun TvPlate(
                         cast?.ifBlank { null }?.let { NxText("Cast: $it", 12, color = Nx.Soft, modifier = Modifier.padding(top = 9.dp)) }
                         if (progress != null) Row(Modifier.padding(top = 14.dp).width(372.dp), verticalAlignment = Alignment.CenterVertically) { ProgressLine(progress.first, Modifier.weight(1f)); HSpace(12.dp); NxText(progress.second, 12, 600, Nx.Soft) }
                         VSpace(18.dp)
-                        acts.forEachIndexed { n, a -> Line(a.label, null, a.icon, n == i, 372.dp, mark = a.mark) }
+                        acts.forEachIndexed { n, a -> Line(a.label, "tieni premuto: playlist".takeIf { n == i && a.hold != null }, a.icon, n == i, 372.dp, mark = a.mark) }
                     }
                 }
             }

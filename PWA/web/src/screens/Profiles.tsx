@@ -162,7 +162,7 @@ function PinDialog({ profile, onClose, onPin, title }: { profile: Profile | null
   )
 }
 
-function FormDialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+export function FormDialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Dialog open={open} onDismiss={onClose} width={420}>
       <div style={{ borderRadius: 12, background: 'var(--panel)', padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>

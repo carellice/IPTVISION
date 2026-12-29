@@ -157,6 +157,11 @@ public sealed partial class MainViewModel
         _movies.Cast<ArtworkItem>().Concat(_series).Where(i => _positions.InMyList(OwnKey(i)!))
             .OrderByDescending(i => _positions.MyListAddedAt(OwnKey(i)!)).Select(TitleOf).ToList();
 
+    /// <summary>I titoli di una playlist, dall'ultimo aggiunto: una volta sola anche se ci sono più versioni.</summary>
+    public IReadOnlyList<Title> PlaylistTitles(string id) => _positions.GetPlaylist(id)?.Items is not { Count: > 0 } items ? [] :
+        GroupVariants(_movies.Where(m => items.ContainsKey(m.Key))).Cast<ArtworkItem>().Concat(GroupVariants(_series.Where(s => items.ContainsKey(s.Key))))
+            .OrderByDescending(i => items[OwnKey(i)!]).Select(TitleOf).ToList();
+
     /// <summary>Le categorie con almeno un titolo o canale.</summary>
     public IReadOnlyList<Category> CategoriesOf(LibraryMode mode)
     {

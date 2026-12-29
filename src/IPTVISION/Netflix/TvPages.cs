@@ -146,6 +146,7 @@ internal sealed class TvShelves : TvPage
         _shelves = [];
         if (cont.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => cont));
         if (mine.Count > 0) _shelves.Add(new Shelf("mine", "La mia lista", () => mine));
+        foreach (var (id, name) in Vm.Playlists) if (Vm.PlaylistTitles(id) is { Count: > 0 } l) _shelves.Add(new Shelf("pl" + id, name, () => l));
         if (favs.Count > 0) _shelves.Add(new Shelf("fav", "I tuoi canali preferiti", () => favs));
         if (_shelves.Count > 0) return;
         loading = !Vm.HasChannels && !Vm.HasMovies && !Vm.HasSeries && (Vm.IsRefreshing || Vm.MoviesLoading);
@@ -253,7 +254,9 @@ internal sealed class TvShelves : TvPage
 
     public override void Hold()
     {
-        if (At(Row) is { } s && s.Items.ElementAtOrDefault(ColOf(s)) is Channel c) V.Open(c, ListOf(s, c));
+        if (At(Row) is not { } s) return;
+        if (s.Items.ElementAtOrDefault(ColOf(s)) is Channel c) V.Open(c, ListOf(s, c));
+        else if (_s == Section.MyList && s.Items.ElementAtOrDefault(ColOf(s)) is Title t) V.Playlists(t.Item);
     }
 
     /// <summary>I canali tra cui passa ▲▼ nel player: tutta la categoria, non solo i 40 della riga.</summary>

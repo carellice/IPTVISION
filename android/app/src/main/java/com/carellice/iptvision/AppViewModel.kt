@@ -25,6 +25,7 @@ import com.carellice.iptvision.data.groupVariants
 import com.carellice.iptvision.data.Episode
 import com.carellice.iptvision.data.Log
 import com.carellice.iptvision.data.Movie
+import com.carellice.iptvision.data.Playlist
 import com.carellice.iptvision.data.PositionStore
 import com.carellice.iptvision.data.AvatarGroup
 import com.carellice.iptvision.data.Profile
@@ -1000,6 +1001,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun setMyList(keys: List<String>, key: String, on: Boolean) {
         if (on) positions.setMyList(key, true) else keys.forEach { positions.setMyList(it, false) }
+        myListChanged()
+    }
+
+    private fun myListChanged() {
         myListVersion++
         // Salvare e rifare le righe della pagina sotto pesa: si aspetta che l'animazione del + sia finita.
         myListJob?.cancel()
@@ -1009,6 +1014,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             positionsVersion++
         }
     }
+
+    // ---------- Playlist: fatte dall'utente, a parte dalla "Mia lista" ----------
+
+    /** Il titolo da mettere nelle playlist: [keys] di tutte le versioni, [key] quella che si aggiunge. */
+    class PlaylistPick(val name: String, val keys: List<String>, val key: String)
+
+    /** Le finestre aperte: in quali playlist va un titolo, e la playlist (id) da rinominare o eliminare. */
+    var playlistPick by mutableStateOf<PlaylistPick?>(null)
+    var playlistEdit by mutableStateOf<String?>(null)
+
+    fun choosePlaylists(m: Movie) = choosePlaylists(PlaylistPick(m.name, movieKeys(m), m.key))
+    fun choosePlaylists(s: Series) = choosePlaylists(PlaylistPick(s.name, seriesKeys(s), s.key))
+    private fun choosePlaylists(p: PlaylistPick) {
+        if (settings.homeServer == null || settings.homePlaylists) { playlistPick = p; return }
+        notice = "Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte."
+        pullServer()
+    }
+
+    fun playlists(): List<Playlist> {
+        myListVersion; positionsVersion // letti per ridisegnare chi chiama
+        return positions.playlists()
+    }
+
+    fun togglePlaylist(p: Playlist, t: PlaylistPick) {
+        if (t.keys.any { it in p.items }) t.keys.forEach { positions.setPlaylistItem(p.id, it, false) } else positions.setPlaylistItem(p.id, t.key, true)
+        myListChanged()
+    }
+
+    private fun playlistNamed(name: String) = positions.playlists().firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /** Crea la playlist con dentro il titolo; se ce n'è già una con quel nome, il titolo va lì. */
+    fun addToPlaylist(rawName: String, t: PlaylistPick) {
+        val name = rawName.trim().ifEmpty { notice = "Scrivi un nome"; return }
+        val id = playlistNamed(name)?.id ?: ("p" + java.util.UUID.randomUUID().toString().take(18)).also { positions.setPlaylist(it, name) }
+        positions.setPlaylistItem(id, t.key, true)
+        myListChanged()
+    }
+
+    /** Falso, e lo dice, se il nome manca o è già di un'altra. */
+    fun renamePlaylist(id: String, rawName: String): Boolean {
+        val name = rawName.trim()
+        val taken = playlistNamed(name)?.let { it.id != id } == true
+        if (name.isEmpty() || taken) { notice = if (taken) "Hai già una playlist con questo nome" else "Scrivi un nome"; return false }
+        positions.setPlaylist(id, name)
+        myListChanged()
+        return true
+    }
+
+    fun deletePlaylist(id: String) { positions.deletePlaylist(id); myListChanged() }
 
     /** Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista". */
     private fun leaveMyListIfFinished(p: Playing?) {
@@ -1158,7 +1212,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val token = settings.password ?: return
         viewModelScope.launch {
             try {
-                ServerApi.state(url, token, if (force) null else settings.homeRevision)?.let(::applyServerState)
+                ServerApi.state(url, token, if (force || !settings.homePlaylists) null else settings.homeRevision)?.let(::applyServerState)
                 serverSyncedAt = System.currentTimeMillis()
                 serverError = null
                 checkNewEpisodes()
@@ -1174,6 +1228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         serverSyncedAt = System.currentTimeMillis()
         if (synchronized(pendingOps) { pendingOps.isNotEmpty() }) return // prima partono le nostre
         settings.homeRevision = o.optInt("revision", -1)
+        settings.homePlaylists = o.has("playlists")
         // Nomi e immagini cambiati da un altro dispositivo.
         if (o.has("profiles")) profiles = Profiles.from(o).list
         val favs = o.optJSONArray("favorites")

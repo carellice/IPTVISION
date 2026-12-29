@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS positions (key TEXT PRIMARY KEY NOT NULL, p INTEGER N
 CREATE TABLE IF NOT EXISTS watched (key TEXT PRIMARY KEY NOT NULL);
 CREATE TABLE IF NOT EXISTS last_episode (seriesId INTEGER PRIMARY KEY NOT NULL, episodeId TEXT NOT NULL, u INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS my_list (key TEXT PRIMARY KEY NOT NULL, u INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, u INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS playlist_items (id TEXT NOT NULL, key TEXT NOT NULL, u INTEGER NOT NULL, PRIMARY KEY (id, key));
 `
 
 // --- accounts: every account has its own database, picked per request -------------------------
@@ -214,6 +216,9 @@ export function state(): UserState {
   }
   const myList: UserState['myList'] = {}
   for (const r of pdb.prepare('SELECT key, u FROM my_list').all() as { key: string; u: number }[]) myList[r.key] = Number(r.u)
+  const playlists: NonNullable<UserState['playlists']> = {}
+  for (const r of pdb.prepare('SELECT id, name, u FROM playlists ORDER BY u').all() as { id: string; name: string; u: number }[]) playlists[r.id] = { name: r.name, u: Number(r.u), items: {} }
+  for (const r of pdb.prepare('SELECT id, key, u FROM playlist_items').all() as { id: string; key: string; u: number }[]) if (playlists[r.id]) playlists[r.id].items[r.key] = Number(r.u)
   const x = xtreamAccount()
   return {
     revision: revision(),
@@ -222,6 +227,7 @@ export function state(): UserState {
     watched: (pdb.prepare('SELECT key FROM watched').all() as { key: string }[]).map((r) => r.key),
     lastEpisode,
     myList,
+    playlists,
     // Acceso finché il profilo non lo spegne.
     hideAdult: getProfileMeta('hideAdult') !== '0',
     // Never set: absent, so a device with its own key sends it; removed: "" and every device drops it.
@@ -231,6 +237,8 @@ export function state(): UserState {
 }
 
 const validKey = (k: unknown): k is string => typeof k === 'string' && /^[mes]:[\w.-]{1,64}$/.test(k)
+const validId = (id: unknown): id is string => typeof id === 'string' && /^p[\w-]{1,40}$/.test(id)
+const playlistName = (n: unknown) => (typeof n === 'string' ? n.trim().slice(0, 40) : '')
 const validInt = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
 
 /** Applies the changes of a client in order, with the rules of the native PositionStore. */
@@ -270,6 +278,22 @@ export function applyOps(ops: Op[]) {
           if (o.on) pdb.prepare('INSERT OR IGNORE INTO my_list (key, u) VALUES (?, ?)').run(o.key, now)
           else pdb.prepare('DELETE FROM my_list WHERE key = ?').run(o.key)
           break
+        case 'playlist': {
+          const name = playlistName(o.name)
+          if (validId(o.id) && name) pdb.prepare('INSERT INTO playlists (id, name, u) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name').run(o.id, name, now)
+          break
+        }
+        case 'playlistDelete':
+          if (!validId(o.id)) break
+          pdb.prepare('DELETE FROM playlists WHERE id = ?').run(o.id)
+          pdb.prepare('DELETE FROM playlist_items WHERE id = ?').run(o.id)
+          break
+        case 'playlistItem':
+          if (!validId(o.id) || !validKey(o.key) || o.key.startsWith('e:')) break
+          // Deleted meanwhile from another device: it does not come back.
+          if (!o.on) pdb.prepare('DELETE FROM playlist_items WHERE id = ? AND key = ?').run(o.id, o.key)
+          else if (pdb.prepare('SELECT 1 FROM playlists WHERE id = ?').get(o.id)) pdb.prepare('INSERT OR IGNORE INTO playlist_items (id, key, u) VALUES (?, ?, ?)').run(o.id, o.key, now)
+          break
         case 'hideAdult':
           setProfileMeta('hideAdult', o.on ? '1' : '0')
           break
@@ -293,6 +317,7 @@ export function importNative(input: {
   watched?: unknown
   lastEpisode?: unknown
   myList?: unknown
+  playlists?: unknown
 }) {
   transaction(() => {
     if (Array.isArray(input.favorites)) {
@@ -325,6 +350,22 @@ export function importNative(input: {
     if (input.myList && typeof input.myList === 'object') {
       for (const [k, u] of Object.entries(input.myList as Record<string, unknown>)) {
         if (validKey(k) && !k.startsWith('e:')) pdb.prepare('INSERT OR IGNORE INTO my_list (key, u) VALUES (?, ?)').run(k, validInt(u) ? u : Date.now())
+      }
+    }
+    if (input.playlists && typeof input.playlists === 'object') {
+      const known = pdb.prepare('SELECT id, name FROM playlists').all() as { id: string; name: string }[]
+      for (const [id, l] of Object.entries(input.playlists as Record<string, { name?: unknown; u?: unknown; items?: unknown }>)) {
+        const name = playlistName(l?.name)
+        if (!validId(id) || !name) continue
+        // One with the same name is already there: the titles go into that one.
+        let to = known.find((x) => x.id === id || x.name.toLowerCase() === name.toLowerCase())
+        if (!to) {
+          known.push(to = { id, name })
+          pdb.prepare('INSERT INTO playlists (id, name, u) VALUES (?, ?, ?)').run(id, name, validInt(l.u) ? l.u : Date.now())
+        }
+        for (const [k, u] of Object.entries((l.items ?? {}) as Record<string, unknown>)) {
+          if (validKey(k) && !k.startsWith('e:')) pdb.prepare('INSERT OR IGNORE INTO playlist_items (id, key, u) VALUES (?, ?, ?)').run(to.id, k, validInt(u) ? u : Date.now())
+        }
       }
     }
   })

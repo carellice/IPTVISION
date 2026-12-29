@@ -134,9 +134,9 @@ private fun Action(icon: ImageVector, text: String, onClick: () -> Unit) = Colum
 
 /** + e spunta. Legge lo stato qui dentro ([on]): al tocco si ridisegna solo il segno, non la scheda. */
 @Composable
-private fun MarkAction(text: String, on: () -> Boolean, onClick: () -> Unit) {
+private fun MarkAction(text: String, on: () -> Boolean, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val now = on()
-    Column(Modifier.width(96.dp).tap(haptic = FirmHaptic, onClick = onClick).semantics { stateDescription = if (now) "Aggiunto" else "Non aggiunto" }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(96.dp).tap(onLong, FirmHaptic, onClick = onClick).semantics { stateDescription = if (now) "Aggiunto" else "Non aggiunto" }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ListMark(now, 28.dp); VSpace(5.dp); NxText(text, 11, color = C.Text2)
     }
 }
@@ -186,7 +186,7 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
                 (info?.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 12, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast, "Regia di" to info?.director)
                 Row {
-                    MarkAction("La mia lista", { vm.inMyList(m) }) { vm.toggleMyList(m) }
+                    MarkAction("La mia lista", { vm.inMyList(m) }, { vm.choosePlaylists(m) }) { vm.toggleMyList(m) }
                     if (resume > 0) Action(Icons.Default.Replay, "Dall'inizio") { vm.playMovie(m, fromStart = true) }
                     Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(m) }
                 }
@@ -243,7 +243,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 (next?.plot?.ifBlank { null } ?: info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast)
                 Row {
-                    MarkAction("La mia lista", { vm.inMyList(s) }) { vm.toggleMyList(s) }
+                    MarkAction("La mia lista", { vm.inMyList(s) }, { vm.choosePlaylists(s) }) { vm.toggleMyList(s) }
                     Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
                     val missing = shown.filter { vm.downloads.get(it.key) == null }
                     if (missing.isNotEmpty()) Action(Icons.Outlined.FileDownload, "Scarica stagione") { missing.forEach { vm.downloadEpisode(s, it) } }

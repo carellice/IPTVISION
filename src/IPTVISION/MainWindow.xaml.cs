@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         PlayerHost.Children.Add(_player);
         _tvPlayer = new TvPlayer(vm, _player, LeavePlayer);
         PlayerHost.Children.Add(_tvPlayer);
-        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings };
+        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings, Playlists = i => PlaylistDialogs.Choose(vm, _dialogs, i) };
         _tvGate = new TvGate(vm);
         _avatars = new AvatarView(vm);
         foreach (var (view, z) in new (UIElement, int)[] { (_tv, 50), (_tvGate, 61) })

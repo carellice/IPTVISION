@@ -100,6 +100,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getInt("homeRevision", -1)
         set(v) = p.edit().putInt("homeRevision", v).apply()
 
+    /** Il server di casa conserva le playlist: falso finché non si aggiorna, di notte da solo. */
+    var homePlaylists: Boolean
+        get() = p.getBoolean("homePlaylists", false)
+        set(v) = p.edit().putBoolean("homePlaylists", v).apply()
+
     /** L'account IPTV del dispositivo prima di collegare il server: torna quando lo si scollega. */
     fun stashOwnAccount() {
         p.edit().putString("own_server", server).putString("own_username", username).putString("own_password", password).apply()
@@ -108,7 +113,7 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     fun restoreOwnAccount() {
         p.edit().putString("server", p.getString("own_server", null)).putString("username", p.getString("own_username", null))
             .putString("password", p.getString("own_password", null)).remove("own_server").remove("own_username").remove("own_password")
-            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").apply()
+            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").remove("homePlaylists").apply()
     }
 
     // ---------- Liste IPTV salvate ----------
@@ -161,9 +166,12 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     }
 }
 
+/** Una playlist fatta dall'utente. [at]: quando è nata, l'ordine in cui si mostrano; [items]: come la "Mia lista". */
+data class Playlist(val id: String, val name: String, val at: Long, val items: Map<String, Long>)
+
 /**
  * Ricorda dove si è arrivati in film ed episodi, quali sono stati visti, l'ultimo episodio
- * aperto di ogni serie e la "Mia lista". Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
+ * aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
  */
 class PositionStore(private val file: File) {
     data class Entry(val positionMs: Long, val durationMs: Long, val updatedAt: Long)
@@ -176,6 +184,7 @@ class PositionStore(private val file: File) {
     private val lastEpisode = HashMap<Int, Pair<String, Long>>()
     /** La "Mia lista": film ("m:") e serie ("s:") con il momento in cui sono stati aggiunti. */
     private val myList = HashMap<String, Long>()
+    private val playlists = HashMap<String, Playlist>()
     private var dirty = false
     private var lastSave = 0L
 
@@ -196,7 +205,7 @@ class PositionStore(private val file: File) {
                         k.toIntOrNull()?.let { id -> lastEpisode[id] = e.getString("id") to e.getLong("u") }
                     }
                 }
-                readMyList(o)
+                readLists(o)
             }
         } catch (e: Exception) {
             Log.w("Posizioni di ripresa illeggibili", e)
@@ -295,11 +304,52 @@ class PositionStore(private val file: File) {
         onChange?.invoke(JSONObject().put("op", "myList").put("key", key).put("on", on))
     }
 
-    private fun readMyList(o: JSONObject) {
-        o.optJSONObject("myList")?.let { ml -> ml.keys().forEach { k -> myList[k] = ml.getLong(k) } }
+    /** Le playlist, nell'ordine in cui sono state fatte. */
+    @Synchronized
+    fun playlists(): List<Playlist> = playlists.values.sortedBy { it.at }
+
+    /** Crea la playlist, o le cambia nome. */
+    @Synchronized
+    fun setPlaylist(id: String, name: String) {
+        playlists[id] = playlists[id]?.copy(name = name) ?: Playlist(id, name, System.currentTimeMillis(), emptyMap())
+        dirty = true
+        onChange?.invoke(JSONObject().put("op", "playlist").put("id", id).put("name", name))
     }
 
-    private fun myListJson() = JSONObject().apply { myList.forEach { (k, u) -> put(k, u) } }
+    @Synchronized
+    fun deletePlaylist(id: String) {
+        if (playlists.remove(id) == null) return
+        dirty = true
+        onChange?.invoke(JSONObject().put("op", "playlistDelete").put("id", id))
+    }
+
+    @Synchronized
+    fun setPlaylistItem(id: String, key: String, on: Boolean) {
+        val p = playlists[id] ?: return
+        if (on == key in p.items) return
+        playlists[id] = p.copy(items = if (on) p.items + (key to System.currentTimeMillis()) else p.items - key)
+        dirty = true
+        onChange?.invoke(JSONObject().put("op", "playlistItem").put("id", id).put("key", key).put("on", on))
+    }
+
+    /** "Mia lista" e playlist. Un server di casa di prima delle playlist non le manda: restano quelle che ci sono. */
+    private fun readLists(o: JSONObject) {
+        o.optJSONObject("myList")?.let { ml -> ml.keys().forEach { k -> myList[k] = ml.getLong(k) } }
+        val ps = o.optJSONObject("playlists") ?: return
+        playlists.clear()
+        ps.keys().forEach { id ->
+            val p = ps.getJSONObject(id)
+            val items = p.getJSONObject("items")
+            playlists[id] = Playlist(id, p.getString("name"), p.getLong("u"), items.keys().asSequence().associateWith { items.getLong(it) })
+        }
+    }
+
+    private fun JSONObject.putLists() {
+        put("myList", JSONObject().apply { myList.forEach { (k, u) -> put(k, u) } })
+        put("playlists", JSONObject().apply {
+            playlists.values.forEach { p -> put(p.id, JSONObject().put("name", p.name).put("u", p.at).put("items", JSONObject().apply { p.items.forEach { (k, u) -> put(k, u) } })) }
+        })
+    }
 
     /** Tutto il contenuto, nel formato di positions.json (e di GET /api/state del server di casa). */
     @Synchronized
@@ -311,7 +361,7 @@ class PositionStore(private val file: File) {
         put("lastEpisode", JSONObject().apply {
             lastEpisode.forEach { (k, v) -> put(k.toString(), JSONObject().put("id", v.first).put("u", v.second)) }
         })
-        put("myList", myListJson())
+        putLists()
     }
 
     /** Sostituisce tutto con i dati del server di casa (stesso formato di positions.json). */
@@ -325,7 +375,7 @@ class PositionStore(private val file: File) {
         o.optJSONObject("lastEpisode")?.let { le ->
             le.keys().forEach { k -> val e = le.getJSONObject(k); k.toIntOrNull()?.let { id -> lastEpisode[id] = e.getString("id") to e.getLong("u") } }
         }
-        readMyList(o)
+        readLists(o)
         dirty = true
         save(force = true)
     }
@@ -346,7 +396,7 @@ class PositionStore(private val file: File) {
             o.put("lastEpisode", JSONObject().apply {
                 lastEpisode.forEach { (k, v) -> put(k.toString(), JSONObject().put("id", v.first).put("u", v.second)) }
             })
-            o.put("myList", myListJson())
+            o.putLists()
             writeAtomic(file, o.toString())
             dirty = false
             lastSave = System.currentTimeMillis()

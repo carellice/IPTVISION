@@ -41,6 +41,8 @@ internal sealed class TvView : Grid
     public MainViewModel Vm { get; }
     /// <summary>Le impostazioni già pronte in XAML, le stesse della modalità normale.</summary>
     public required FrameworkElement SettingsPage { get; init; }
+    /// <summary>Apre la scelta delle playlist per un titolo.</summary>
+    public required Action<ArtworkItem> Playlists { get; init; }
 
     public TvView(MainViewModel vm, Action exit, Action close, Action voice)
     {

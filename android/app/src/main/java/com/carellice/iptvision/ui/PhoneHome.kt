@@ -161,6 +161,7 @@ import com.carellice.iptvision.MYLIST_ID
 import com.carellice.iptvision.Screen
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Channel
+import com.carellice.iptvision.data.Playlist
 import com.carellice.iptvision.data.Tmdb
 import com.carellice.iptvision.data.groupVariants
 import kotlin.math.roundToInt
@@ -241,10 +242,10 @@ internal fun NxIcon(icon: ImageVector, desc: String, size: Dp = 26.dp, tint: Col
 
 /** Pulsante a tutta larghezza: avorio il principale, vetro o grigio caldo gli altri. */
 @Composable
-internal fun NxButton(text: String, icon: ImageVector?, white: Boolean, modifier: Modifier = Modifier, fill: Color = Nx.Glass, mark: Boolean? = null, onClick: () -> Unit) {
+internal fun NxButton(text: String, icon: ImageVector?, white: Boolean, modifier: Modifier = Modifier, fill: Color = Nx.Glass, mark: Boolean? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val on = if (white) Color.Black else C.Text
     Row(
-        modifier.height(if (wide) 40.dp else 48.dp).clip(RoundedCornerShape(4.dp)).tap(haptic = if (mark != null) FirmHaptic else HapticFeedbackType.ContextClick, onClick = onClick).background(if (white) C.Text else fill).padding(horizontal = 14.dp),
+        modifier.height(if (wide) 40.dp else 48.dp).clip(RoundedCornerShape(4.dp)).tap(onLong, if (mark != null) FirmHaptic else HapticFeedbackType.ContextClick, onClick = onClick).background(if (white) C.Text else fill).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (mark != null) { ListMark(mark, 26.dp, on); HSpace(6.dp) }
@@ -461,17 +462,18 @@ internal fun DropChip(label: String, items: List<Pair<String, String>>, onPick: 
 // ---------- Righe e riquadri ----------
 
 @Composable
-internal fun NxRow(title: String, onAll: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
+internal fun NxRow(title: String, onAll: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
     Column(Modifier.padding(top = 16.dp)) {
-        RowTitle(title, onAll)
+        RowTitle(title, onAll, onEdit)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = edge), content = content)
     }
 }
 
 @Composable
-private fun RowTitle(title: String, onAll: (() -> Unit)? = null) {
+private fun RowTitle(title: String, onAll: (() -> Unit)? = null, onEdit: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = edge, end = 6.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         NxText(title, 18, 600, modifier = Modifier.weight(1f), lineHeight = 1.5f)
+        if (onEdit != null) NxIcon(Icons.Outlined.Edit, "Modifica playlist $title", 20.dp, onClick = onEdit)
         if (onAll != null) Row(Modifier.tap(onClick = onAll).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             NxText("Vedi tutto", 16, 600)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Text, modifier = Modifier.size(28.dp))
@@ -544,6 +546,7 @@ internal fun AppViewModel.playNow(t: Title) {
 
 internal fun AppViewModel.inMyList(t: Title) = if (t.movie != null) inMyList(t.movie.item) else inMyList(t.show!!.item)
 internal fun AppViewModel.toggleMyList(t: Title) = if (t.movie != null) toggleMyList(t.movie.item) else toggleMyList(t.show!!.item)
+internal fun AppViewModel.choosePlaylists(t: Title) = if (t.movie != null) choosePlaylists(t.movie.item) else choosePlaylists(t.show!!.item)
 
 internal fun AppViewModel.continueTitles(): List<Title> {
     val m = moviesFor(CONTINUE_ID).map { e -> e.title() to e.variants.maxOf { positions.updatedAt(it.key) ?: 0L } }
@@ -555,6 +558,11 @@ internal fun AppViewModel.listTitles(): List<Title> {
     val order = positions.myList().withIndex().associate { it.value to it.index }
     return (moviesFor(MYLIST_ID).map { it.title() } + seriesFor(MYLIST_ID).map { it.title() }).sortedBy { order[it.key] ?: Int.MAX_VALUE }
 }
+
+/** Film e serie della playlist, dall'ultimo aggiunto: una volta sola anche se ci sono più versioni. */
+internal fun AppViewModel.titlesIn(p: Playlist): List<Title> =
+    (groupVariants(movies?.items.orEmpty().filter { it.key in p.items }) { it.variantKey }.map { it.title() } +
+        groupVariants(series?.items.orEmpty().filter { it.key in p.items }) { it.variantKey }.map { it.title() }).sortedByDescending { p.items[it.key] }
 
 @Composable
 private fun rememberRecent(movies: Library<com.carellice.iptvision.data.Movie>?): List<Title> = remember(movies) {
@@ -723,7 +731,7 @@ private fun TitleHero(vm: AppViewModel, kind: Tmdb.Kind?, charts: List<Pair<Tmdb
     val mine = vm.inMyList(t)
     if (wide) {
         HeroFrame(onClick = { vm.openTitle(t) }) {
-            if (ready || tm == null) WideHero(t, tm, art, rank, mine, { vm.playNow(t) }) { vm.toggleMyList(t) }
+            if (ready || tm == null) WideHero(t, tm, art, rank, mine, { vm.playNow(t) }, { vm.choosePlaylists(t) }) { vm.toggleMyList(t) }
         }
         return
     }
@@ -737,14 +745,14 @@ private fun TitleHero(vm: AppViewModel, kind: Tmdb.Kind?, charts: List<Pair<Tmdb
             VSpace(12.dp)
             NxButton(if (t.isMovie) "Riproduci film" else "Riproduci serie", Icons.Default.PlayArrow, true, Modifier.fillMaxWidth()) { vm.playNow(t) }
             VSpace(8.dp)
-            NxButton("La mia lista", null, false, Modifier.fillMaxWidth(), mark = mine) { vm.toggleMyList(t) }
+            NxButton("La mia lista", null, false, Modifier.fillMaxWidth(), mark = mine, onLong = { vm.choosePlaylists(t) }) { vm.toggleMyList(t) }
         }
     }
 }
 
 /** Il titolo grande del tablet: scena in orizzontale, a sinistra logo, trama e pulsanti. */
 @Composable
-private fun BoxScope.WideHero(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?, rank: Int, mine: Boolean, onPlay: () -> Unit, onList: () -> Unit) {
+private fun BoxScope.WideHero(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?, rank: Int, mine: Boolean, onPlay: () -> Unit, onPlaylists: () -> Unit, onList: () -> Unit) {
     Artwork(Tmdb.img(tm?.backdrop, "w1280") ?: t.poster, "", Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC050505), 0.55f to Color.Transparent)))
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99050505))))
@@ -758,7 +766,7 @@ private fun BoxScope.WideHero(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?, rank: In
         VSpace(14.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NxButton("Riproduci", Icons.Default.PlayArrow, true, Modifier.width(150.dp), onClick = onPlay)
-            NxButton("La mia lista", null, false, Modifier.width(150.dp), mark = mine, onClick = onList)
+            NxButton("La mia lista", null, false, Modifier.width(150.dp), mark = mine, onLong = onPlaylists, onClick = onList)
         }
     }
 }
@@ -1098,6 +1106,7 @@ private fun TipRow(vm: AppViewModel, t: Title) {
 private fun MyPage(vm: AppViewModel) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
+    val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) } }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
     var menu by remember { mutableStateOf<Title?>(null) }
     var sheet by remember { mutableStateOf(false) }
@@ -1128,8 +1137,16 @@ private fun MyPage(vm: AppViewModel) {
         if (vm.movies == null && vm.series == null) { items(2) { SkeletonRow() }; return@NxPage }
         if (cont.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } } }
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
+        playlists.forEach { (p, l) ->
+            item("pl:" + p.id) {
+                NxRow(p.name, onEdit = { vm.playlistEdit = p.id }) {
+                    if (l.isEmpty()) item { NxText("Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.", 14, color = C.Text2, lines = 2) }
+                    items(l, key = { it.key }) { t -> PosterCard(vm, t, Modifier.animateItem().width(posterW), onLong = { vm.choosePlaylists(t) }) }
+                }
+            }
+        }
         item("mine") { Box(Modifier.padding(top = 16.dp)) { RowTitle("La mia lista") } }
-        if (mine.isEmpty()) item { NxText("Aggiungi film e serie con + dalla loro scheda.", 14, color = C.Text2, lines = 2, modifier = Modifier.padding(horizontal = edge)) }
+        if (mine.isEmpty()) item { NxText("Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.", 14, color = C.Text2, lines = 2, modifier = Modifier.padding(horizontal = edge)) }
         items(mine.chunked(cols), key = { it.first().key }) { Box(Modifier.animateItem()) { PosterLine(vm, it, cols) } }
     }
     menu?.let { TitleSheet(vm, it) { menu = null } }

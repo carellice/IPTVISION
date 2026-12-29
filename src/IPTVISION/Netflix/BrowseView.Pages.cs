@@ -120,8 +120,8 @@ internal sealed partial class BrowseView
 
     private static string Sig(IEnumerable<Title> l) => string.Join(',', l.Select(t => t.Key + (t.Card != null ? "+" : "") + (int)(t.Progress * 100)));
 
-    private Block RowOf(string id, string title, IReadOnlyList<Title> titles, Func<Title, CardBase> card, Action? all = null) =>
-        new($"{id}|{title}|{Sig(titles)}", RowView.HeightFor(Math.Round(CardW * .5625)), () => new RowView(this, Vm.Section + ":" + id, title, titles.Select(card).ToList(), all));
+    private Block RowOf(string id, string title, IReadOnlyList<Title> titles, Func<Title, CardBase> card, Action? all = null, Action? edit = null) =>
+        new($"{id}|{title}|{Sig(titles)}", RowView.HeightFor(Math.Round(CardW * .5625)), () => new RowView(this, Vm.Section + ":" + id, title, titles.Select(card).ToList(), all, edit));
 
     private Block TopRow(string id, string title, IReadOnlyList<Title> titles) =>
         new($"{id}|{title}|{Sig(titles)}", RowView.HeightFor(Math.Round(CardW * 5 / 7)), () => new RowView(this, Vm.Section + ":" + id, title, titles.Take(10).Select((t, i) => (CardBase)new RankCard(this, t, i + 1, CardW)).ToList()));
@@ -143,9 +143,9 @@ internal sealed partial class BrowseView
 
     private Block Note(string text, Brush? color = null) => new("note|" + text, double.NaN, () => Nx.T(text, 14, color: color ?? Nx.Text2, clamp: 0, margin: new Thickness(Pad, 20, Pad, 0)));
 
-    private Block Heading(string text, double margin = 32) => new("head|" + text, margin + RowView.HeaderHeight + 4, () =>
+    private Block Heading(string text, double margin = 32, Action? edit = null) => new("head|" + text, margin + RowView.HeaderHeight + 4, () =>
     {
-        var h = RowView.Header(this, text, null).Row;
+        var h = RowView.Header(this, text, null, edit).Row;
         h.Margin = new Thickness(Pad, margin, Pad, 0);
         return h;
     });
@@ -437,9 +437,16 @@ internal sealed partial class BrowseView
         var blocks = new List<Block>();
         if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         else blocks.AddRange([Heading("Continua a guardare"), Nothing("history", "Riprendi da dove hai lasciato.")]);
+        foreach (var (id, name) in Vm.Playlists)
+        {
+            void Edit() => PlaylistDialogs.Edit(Vm, _dialogs, id);
+            var titles = Vm.PlaylistTitles(id);
+            if (titles.Count > 0) blocks.Add(RowOf("pl" + id, name, titles, t => new TitleCard(this, t, CardW, onRemove: () => _dialogs.Alert($"Rimuovere da {name}?", t.Name, "Rimuovi", Nx.Danger, () => Vm.TogglePlaylist(id, t.Item))), edit: Edit));
+            else blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.")]);
+        }
         blocks.Add(Heading("La mia lista"));
         if (mine.Count > 0) blocks.AddRange(Grid("mine", mine, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
-        else blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda."));
+        else blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist."));
         return blocks;
     }
 

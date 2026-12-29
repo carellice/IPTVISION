@@ -42,6 +42,7 @@ import com.carellice.iptvision.ui.PhoneShell
 import com.carellice.iptvision.ui.PlayerScreen
 import com.carellice.iptvision.ui.TvPlayer
 import com.carellice.iptvision.ui.TvShell
+import com.carellice.iptvision.ui.PlaylistDialogs
 import com.carellice.iptvision.ui.QuizDialog
 import com.carellice.iptvision.ui.ServerDialog
 import com.carellice.iptvision.ui.ServerDownDialog
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         else -> shell.SaveableStateProvider("shell") { if (vm.isTv) TvShell(vm, startVoice) else PhoneShell(vm, startVoice) }
                     }
                     QuizDialog(vm)
+                    PlaylistDialogs(vm)
                     ServerDialog(vm)
                     ProfilePicker(vm)
                     ServerDownDialog(vm)

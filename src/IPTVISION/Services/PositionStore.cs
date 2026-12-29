@@ -7,7 +7,7 @@ namespace IPTVISION.Services;
 
 /// <summary>
 /// Ricorda dove si è arrivati in film ed episodi, quali sono stati visti
-/// l'ultimo episodio aperto di ogni serie e la "Mia lista". Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
+/// l'ultimo episodio aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
 /// </summary>
 public sealed class PositionStore
 {
@@ -17,6 +17,9 @@ public sealed class PositionStore
     public sealed record Entry(long PositionMs, long DurationMs, DateTimeOffset UpdatedAt);
     public sealed record LastEpisodeEntry(string EpisodeId, DateTimeOffset UpdatedAt);
 
+    /// <summary>Una playlist fatta dall'utente. CreatedAt è l'ordine in cui si mostrano; Items è come la "Mia lista".</summary>
+    public sealed record Playlist(string Name, DateTimeOffset CreatedAt, Dictionary<string, DateTimeOffset> Items);
+
     private sealed class FileModel
     {
         public Dictionary<string, Entry> Positions { get; set; } = [];
@@ -24,6 +27,7 @@ public sealed class PositionStore
         public Dictionary<int, LastEpisodeEntry> LastEpisode { get; set; } = [];
         /// <summary>La "Mia lista": film ("m:") e serie ("s:") con il momento in cui sono stati aggiunti.</summary>
         public Dictionary<string, DateTimeOffset> MyList { get; set; } = [];
+        public Dictionary<string, Playlist> Playlists { get; set; } = [];
     }
 
     /// <summary>Ogni modifica, nel formato delle operazioni del server di casa (POST /api/ops).</summary>
@@ -143,6 +147,33 @@ public sealed class PositionStore
         Changed?.Invoke(new JsonObject { ["op"] = "myList", ["key"] = key, ["on"] = on });
     }
 
+    /// <summary>Le playlist col loro id, nell'ordine in cui sono state fatte.</summary>
+    public IEnumerable<KeyValuePair<string, Playlist>> Playlists => _data.Playlists.OrderBy(p => p.Value.CreatedAt);
+
+    public Playlist? GetPlaylist(string id) => _data.Playlists.GetValueOrDefault(id);
+
+    /// <summary>Crea la playlist, o le cambia nome.</summary>
+    public void SetPlaylist(string id, string name)
+    {
+        _data.Playlists[id] = GetPlaylist(id) is { } p ? p with { Name = name } : new Playlist(name, DateTimeOffset.Now, []);
+        _dirty = true;
+        Changed?.Invoke(new JsonObject { ["op"] = "playlist", ["id"] = id, ["name"] = name });
+    }
+
+    public void DeletePlaylist(string id)
+    {
+        if (!_data.Playlists.Remove(id)) return;
+        _dirty = true;
+        Changed?.Invoke(new JsonObject { ["op"] = "playlistDelete", ["id"] = id });
+    }
+
+    public void SetPlaylistItem(string id, string key, bool on)
+    {
+        if (GetPlaylist(id) is not { } p || !(on ? p.Items.TryAdd(key, DateTimeOffset.Now) : p.Items.Remove(key))) return;
+        _dirty = true;
+        Changed?.Invoke(new JsonObject { ["op"] = "playlistItem", ["id"] = id, ["key"] = key, ["on"] = on });
+    }
+
     /// <summary>Tutto il contenuto nel formato di positions.json delle app Android e TV (e del server di casa).</summary>
     public JsonObject ToServerJson()
     {
@@ -152,14 +183,14 @@ public sealed class PositionStore
         var last = new JsonObject();
         foreach (var (k, e) in _data.LastEpisode)
             last[k.ToString()] = new JsonObject { ["id"] = e.EpisodeId, ["u"] = e.UpdatedAt.ToUnixTimeMilliseconds() };
-        var myList = new JsonObject();
-        foreach (var (k, u) in _data.MyList) myList[k] = u.ToUnixTimeMilliseconds();
+        static JsonObject Times(Dictionary<string, DateTimeOffset> items) => new(items.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)i.Value.ToUnixTimeMilliseconds())));
         return new JsonObject
         {
             ["positions"] = positions,
             ["watched"] = new JsonArray(_data.Watched.Select(w => (JsonNode)w).ToArray()),
             ["lastEpisode"] = last,
-            ["myList"] = myList,
+            ["myList"] = Times(_data.MyList),
+            ["playlists"] = new JsonObject(_data.Playlists.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)new JsonObject { ["name"] = p.Value.Name, ["u"] = p.Value.CreatedAt.ToUnixTimeMilliseconds(), ["items"] = Times(p.Value.Items) }))),
         };
     }
 
@@ -177,9 +208,10 @@ public sealed class PositionStore
             foreach (var (k, v) in le)
                 if (int.TryParse(k, out var id) && v is JsonObject e && (string?)e["id"] is { } ep)
                     data.LastEpisode[id] = new LastEpisodeEntry(ep, DateTimeOffset.FromUnixTimeMilliseconds((long?)e["u"] ?? 0));
-        if (o["myList"] is JsonObject ml)
-            foreach (var (k, v) in ml)
-                data.MyList[k] = DateTimeOffset.FromUnixTimeMilliseconds((long?)v ?? 0);
+        static Dictionary<string, DateTimeOffset> Times(JsonNode? n) => (n as JsonObject)?.ToDictionary(i => i.Key, i => DateTimeOffset.FromUnixTimeMilliseconds((long?)i.Value ?? 0)) ?? [];
+        data.MyList = Times(o["myList"]);
+        // Un server di casa di prima delle playlist non le manda: restano quelle che ci sono.
+        data.Playlists = (o["playlists"] as JsonObject)?.ToDictionary(p => p.Key, p => new Playlist((string?)p.Value!["name"] ?? "", DateTimeOffset.FromUnixTimeMilliseconds((long?)p.Value["u"] ?? 0), Times(p.Value["items"]))) ?? _data.Playlists;
         _data = data;
         _dirty = true;
         Save(force: true);

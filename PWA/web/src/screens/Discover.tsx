@@ -1,12 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Movie, Series } from '../../../shared/model.ts'
 import { groupVariants } from '../../../shared/text.ts'
-import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, watchedAt } from '../components/cards.tsx'
+import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, usePlaylistPress, watchedAt } from '../components/cards.tsx'
 import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
 import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  type CategoryKind, app, closeCategory, inMyList, moviesFor, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, setCategoryKind, toggleMyList, useApp,
+  type CategoryKind, app, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, seriesIn, setCategoryKind, toggleMyList, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
 import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
@@ -70,15 +70,17 @@ function Page({ section, hero, ready = true, children }: { section: Section; her
   return <div ref={ref} data-page className={'nx-page' + (hero ? ' hero' : '')} onScroll={(e) => { if (e.target === e.currentTarget && done.current) pageScroll.set(section, e.currentTarget.scrollTop) }}>{children}</div>
 }
 
-type Removing = { t: Title; from: 'continue' | 'list' }
+type Removing = { t: Title; from: 'continue' | 'list'; playlist?: undefined } | { t: Title; playlist: string }
 function RemoveDialog({ r, close }: { r: Removing | null; close: () => void }) {
+  const list = r?.playlist !== undefined ? app.playlists[r.playlist]?.name : r?.from === 'list' ? 'La mia lista' : 'Continua a guardare'
   return (
-    <AlertDialog open={r != null} title={r?.from === 'list' ? 'Rimuovere dalla mia lista?' : 'Rimuovere da Continua a guardare?'}
+    <AlertDialog open={r != null} title={r?.playlist === undefined && r?.from === 'list' ? 'Rimuovere dalla mia lista?' : `Rimuovere da ${list}?`}
       text={r ? nameOf(r.t) : undefined} confirm="Rimuovi" confirmColor="var(--danger)" onDismiss={close}
       onConfirm={() => {
         close()
         if (!r) return
-        if (r.from === 'list') toggleMyList(r.t.entry.item)
+        if (r.playlist !== undefined) { if (app.playlists[r.playlist]) togglePlaylist(r.playlist, r.t.entry.item) }
+        else if (r.from === 'list') toggleMyList(r.t.entry.item)
         else if (r.t.kind === 'movie') removeMovieFromContinue(r.t.entry)
         else removeSeriesFromContinue(r.t.entry)
       }} />
@@ -87,6 +89,9 @@ function RemoveDialog({ r, close }: { r: Removing | null; close: () => void }) {
 
 const continueTitles = () => [...moviesFor(CONTINUE_ID).map(film), ...seriesFor(CONTINUE_ID).map(serie)].sort((a, b) => watchedAt(b) - watchedAt(a))
 const listTitles = () => [...moviesFor(MYLIST_ID).map(film), ...seriesFor(MYLIST_ID).map(serie)].sort((a, b) => (app.myList[keyOf(b)] ?? 0) - (app.myList[keyOf(a)] ?? 0))
+
+/** The titles of a playlist, the last added first. */
+const titlesIn = (keys: Record<string, number>) => [...moviesIn(keys).map(film), ...seriesIn(keys).map(serie)].sort((a, b) => (keys[keyOf(b)] ?? 0) - (keys[keyOf(a)] ?? 0))
 
 export function DiscoverSection() { return <TitlesPage section="Discover" /> }
 
@@ -197,6 +202,7 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
   const titled = !wide && !bare && !!poster
   const plot = tm?.overview || (t.kind === 'tv' ? t.entry.item.plot : '')
   const mine = inMyList(it)
+  const press = usePlaylistPress(it)
   return (
     <section className="nx-hero">
       <Pic src={scene ?? (wide ? poster : null)} />
@@ -208,7 +214,7 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
         <div className="acts">
           <button type="button" className="nx-btn white" onClick={() => playTitle(t)}><Icon name="play_arrow" size={30} />Riproduci</button>
           {wide ? <button type="button" className="nx-btn" onClick={() => openTitle(t)}>Altre info</button>
-            : <button type="button" className="nx-btn" onClick={() => { haptic(); toggleMyList(it) }}><ListMark on={mine} size={24} />La mia lista</button>}
+            : <button type="button" className="nx-btn" {...press} onClick={() => { haptic(); toggleMyList(it) }}><ListMark on={mine} size={24} />La mia lista</button>}
           {(fresh || rank > 0) && <div className="nx-calls">{fresh && <span>Aggiunto di recente</span>}{rank > 0 && rank <= 10 && <span><b style={{ color: 'var(--accent)' }}>TOP 10</b>Al n° {rank} di oggi</span>}</div>}
         </div>
       </div>
@@ -303,6 +309,7 @@ export function MyListSection() {
   const [remove, setRemove] = useState<Removing | null>(null)
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
   const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
+  const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items) })), [app.movies, app.series, app.playlists])
   if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
   const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>
   return (
@@ -310,8 +317,13 @@ export function MyListSection() {
       {cont.length > 0 ? <Row id="MyList:cont" title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>
         : <section className="nx-row"><header><h2>Continua a guardare</h2></header>{nothing('history', 'Riprendi da dove hai lasciato.')}</section>}
       <section className="nx-row"><header><h2>La mia lista</h2></header>
-        {mine.length ? <div className="nx-grid">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda.')}
+        {mine.length ? <div className="nx-grid">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.')}
       </section>
+      {lists.map(({ id, name, titles }) => {
+        const edit = <button type="button" className="nx-tool" title="Modifica playlist" aria-label={`Modifica playlist ${name}`} onClick={() => editPlaylist(id)}><Icon name="edit" size={18} /></button>
+        return titles.length ? <Row key={id} id={`MyList:${id}`} title={name} tool={edit}>{titles.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, playlist: id })} />)}</Row>
+          : <section key={id} className="nx-row"><header><h2>{name}</h2>{edit}</header><div style={{ margin: '0 var(--pad)', color: 'var(--text2)' }}>Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.</div></section>
+      })}
       <RemoveDialog r={remove} close={() => setRemove(null)} />
     </Page>
   )

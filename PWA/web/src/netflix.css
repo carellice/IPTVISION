@@ -91,6 +91,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-row > header { display: flex; align-items: center; gap: 8px; height: 31px; margin: 0 var(--pad) 10px; }
 .nx-row h2 { margin: 0; font-size: 24px; line-height: 31px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-all { display: flex; align-items: center; color: var(--accent) !important; font-size: 14px !important; font-weight: 500 !important; opacity: 0; transform: translateX(-10px); transition: opacity .3s, transform .3s; white-space: nowrap; }
+.nx-tool { display: flex; padding: 6px !important; border-radius: 50% !important; color: var(--text2) !important; flex-shrink: 0; } .nx-tool:hover { background: #fffaf01a !important; color: var(--text) !important; }
 .nx-row:hover .nx-all, .nx-all:focus-visible { opacity: 1; transform: none; }
 @media (hover: none) { .nx-all { opacity: 1; transform: none; } }
 .nx-track { position: relative; }

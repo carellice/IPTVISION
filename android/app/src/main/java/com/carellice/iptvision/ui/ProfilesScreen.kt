@@ -53,7 +53,7 @@ fun ProfilePicker(vm: AppViewModel) {
 }
 
 @Composable
-private fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun FormDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(24.dp).widthIn(max = 460.dp).fillMaxWidth().clip(skinCorners(18.dp)).material(C.Panel).verticalScroll(rememberScrollState()).padding(20.dp),

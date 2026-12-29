@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using IPTVISION.Models;
 using IPTVISION.Services;
 using IPTVISION.ViewModels;
 
@@ -265,5 +266,58 @@ internal static class ProfileDialogs
         pin.Changed = () => { if (pin.Text.Length == len) Send(); };
         pin.Done = Send;
         dialogs.Form($"Elimina {p.Name}", 12, null, pin.Box, pin, error);
+    }
+}
+
+/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista"), e quella da rinominare o eliminare.</summary>
+internal static class PlaylistDialogs
+{
+    private const int MaxName = 40;
+
+    public static void Choose(MainViewModel vm, DialogLayer dialogs, ArtworkItem item)
+    {
+        if (!vm.CanUsePlaylists()) return;
+        var list = new StackPanel();
+        var name = new Field("Nuova playlist", hint: "Per esempio: Marvel, Horror…");
+        ((TextBox)name.Box).MaxLength = MaxName;
+        void Fill()
+        {
+            list.Children.Clear();
+            foreach (var (id, label) in vm.Playlists)
+            {
+                Glyph Mark() => vm.InPlaylist(id, item) ? new Glyph("check_circle", 22, Nx.Accent) : new Glyph("add", 22, Nx.Text2);
+                var mark = new Border { Child = Mark(), Margin = new Thickness(0, 0, 12, 0) };
+                var text = Nx.T(label, 15);
+                text.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(mark, Dock.Left);
+                var pick = new Tap(() => { vm.TogglePlaylist(id, item); mark.Child = Mark(); }, label) { Height = 46, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 0, 14, 0), Normal = Nx.Surface, Hover = Nx.SurfaceHover, Child = new DockPanel { Children = { mark, text } } };
+                var edit = new Tap(() => Edit(vm, dialogs, id, () => Choose(vm, dialogs, item)), "Modifica playlist " + label) { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Margin = new Thickness(6, 0, 0, 0), Hover = Nx.Glass, ToolTip = "Modifica playlist", Child = new Glyph("edit", 20, Nx.Text2) { HorizontalAlignment = HorizontalAlignment.Center } };
+                // Prima la riga, poi la matita: è anche l'ordine di Tab e del telecomando.
+                Grid.SetColumn(edit, 1);
+                list.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 6), ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { pick, edit } });
+            }
+        }
+        void Make() { vm.AddToPlaylist(name.Text, item); name.Text = ""; Fill(); }
+        Fill();
+        name.Done = Make;
+        dialogs.Form("Aggiungi a una playlist", 12, null, vm.Playlists.Count == 0 ? name.Box : null, Nx.T(item.ItemName, 14, color: Nx.Text2, line: 20, clamp: 2),
+            new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = list }, name, Nx.Action("Crea e aggiungi", "add", true, Make), Nx.TextButton("Fatto", Nx.Text2, dialogs.Close));
+    }
+
+    /// <param name="then">Dopo aver salvato o eliminato: si torna alla scelta da cui si era partiti.</param>
+    public static void Edit(MainViewModel vm, DialogLayer dialogs, string id, Action? then = null)
+    {
+        if (vm.Playlists.FirstOrDefault(p => p.Id == id).Name is not { } old) return;
+        var name = new Field("Nome") { Text = old };
+        ((TextBox)name.Box).MaxLength = MaxName;
+        void Save()
+        {
+            if (!vm.RenamePlaylist(id, name.Text)) return;
+            dialogs.Close();
+            then?.Invoke();
+        }
+        name.Done = Save;
+        dialogs.Form("Modifica playlist", 12, null, name.Box, name, Nx.Action("Salva", null, true, Save),
+            Nx.TextButton("Elimina playlist", Nx.Danger, () => dialogs.Alert($"Eliminare {old}?", "I film e le serie restano nel catalogo e nella tua lista: va via solo la playlist.", "Elimina", Nx.Danger, () => { vm.DeletePlaylist(id); then?.Invoke(); })));
     }
 }
