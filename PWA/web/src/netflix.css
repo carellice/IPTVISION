@@ -89,6 +89,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 
 .nx-row { margin-top: 32px; }
 .nx-row > header { display: flex; align-items: center; gap: 8px; height: 31px; margin: 0 var(--pad) 10px; }
+.nx-group { margin: 44px var(--pad) -8px; font-size: 32px; line-height: 40px; font-weight: 700; }
 .nx-row h2 { margin: 0; font-size: 24px; line-height: 31px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-all { display: flex; align-items: center; color: var(--accent) !important; font-size: 14px !important; font-weight: 500 !important; opacity: 0; transform: translateX(-10px); transition: opacity .3s, transform .3s; white-space: nowrap; }
 .nx-tool { display: flex; padding: 6px !important; border-radius: 50% !important; color: var(--text2) !important; flex-shrink: 0; } .nx-tool:hover { background: #fffaf01a !important; color: var(--text) !important; }
@@ -102,7 +103,7 @@ html[data-skin='netflix'] .click:focus-visible, .nx button:focus-visible, .nx [t
 .nx-arrow:hover { background: #000 !important; }
 .nx-row:hover .nx-arrow { opacity: 1; }
 @media (hover: none) { .nx-arrow { display: none; } }
-@media (max-width: 719px) { .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-page:not(.live) .nx-skel { aspect-ratio: 2 / 3; border-radius: 6px; } .nx-title { min-height: 52px; gap: 8px; } .nx-menu.right .nx-drop { width: 240px; } .nx-title .dup { display: none; } }
+@media (max-width: 719px) { .nx-group { margin: 32px var(--pad) -8px; font-size: 24px; line-height: 30px; } .nx-row { margin-top: 24px; } .nx-row > header { height: 24px; margin-bottom: 6px; } .nx-row h2 { font-size: 18px; line-height: 24px; font-weight: 700; } .nx-card .nx-ribbon { font-size: 9px; } .nx-page.live { --n: 2.2; } .nx-page:not(.live) .nx-skel { aspect-ratio: 2 / 3; border-radius: 6px; } .nx-title { min-height: 52px; gap: 8px; } .nx-menu.right .nx-drop { width: 240px; } .nx-title .dup { display: none; } }
 
 .nx-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 17vw, 240px), 1fr)); gap: 8px; padding: 8px var(--pad); }
 .nx-cats button { height: 84px; padding: 0 16px; border: 1px solid #fffaf026; border-radius: 12px; background: linear-gradient(135deg, #3a3220, #14110b); text-align: left; font-size: 16px; line-height: 21px; font-weight: 600; transition: border-color .2s; }

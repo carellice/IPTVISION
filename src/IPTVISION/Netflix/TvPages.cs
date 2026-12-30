@@ -142,11 +142,12 @@ internal sealed class TvShelves : TvPage
 
     private void Mine(ref bool loading, ref string? empty)
     {
-        var (cont, mine, favs) = (Vm.ContinueTitles(), Vm.MyListTitles(), Vm.FavoriteChannels());
+        var (cont, rest, favs) = (Vm.ContinueTitles(), Vm.UnlistedTitles(), Vm.FavoriteChannels());
         _shelves = [];
         if (cont.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => cont));
-        if (mine.Count > 0) _shelves.Add(new Shelf("mine", "La mia lista", () => mine));
         foreach (var (id, name) in Vm.Playlists) if (Vm.PlaylistTitles(id) is { Count: > 0 } l) _shelves.Add(new Shelf("pl" + id, name, () => l));
+        // Chi sta in una playlist si vede solo lì: in fondo restano gli altri.
+        if (rest.Count > 0) _shelves.Add(new Shelf("mine", _shelves.Exists(s => s.Id.StartsWith("pl")) ? "Altri titoli della mia lista" : "La mia lista", () => rest));
         if (favs.Count > 0) _shelves.Add(new Shelf("fav", "I tuoi canali preferiti", () => favs));
         if (_shelves.Count > 0) return;
         loading = !Vm.HasChannels && !Vm.HasMovies && !Vm.HasSeries && (Vm.IsRefreshing || Vm.MoviesLoading);

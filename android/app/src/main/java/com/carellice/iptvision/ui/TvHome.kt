@@ -390,11 +390,11 @@ private fun MyShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boo
     val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) }.filter { it.second.isNotEmpty() } }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
     val shelves = remember(cont, mine, playlists, favs) {
-        listOfNotNull(
-            Shelf("cont", "Continua a guardare") { cont }.takeIf { cont.isNotEmpty() },
-            Shelf("mine", "La mia lista") { mine }.takeIf { mine.isNotEmpty() },
-        ) + playlists.map { (p, l) -> Shelf("pl:" + p.id, p.name) { l } } +
-            listOfNotNull(Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() })
+        // Chi sta in una playlist si vede solo lì: in fondo restano gli altri.
+        val rest = mine.outside(playlists)
+        listOfNotNull(Shelf("cont", "Continua a guardare") { cont }.takeIf { cont.isNotEmpty() }) +
+            playlists.map { (p, l) -> Shelf("pl:" + p.id, p.name) { l } } +
+            listOfNotNull(Shelf("mine", if (playlists.isEmpty()) "La mia lista" else "Altri titoli della mia lista") { rest }.takeIf { rest.isNotEmpty() }, Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() })
     }
     val loading = vm.movies == null && vm.series == null && vm.live == null
     if (shelves.isEmpty() && !loading) {

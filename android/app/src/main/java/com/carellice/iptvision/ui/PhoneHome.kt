@@ -564,6 +564,13 @@ internal fun AppViewModel.titlesIn(p: Playlist): List<Title> =
     (groupVariants(movies?.items.orEmpty().filter { it.key in p.items }) { it.variantKey }.map { it.title() } +
         groupVariants(series?.items.orEmpty().filter { it.key in p.items }) { it.variantKey }.map { it.title() }).sortedByDescending { p.items[it.key] }
 
+/** I titoli che non stanno in nessuna di queste playlist, qualunque versione ci sia finita. */
+internal fun List<Title>.outside(playlists: List<Pair<Playlist, List<Title>>>): List<Title> {
+    fun key(t: Title) = t.kind to (t.movie?.item?.variantKey ?: t.show!!.item.variantKey)
+    val taken = playlists.flatMap { it.second }.mapTo(HashSet(), ::key)
+    return filter { key(it) !in taken }
+}
+
 @Composable
 private fun rememberRecent(movies: Library<com.carellice.iptvision.data.Movie>?): List<Title> = remember(movies) {
     movies?.let { l -> groupVariants(l.items.sortedByDescending { it.added }.take(120)) { it.variantKey }.take(40).map { it.title() } }.orEmpty()
@@ -1107,6 +1114,7 @@ private fun MyPage(vm: AppViewModel) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
     val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) } }
+    val rest = remember(mine, playlists) { mine.outside(playlists) }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
     var menu by remember { mutableStateOf<Title?>(null) }
     var sheet by remember { mutableStateOf(false) }
@@ -1137,6 +1145,8 @@ private fun MyPage(vm: AppViewModel) {
         if (vm.movies == null && vm.series == null) { items(2) { SkeletonRow() }; return@NxPage }
         if (cont.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } } }
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
+        // Con le playlist "La mia lista" è il titolo sopra di loro, e in fondo restano i titoli che non stanno in nessuna.
+        if (playlists.isNotEmpty()) item("group") { NxText("La mia lista", 25, 700, modifier = Modifier.padding(start = edge, end = edge, top = 28.dp)) }
         playlists.forEach { (p, l) ->
             item("pl:" + p.id) {
                 NxRow(p.name, onEdit = { vm.playlistEdit = p.id }) {
@@ -1145,9 +1155,9 @@ private fun MyPage(vm: AppViewModel) {
                 }
             }
         }
-        item("mine") { Box(Modifier.padding(top = 16.dp)) { RowTitle("La mia lista") } }
-        if (mine.isEmpty()) item { NxText("Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.", 14, color = C.Text2, lines = 2, modifier = Modifier.padding(horizontal = edge)) }
-        items(mine.chunked(cols), key = { it.first().key }) { Box(Modifier.animateItem()) { PosterLine(vm, it, cols) } }
+        if (rest.isNotEmpty() || playlists.isEmpty()) item("mine") { Box(Modifier.padding(top = 16.dp)) { RowTitle(if (playlists.isEmpty()) "La mia lista" else "Altri titoli") } }
+        if (mine.isEmpty() && playlists.isEmpty()) item { NxText("Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.", 14, color = C.Text2, lines = 2, modifier = Modifier.padding(horizontal = edge)) }
+        items(rest.chunked(cols), key = { it.first().key }) { Box(Modifier.animateItem()) { PosterLine(vm, it, cols) } }
     }
     menu?.let { TitleSheet(vm, it) { menu = null } }
     if (sheet) ProfileSheet(vm) { sheet = false }

@@ -433,20 +433,22 @@ internal sealed partial class BrowseView
     private List<Block> MyListPage()
     {
         if (!Vm.HasMovies && !Vm.HasSeries && (Vm.MoviesLoading || Vm.SeriesLoading)) return [Skeleton(0), Skeleton(1)];
-        var (cont, mine) = (Vm.ContinueTitles(), Vm.MyListTitles());
+        var (cont, rest, lists) = (Vm.ContinueTitles(), Vm.UnlistedTitles(), Vm.Playlists);
         var blocks = new List<Block>();
         if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         else blocks.AddRange([Heading("Continua a guardare"), Nothing("history", "Riprendi da dove hai lasciato.")]);
-        foreach (var (id, name) in Vm.Playlists)
+        // Con le playlist "La mia lista" è il titolo sopra di loro, e in fondo restano i titoli che non stanno in nessuna.
+        if (lists.Count > 0) blocks.Add(new Block("group|La mia lista", 84, () => Nx.T("La mia lista", 32, FontWeights.Bold, line: 40, margin: new Thickness(Pad, 44, Pad, 0))));
+        foreach (var (id, name) in lists)
         {
             void Edit() => PlaylistDialogs.Edit(Vm, _dialogs, id);
             var titles = Vm.PlaylistTitles(id);
             if (titles.Count > 0) blocks.Add(RowOf("pl" + id, name, titles, t => new TitleCard(this, t, CardW, onRemove: () => _dialogs.Alert($"Rimuovere da {name}?", t.Name, "Rimuovi", Nx.Danger, () => Vm.TogglePlaylist(id, t.Item))), edit: Edit));
             else blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.")]);
         }
-        blocks.Add(Heading("La mia lista"));
-        if (mine.Count > 0) blocks.AddRange(Grid("mine", mine, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
-        else blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist."));
+        if (rest.Count > 0 || lists.Count == 0) blocks.Add(Heading(lists.Count > 0 ? "Altri titoli" : "La mia lista"));
+        if (rest.Count > 0) blocks.AddRange(Grid("mine", rest, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
+        else if (lists.Count == 0) blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist."));
         return blocks;
     }
 

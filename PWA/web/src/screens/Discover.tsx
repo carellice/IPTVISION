@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Movie, Series } from '../../../shared/model.ts'
-import { groupVariants } from '../../../shared/text.ts'
+import { groupVariants, variantKey } from '../../../shared/text.ts'
 import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, usePlaylistPress, watchedAt } from '../components/cards.tsx'
 import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
 import { haptic } from '../components/motion.ts'
@@ -92,6 +92,13 @@ const listTitles = () => [...moviesFor(MYLIST_ID).map(film), ...seriesFor(MYLIST
 
 /** The titles of a playlist, the last added first. */
 const titlesIn = (keys: Record<string, number>) => [...moviesIn(keys).map(film), ...seriesIn(keys).map(serie)].sort((a, b) => (keys[keyOf(b)] ?? 0) - (keys[keyOf(a)] ?? 0))
+
+/** The titles that are in none of these playlists, whichever version was put there. */
+function outside(titles: Title[], lists: { titles: Title[] }[]) {
+  const key = (t: Title) => t.kind + variantKey(nameOf(t))
+  const taken = new Set(lists.flatMap((l) => l.titles.map(key)))
+  return titles.filter((t) => !taken.has(key(t)))
+}
 
 export function DiscoverSection() { return <TitlesPage section="Discover" /> }
 
@@ -310,20 +317,23 @@ export function MyListSection() {
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
   const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
   const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items) })), [app.movies, app.series, app.playlists])
+  const rest = useMemo(() => outside(mine, lists), [mine, lists])
   if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
   const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>
   return (
     <Page section="MyList">
       {cont.length > 0 ? <Row id="MyList:cont" title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>
         : <section className="nx-row"><header><h2>Continua a guardare</h2></header>{nothing('history', 'Riprendi da dove hai lasciato.')}</section>}
-      <section className="nx-row"><header><h2>La mia lista</h2></header>
-        {mine.length ? <div className="nx-grid">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.')}
-      </section>
+      {/* With playlists "La mia lista" is the title above them, and the titles in none of them close the page. */}
+      {lists.length > 0 && <h2 className="nx-group">La mia lista</h2>}
       {lists.map(({ id, name, titles }) => {
         const edit = <button type="button" className="nx-tool" title="Modifica playlist" aria-label={`Modifica playlist ${name}`} onClick={() => editPlaylist(id)}><Icon name="edit" size={18} /></button>
         return titles.length ? <Row key={id} id={`MyList:${id}`} title={name} tool={edit}>{titles.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, playlist: id })} />)}</Row>
           : <section key={id} className="nx-row"><header><h2>{name}</h2>{edit}</header><div style={{ margin: '0 var(--pad)', color: 'var(--text2)' }}>Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.</div></section>
       })}
+      {(rest.length > 0 || lists.length === 0) && <section className="nx-row"><header><h2>{lists.length ? 'Altri titoli' : 'La mia lista'}</h2></header>
+        {rest.length ? <div className="nx-grid">{rest.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.')}
+      </section>}
       <RemoveDialog r={remove} close={() => setRemove(null)} />
     </Page>
   )

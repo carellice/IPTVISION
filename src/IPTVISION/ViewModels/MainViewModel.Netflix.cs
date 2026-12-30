@@ -162,6 +162,14 @@ public sealed partial class MainViewModel
         GroupVariants(_movies.Where(m => items.ContainsKey(m.Key))).Cast<ArtworkItem>().Concat(GroupVariants(_series.Where(s => items.ContainsKey(s.Key))))
             .OrderByDescending(i => items[OwnKey(i)!]).Select(TitleOf).ToList();
 
+    /// <summary>I titoli della "Mia lista" che non stanno in nessuna playlist, qualunque versione ci sia finita.</summary>
+    public IReadOnlyList<Title> UnlistedTitles()
+    {
+        static (bool, string) Key(Title t) => (t.IsSeries, TextHelpers.VariantKey(t.Name));
+        var taken = Playlists.SelectMany(p => PlaylistTitles(p.Id)).Select(Key).ToHashSet();
+        return MyListTitles().Where(t => !taken.Contains(Key(t))).ToList();
+    }
+
     /// <summary>Le categorie con almeno un titolo o canale.</summary>
     public IReadOnlyList<Category> CategoriesOf(LibraryMode mode)
     {
