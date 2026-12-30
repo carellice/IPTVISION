@@ -1,9 +1,10 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import type { Episode, Movie, Series } from '../../../shared/model.ts'
-import { episodeDuration, episodeLabel, episodeTitle, formatTime, variantKey } from '../../../shared/text.ts'
+import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName, variantKey } from '../../../shared/text.ts'
 import { DropMenu, ListButton, Modal, Pic, RoundButton, TitleCard, openTitle } from '../components/cards.tsx'
 import { Icon, Spinner, toast } from '../components/ui.tsx'
-import { app, back, categoryOf, moviesFor, playEpisode, playMovie, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
+import { app, back, categoryOf, moviesFor, playEpisode, playMovie, positionOf, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
+import { cardOf, isJellyfin, jf } from '../lib/jellyfin.ts'
 import { ALL_ID } from '../lib/library.ts'
 import { type Title, type Tmdb, hasTmdb, img, useArt, useLookup } from '../lib/tmdb.ts'
 
@@ -29,7 +30,7 @@ function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
           <div className="acts">
             {play}
             <ListButton item={item} />
-            <RoundButton icon="folder" title="Categoria" onClick={() => toast('Categoria: ' + categoryOf(item))} />
+            {!isJellyfin(item.key) && <RoundButton icon="folder" title="Categoria" onClick={() => toast('Categoria: ' + categoryOf(item))} />}
           </div>
         </div>
       </div>
@@ -49,8 +50,8 @@ export function MovieDetail({ movie: m }: { movie: Movie }) {
   useApp()
   const info = app.vodInfo
   const resume = resumeMs(m.key)
-  const tm = useLookup('movie', m.name, m.year, undefined, hasTmdb())
-  const pos = app.pos.positions[m.key]
+  const tm = useLookup('movie', m.name, m.year, cardOf(m.key), hasTmdb())
+  const pos = positionOf(m.key)
   return (
     <Frame item={m} tm={tm} poster={m.poster || img(tm?.poster, 'w500')} plot={info?.plot || tm?.overview}
       play={<>
@@ -58,7 +59,7 @@ export function MovieDetail({ movie: m }: { movie: Movie }) {
         {resume > 0 && <RoundButton icon="replay" title="Dall'inizio" onClick={() => playMovie(m, true)} />}
       </>}
       left={resume > 0 && pos ? <Left p={progress(m.key)} text={`${formatTime(pos.p)} di ${formatTime(pos.d)}`} /> : null}
-      meta={<><span>{(info?.year ?? tm?.year ?? m.year)?.slice(0, 4)}</span>{info?.duration && <span>{info.duration}</span>}{m.rating > 0 && <span className="nx-box">★ {m.rating.toFixed(1)}</span>}<Quality name={m.name} /></>}
+      meta={<><span>{(info?.year ?? tm?.year ?? m.year)?.slice(0, 4)}</span>{info?.duration && <span>{info.duration}</span>}{m.rating > 0 && <span className="nx-box">★ {m.rating.toFixed(1)}</span>}<Quality name={info?.quality ?? m.name} /></>}
       facts={[['Cast', info?.cast], ['Generi', info?.genre || tm?.genres?.join(', ')], ['Regia', info?.director]]} />
   )
 }
@@ -68,9 +69,10 @@ const Quality = ({ name }: { name: string }) => { const q = name.match(/\b(4K|UH
 export function SeriesDetail({ series: s }: { series: Series }) {
   useApp()
   const info = app.seriesInfo
-  const tm = useLookup('tv', s.name, s.year, undefined, hasTmdb())
+  const tm = useLookup('tv', s.name, s.year, cardOf(s.key), hasTmdb())
   const episodes = info?.episodes ?? []
-  const seasons = useMemo(() => [...new Set(episodes.map((e) => e.season))].sort((a, b) => a - b), [episodes])
+  // In the order of the list, that has the specials at the end.
+  const seasons = useMemo(() => [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a || 1e6) - (b || 1e6)), [episodes])
   const next = useMemo(() => resumeEpisode(episodes, s.seriesId), [episodes, app.positionsVersion])
   const [season, setSeason] = useState(-1)
   const current = season < 0 ? next?.season ?? seasons[0] : season
@@ -81,10 +83,10 @@ export function SeriesDetail({ series: s }: { series: Series }) {
     <Frame item={s} tm={tm} poster={s.cover || img(tm?.poster, 'w500')} plot={info?.plot || s.plot || tm?.overview}
       play={next && <button type="button" className="go" onClick={() => playEpisode(s, next, episodes)}><Icon name="play_arrow" size={26} />{started ? 'Riprendi' : 'Riproduci'} {episodeLabel(next)}</button>}
       left={started ? <Left p={p} text={episodeTitle(next!)} /> : null}
-      meta={<><span>{(info?.year ?? tm?.year ?? s.year)?.slice(0, 4)}</span>{seasons.length > 0 && <span>{seasons.length === 1 ? `${episodes.length} episodi` : `${seasons.length} stagioni`}</span>}{s.rating > 0 && <span className="nx-box">★ {s.rating.toFixed(1)}</span>}<Quality name={s.name} /></>}
+      meta={<><span>{(info?.year ?? tm?.year ?? s.year)?.slice(0, 4)}</span>{seasons.length > 0 && <span>{seasons.filter(Boolean).length < 2 ? `${episodes.length} episodi` : `${seasons.filter(Boolean).length} stagioni`}</span>}{s.rating > 0 && <span className="nx-box">★ {s.rating.toFixed(1)}</span>}<Quality name={s.name} /></>}
       facts={[['Cast', info?.cast], ['Generi', info?.genre || s.genre || tm?.genres?.join(', ')]]}>
       <div className="eph"><h3>Episodi</h3>
-        {seasons.length > 1 ? <DropMenu right label={`Stagione ${current}`} onPick={(n) => setSeason(Number(n))} items={seasons.map((n) => ({ id: String(n), name: `Stagione ${n}`, on: n === current }))} /> : <span />}
+        {seasons.length > 1 ? <DropMenu right label={seasonName(current ?? 1)} onPick={(n) => setSeason(Number(n))} items={seasons.map((n) => ({ id: String(n), name: seasonName(n), on: n === current }))} /> : <span />}
       </div>
       {!info && app.seriesInfoLoading && <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>}
       {episodes.length === 0 && !app.seriesInfoLoading && <div style={{ padding: '0 48px', color: 'var(--text2)' }}>{info ? 'Nessun episodio.' : 'Episodi non disponibili.'}</div>}
@@ -107,15 +109,16 @@ function EpisodeRow({ s, scene, ep, all, current }: { s: Series; scene: string |
   )
 }
 
-/** "Altri titoli simili": the rest of the same category of the provider. */
+/** "Altri titoli simili": the rest of the same category of the provider, or what Jellyfin suggests. */
 function Similar({ item }: { item: Movie | Series }) {
   const [n, setN] = useState(9)
   const isFilm = 'streamId' in item
   const list = useMemo<Title[]>(() => {
+    if (isJellyfin(item.key)) return jf.similar.key === item.key ? jf.similar.titles : []
     const own = variantKey(item.name)
     const l: Title[] = isFilm ? moviesFor(item.categoryId ?? ALL_ID).map((e) => ({ kind: 'movie', entry: e, tmdb: null })) : seriesFor(item.categoryId ?? ALL_ID).map((e) => ({ kind: 'tv', entry: e, tmdb: null }))
     return l.filter((t) => variantKey(t.entry.item.name) !== own).slice(0, 45)
-  }, [item.key])
+  }, [item.key, jf.similar])
   if (list.length === 0) return <div style={{ height: 32 }} />
   return (
     <>
@@ -128,7 +131,7 @@ function Similar({ item }: { item: Movie | Series }) {
 
 function SimilarCard({ t }: { t: Title }) {
   const it = t.entry.item
-  const tm = useLookup(t.kind, it.name, it.year, null, hasTmdb())
+  const tm = useLookup(t.kind, it.name, it.year, t.tmdb, hasTmdb())
   const plot = (t.kind === 'tv' ? t.entry.item.plot : null) || tm?.overview
   return (
     <div className="nx-sim" onClick={() => openTitle(t)}>

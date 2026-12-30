@@ -340,3 +340,7 @@ html[data-skin='netflix'] * { scrollbar-color: var(--surfacePressed) transparent
   .nx-list { font-size: 15px; width: 560px; } .nx-list h3 { font-size: 20px; padding: 14px 16px; } .nx-list .it { padding: 16px; } .nx-list .hd .n { min-width: 34px; padding: 0 12px 0 4px; } .nx-list .ln { width: 72px; } .nx-list .bd { gap: 14px; } .nx-list .im { width: 150px; height: 84px; } .nx-list .ch { padding: 10px 16px; gap: 14px; } .nx-list .ch .im { width: 80px; height: 45px; } .nx-list .ch .tx span { font-size: 13px; line-height: 18px; } .nx-list .se { padding-left: 52px; } .nx-list .se svg { left: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .nx *, .nx { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Subtitles (Jellyfin): white with a shadow, without the browser's black box. */
+.nx-player video::cue { background: transparent; color: #fff; font-family: inherit; text-shadow: 0 0 4px #000, 0 2px 6px #000, 0 0 2px #000; }
+.nx-player video::-webkit-media-text-track-container { transform: translateY(-14%); transition: transform .2s; } .nx-player.idle video::-webkit-media-text-track-container { transform: translateY(-4%); }

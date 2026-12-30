@@ -61,6 +61,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         InitDownloads();
         InitServer();
         InitDiscover();
+        InitJellyfin();
         // Prima della vista: quando parte qualcosa il video è già in primo piano.
         MediaStarted += _ => IsWatching = true;
     }
@@ -354,6 +355,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ = RefreshAsync(userInitiated: true);
         _ = ReloadMoviesAsync();
         _ = ReloadSeriesAsync();
+        Jellyfin?.Refresh(again: true, all: true);
     }
 
     private async Task<bool> RefreshAsync(bool userInitiated)
@@ -1102,6 +1104,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _epgTimer.Stop();
         _refreshCts?.Cancel();
         SaveCurrentPosition();
+        Jellyfin?.StoppedNow();
         _positions.Save(force: true);
         SaveNow();
         Player.Dispose();

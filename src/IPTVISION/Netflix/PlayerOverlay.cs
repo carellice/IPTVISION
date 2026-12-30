@@ -185,7 +185,7 @@ internal sealed class PlayerOverlay : Grid
             var c = Nx.Column(Nx.T("Stai guardando", 20, color: Nx.Text2), name);
             if (_vm.CurrentEpisode is { } e)
             {
-                c.Children.Add(Nx.T($"Stagione {e.Season}: Ep. {e.Number} · {e.DisplayTitle}", 20));
+                c.Children.Add(Nx.T($"{TextHelpers.SeasonName(e.Season)}: Ep. {e.Number} · {e.DisplayTitle}", 20));
                 if (!string.IsNullOrWhiteSpace(e.Plot)) { var p = Nx.T(e.Plot, 18, line: 26, clamp: 4, margin: new Thickness(0, 8, 0, 0)); p.MaxWidth = 640; p.HorizontalAlignment = HorizontalAlignment.Left; c.Children.Add(p); }
             }
             c.VerticalAlignment = VerticalAlignment.Center;
@@ -467,7 +467,7 @@ internal sealed class PlayerOverlay : Grid
     {
         var eps = _vm.PlayingEpisodes;
         if (_vm.CurrentEpisode is not { } cur) return new Border();
-        var seasons = eps.Select(e => e.Season).Distinct().Order().ToList();
+        var seasons = eps.Select(e => e.Season).Distinct().OrderBy(TextHelpers.SeasonOrder).ToList();
         var (season, open) = (cur.Season, cur.Id);
         var host = new Grid { ClipToBounds = true };
         var name = _vm.PlayingTitle?.Name ?? "";
@@ -489,9 +489,9 @@ internal sealed class PlayerOverlay : Grid
             var rows = new StackPanel();
             foreach (var n in seasons)
             {
-                var g = new Grid { Children = { Nx.T($"Stagione {n}", 21, FontWeights.Medium, line: 25, margin: new Thickness(66, 30, 30, 30)) } };
+                var g = new Grid { Children = { Nx.T(TextHelpers.SeasonName(n), 21, FontWeights.Medium, line: 25, margin: new Thickness(66, 30, 30, 30)) } };
                 if (n == season) g.Children.Add(new Glyph("check", 24) { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(26, 0, 0, 0) });
-                rows.Children.Add(new Tap(() => { season = n; Episodes(1); }, $"Stagione {n}") { Hover = Nx.B("#40000000"), Child = g });
+                rows.Children.Add(new Tap(() => { season = n; Episodes(1); }, TextHelpers.SeasonName(n)) { Hover = Nx.B("#40000000"), Child = g });
             }
             Slide(Listing(760, H3(name), new SmoothScroll { Content = rows }), -1);
         }
@@ -501,7 +501,7 @@ internal sealed class PlayerOverlay : Grid
             FrameworkElement head = H3(name);
             if (seasons.Count > 1)
             {
-                var t = Nx.T($"Stagione {season}", 30, FontWeights.Medium);
+                var t = Nx.T(TextHelpers.SeasonName(season), 30, FontWeights.Medium);
                 head = new Tap(Seasons, "Tutte le stagioni") { Margin = new Thickness(20, 16, 20, 18), HorizontalAlignment = HorizontalAlignment.Left, Child = Nx.Row(16, new LineGlyph("arrow_back", 30), t) };
             }
             var rows = new StackPanel();

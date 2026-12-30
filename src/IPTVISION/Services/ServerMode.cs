@@ -157,6 +157,13 @@ public static class ServerApi
         catch (ServerException ex) when (ex.Message == NotDVision) { throw new ServerException("Per scegliere un'immagine aggiorna D Vision sul server di casa."); }
     }
 
+    /// <summary>Collega l'account a un Jellyfin: con {url, username, password}, o con {url, token} se questo PC ci era già collegato. Torna lo stato.</summary>
+    public static Task<JsonObject> SetJellyfinAsync(string url, string token, JsonObject login) =>
+        CallAsync(url, HttpMethod.Post, "/api/jellyfin", token, login);
+
+    public static Task<JsonObject> RemoveJellyfinAsync(string url, string token) =>
+        CallAsync(url, HttpMethod.Delete, "/api/jellyfin", token, null);
+
     public static async Task LogoutAsync(string url, string token)
     {
         try { await CallAsync(url, HttpMethod.Post, "/api/logout", token, new JsonObject()); }

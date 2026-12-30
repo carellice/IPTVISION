@@ -71,6 +71,23 @@ nelle schermate. **Scollega il server** riporta l'app all'account IPTV di prima,
 provider. Se all'apertura il server non è raggiungibile, l'app mostra un avviso che resta finché il
 server non risponde; intanto si possono guardare solo i titoli scaricati.
 
+## Jellyfin
+
+Se in casa c'è già un server [Jellyfin](https://jellyfin.org) (10.9 o successivo), si collega da
+**Impostazioni → Account e server → Jellyfin** di un dispositivo qualsiasi: la pagina **Jellyfin**
+compare nel browser e in tutte le app collegate all'account, con gli stessi titoli a metà e la stessa
+lista. Il server di casa è solo un client:
+
+- la password di Jellyfin serve una volta per entrare e non viene salvata; l'accesso ricevuto resta
+  nel database del profilo e non arriva mai ai dispositivi;
+- l'indirizzo è quello che vede il **server di casa**, per esempio `192.168.1.10:8096`; se Jellyfin gira sullo stesso
+  CasaOS si usa l'IP del server, non `localhost`;
+- pagine, immagini e video passano dal server di casa, quindi fuori casa non serve aprire anche
+  Jellyfin; quando il browser non legge un file, la conversione la fa Jellyfin;
+- ogni profilo può collegare il suo. Un profilo nuovo parte con quello del profilo principale.
+
+Le app native lo mostrano dalla versione 1.68.0; serve il server 2.55.0 o successivo.
+
 ## Aggiornamenti
 
 All'installazione si può attivare l'aggiornamento automatico notturno (verso le 4): il server
@@ -94,7 +111,7 @@ Le app native si aggiornano come sempre (release su GitHub): il server non serve
 | ExoPlayer legge TS, HLS, MKV, AC3… | il server converte con ffmpeg: video copiato, audio in AAC (TS per la diretta, MP4 a frammenti per film ed episodi); i file MP4 già leggibili passano così come sono |
 | Canali MPEG-2 del digitale terrestre | il browser non li decodifica: il server li ricodifica in H.264 (pesa sul processore del server) |
 | Tracce audio | per film ed episodi sì (scelte sul server); per la diretta solo la prima |
-| Sottotitoli | non disponibili |
+| Sottotitoli | solo per i titoli di Jellyfin, quelli di testo |
 | Download per guardare offline | non disponibili (restano nell'app Android e Windows, anche col server di casa) |
 | Ricerca vocale | Web Speech API (Chrome, Edge, Safari) |
 | Formato HLS per la diretta | non serve: il browser riceve sempre il flusso dal server |

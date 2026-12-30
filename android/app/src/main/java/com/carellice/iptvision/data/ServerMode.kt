@@ -123,6 +123,11 @@ object ServerApi {
 
     suspend fun ops(url: String, token: String, ops: JSONArray): JSONObject = call(url, "POST", "/api/ops", token, JSONObject().put("ops", ops))
 
+    /** Collega Jellyfin all'account, per tutti i dispositivi: con {url, username, password}, o {url, token} se era già collegato qui. */
+    suspend fun setJellyfin(url: String, token: String, login: JSONObject): JSONObject = call(url, "POST", "/api/jellyfin", token, login)
+
+    suspend fun removeJellyfin(url: String, token: String): JSONObject = call(url, "DELETE", "/api/jellyfin", token, null)
+
     // Profili (server 2.14.0 e successivi; i server più vecchi rispondono 404).
     suspend fun profiles(url: String, token: String): Profiles = Profiles.from(call(url, "GET", "/api/profiles", token, null))
 

@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEff
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Channel, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
-import { episodeDuration, episodeLabel, episodeTitle, formatTime } from '../../../shared/text.ts'
+import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName } from '../../../shared/text.ts'
 import { ChannelLogo, Pic } from '../components/cards.tsx'
 import { Clickable, Icon, type IconName, Spinner } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
@@ -10,6 +10,7 @@ import {
   addBackHandler, app, back, cancelCountdown, guideOf, liveQualities, liveQualityIndex, nextEpisode, nextEpisodeSoon, previousEpisode, playChannel, playChannelNumber, playEpisode, playEpisodeOffset, player, progress, setLiveQuality,
   toggleFavorite, useApp, zap,
 } from '../lib/app.ts'
+import { cardOf } from '../lib/jellyfin.ts'
 import { hasTmdb, img, useLookup } from '../lib/tmdb.ts'
 
 // Full screen video with the controls of the streaming players: the bar with the time left, everything on one line under it,
@@ -187,7 +188,7 @@ export function Player() {
           <motion.div key="idle" className="nx-idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <small>Stai guardando</small>
             <b>{p.kind === 'Film' ? p.movie.name : p.series.name}</b>
-            {p.kind === 'Ep' && <><small style={{ color: '#fff' }}>{`Stagione ${p.episode.season}: Ep. ${p.episode.number} · ${episodeTitle(p.episode)}`}</small>{p.episode.plot && <p className="clamp4">{p.episode.plot}</p>}</>}
+            {p.kind === 'Ep' && <><small style={{ color: '#fff' }}>{`${seasonName(p.episode.season)}: Ep. ${p.episode.number} · ${episodeTitle(p.episode)}`}</small>{p.episode.plot && <p className="clamp4">{p.episode.plot}</p>}</>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -330,7 +331,7 @@ function Tracks({ close }: { close: () => void }) {
     <div className="cols">
       {qualities.length > 0 && col('Qualità', qualities.map((q) => <Option key={q.index} label={q.label} on={q.index === current} onClick={() => { setLiveQuality(q.index, q.label); close() }} />))}
       {col('Audio', audio.length > 1 ? audio.map((t) => <Option key={t.index} label={t.label} on={t.selected} onClick={() => { player.selectAudio(t.index); close() }} />) : <Option label={audio[0]?.label || 'Originale'} on onClick={close} />)}
-      {col('Sottotitoli', <Option label="Disattivati" on onClick={close} />)}
+      {col('Sottotitoli', [{ index: -1, label: 'Disattivati' }, ...player.subtitles].map((s) => <Option key={s.index} label={s.label} on={s.index === player.subtitle} onClick={() => { player.selectSubtitle(s.index); close() }} />))}
     </div>
   )
 }
@@ -380,15 +381,15 @@ function EpisodeList({ close }: { close: () => void }) {
   const scene = useScene(p?.kind === 'Ep' ? p.series : null)
   const [pick, setPick] = useState<boolean | null>(null)
   if (p?.kind !== 'Ep') return null
-  const seasons = [...new Set(p.episodes.map((e) => e.season))].sort((a, b) => a - b)
+  const seasons = [...new Set(p.episodes.map((e) => e.season))].sort((a, b) => (a || 1e6) - (b || 1e6))
   return (
     <div className="nx-list">
       <motion.div key={pick ? 'seasons' : 'episodes'} className="pane" initial={{ x: pick == null ? 0 : pick ? '-100%' : '100%' }} animate={{ x: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
         {pick ? <>
           <h3>{p.series.name}</h3>
-          <div className="rows">{seasons.map((n) => <button type="button" key={n} className="it se" onClick={() => { setSeason(n); setPick(false) }}>{n === season && <Icon name="check" />}<b>Stagione {n}</b></button>)}</div>
+          <div className="rows">{seasons.map((n) => <button type="button" key={n} className="it se" onClick={() => { setSeason(n); setPick(false) }}>{n === season && <Icon name="check" />}<b>{seasonName(n)}</b></button>)}</div>
         </> : <>
-          {seasons.length > 1 ? <h3><button type="button" onClick={() => setPick(true)} aria-label="Tutte le stagioni"><Glyph name="arrow_back" />Stagione {season}</button></h3> : <h3>{p.series.name}</h3>}
+          {seasons.length > 1 ? <h3><button type="button" onClick={() => setPick(true)} aria-label="Tutte le stagioni"><Glyph name="arrow_back" />{seasonName(season)}</button></h3> : <h3>{p.series.name}</h3>}
           <div className="rows"><div ref={ref}>
             {p.episodes.filter((e) => e.season === season).map((e) => {
               const playing = e.id === p.episode.id
@@ -424,7 +425,7 @@ function NextPreview({ close }: { close: () => void }) {
 
 /** The picture of an episode without its own, like in the series page. */
 function useScene(s: Series | null) {
-  const tm = useLookup('tv', s?.name ?? '', s?.year ?? null, undefined, !!s && hasTmdb())
+  const tm = useLookup('tv', s?.name ?? '', s?.year ?? null, cardOf(s?.key ?? ''), !!s && hasTmdb())
   return img(tm?.backdrop, 'w500') || s?.cover
 }
 

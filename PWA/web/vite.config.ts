@@ -30,6 +30,7 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: {
       '/api': 'http://localhost:8080',
+      '/jellyfin': 'http://localhost:8080',
       '/images': 'http://localhost:8080',
     },
   },

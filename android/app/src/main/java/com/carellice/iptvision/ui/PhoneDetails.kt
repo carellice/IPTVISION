@@ -65,6 +65,7 @@ import com.carellice.iptvision.data.Episode
 import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.Series
 import com.carellice.iptvision.data.TextHelpers
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 
 // Le schede di telefono e tablet: film, serie e canale, con la struttura di quelle di Netflix.
@@ -106,9 +107,9 @@ private fun Scene(tm: Tmdb.Card?, poster: String?, initials: String, onPlay: () 
 
 /** I due pulsanti principali: uno sopra l'altro sul telefono, affiancati sul tablet. */
 @Composable
-private fun Duo(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
-    if (wide) Row(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(12.dp)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
-    else Column(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp)) { first(Modifier.fillMaxWidth()); second(Modifier.fillMaxWidth()) }
+private fun Duo(first: @Composable (Modifier) -> Unit, second: (@Composable (Modifier) -> Unit)?) {
+    if (wide) Row(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(12.dp)) { first(Modifier.weight(1f)); second?.invoke(Modifier.weight(1f)) }
+    else Column(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp)) { first(Modifier.fillMaxWidth()); second?.invoke(Modifier.fillMaxWidth()) }
 }
 
 @Composable
@@ -173,22 +174,23 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
     @Suppress("UNUSED_VARIABLE") val pv = vm.positionsVersion
     val resume = vm.positions.resumeMs(m.key)
     val info = vm.vodInfo
-    val tm = rememberTmdb(vm, Tmdb.Kind.Movie, m.name, m.year)
+    val tm = rememberTmdb(vm, Tmdb.Kind.Movie, m.name, m.year, vm.jellyfin?.cardOf(m.key))
+    val jellyfin = m.jellyfin != null
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val more = remember(vm.movies, m.key) { vm.moviesFor(m.categoryId ?: ALL_ID).filter { it.item.variantKey != m.variantKey }.take(45).map { it.title() } }
+    val more = if (jellyfin) vm.jellyfin?.similarTo(m.key).orEmpty() else remember(vm.movies, m.key) { vm.moviesFor(m.categoryId ?: ALL_ID).filter { it.item.variantKey != m.variantKey }.take(45).map { it.title() } }
     Frame(vm, Tmdb.img(tm?.backdrop, "w300") ?: m.poster, { Scene(tm, m.poster ?: Tmdb.img(tm?.poster, "w500"), m.initials) { vm.playMovie(m) } }) {
         item("head") {
             Column(Modifier.rise(90)) {
                 NxText(m.name, 26, 700, lines = 3, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.15f)
                 Meta(info?.year ?: m.year ?: tm?.year, m.rating, info?.duration, m.name, info?.tech?.resolution)
-                Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { vm.playMovie(m) } }) { DownloadButton(vm, m.key, modifier = it.height(if (wide) 40.dp else 48.dp)) { vm.downloadMovie(m) } }
+                Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { vm.playMovie(m) } }, if (jellyfin) null else ({ DownloadButton(vm, m.key, modifier = it.height(if (wide) 40.dp else 48.dp)) { vm.downloadMovie(m) } }))
                 if (resume > 0) Left(vm.positions.progress(m.key), left(info?.duration, vm.positions.progress(m.key), resume))
                 (info?.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 12, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast, "Regia di" to info?.director)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(m) }, { vm.choosePlaylists(m) }) { vm.toggleMyList(m) }
                     if (resume > 0) Action(Icons.Default.Replay, "Dall'inizio") { vm.playMovie(m, fromStart = true) }
-                    Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(m) }
+                    if (!jellyfin) Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(m) }
                 }
                 Tabs(listOf("Altri contenuti simili", "Dettagli"), tab) { tab = it }
             }
@@ -216,26 +218,27 @@ private fun minutes(ep: Episode) = ep.durationText.replace(" min", "m")
 internal fun PhoneSeries(vm: AppViewModel, s: Series) {
     @Suppress("UNUSED_VARIABLE") val pv = vm.positionsVersion
     val info = vm.seriesInfo
-    val tm = rememberTmdb(vm, Tmdb.Kind.Tv, s.name, s.year)
+    val tm = rememberTmdb(vm, Tmdb.Kind.Tv, s.name, s.year, vm.jellyfin?.cardOf(s.key))
+    val jellyfin = s.jellyfin != null
     val episodes = info?.episodes ?: emptyList()
-    val seasons = remember(episodes) { episodes.map { it.season }.distinct().sorted() }
+    val seasons = remember(episodes) { episodes.map { it.season }.distinct().sortedBy(TextHelpers::seasonOrder) }
     val next = remember(episodes, vm.positionsVersion) { vm.resumeEpisode(episodes, s.seriesId) }
     var season by rememberSaveable { mutableIntStateOf(-1) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(next) { if (season < 0 && next != null) season = next.season }
     val shown = episodes.filter { it.season == season }
-    val more = remember(vm.series, s.key) { vm.seriesFor(s.categoryId ?: ALL_ID).filter { it.item.variantKey != s.variantKey }.take(45).map { it.title() } }
+    val more = if (jellyfin) vm.jellyfin?.similarTo(s.key).orEmpty() else remember(vm.series, s.key) { vm.seriesFor(s.categoryId ?: ALL_ID).filter { it.item.variantKey != s.variantKey }.take(45).map { it.title() } }
     val play = { if (next != null) vm.playEpisode(s, next, episodes) }
     val resume = next?.let { vm.positions.resumeMs(it.key) } ?: 0L
     Frame(vm, Tmdb.img(tm?.backdrop, "w300") ?: s.cover, { Scene(tm, s.cover ?: Tmdb.img(tm?.poster, "w500"), s.initials) { play() } }) {
         item("head") {
             Column(Modifier.rise(90)) {
                 NxText(s.name, 26, 700, lines = 3, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.15f)
-                Meta(info?.year ?: s.year ?: tm?.year, s.rating, if (seasons.size > 1) "${seasons.size} stagioni" else if (episodes.isNotEmpty()) "${episodes.size} episodi" else null, s.name)
-                if (next != null) Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { play() } }) {
+                Meta(info?.year ?: s.year ?: tm?.year, s.rating, if (seasons.count { it != 0 } > 1) "${seasons.count { it != 0 }} stagioni" else if (episodes.isNotEmpty()) "${episodes.size} episodi" else null, s.name)
+                if (next != null) Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { play() } }, if (jellyfin) null else ({
                     if (vm.downloads.get(next.key) == null) NxButton("Scarica S${next.season}:E${next.number}", Icons.Outlined.FileDownload, false, it, Nx.Bar) { vm.downloadEpisode(s, next) }
                     else DownloadButton(vm, next.key, modifier = it.height(if (wide) 40.dp else 48.dp)) { vm.downloadEpisode(s, next) }
-                } else if (vm.seriesInfoLoading) Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(4.dp)).shimmer())
+                })) else if (vm.seriesInfoLoading) Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(4.dp)).shimmer())
                 if (next != null) {
                     NxText("S${next.season}:E${next.number} \"${next.displayTitle}\"", 14, 600, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp))
                     if (resume > 0) Left(vm.positions.progress(next.key), left(minutes(next), vm.positions.progress(next.key), resume))
@@ -244,8 +247,8 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 Facts("Con" to info?.cast)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(s) }, { vm.choosePlaylists(s) }) { vm.toggleMyList(s) }
-                    Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
-                    val missing = shown.filter { vm.downloads.get(it.key) == null }
+                    if (!jellyfin) Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
+                    val missing = if (jellyfin) emptyList() else shown.filter { vm.downloads.get(it.key) == null }
                     if (missing.isNotEmpty()) Action(Icons.Outlined.FileDownload, "Scarica stagione") { missing.forEach { vm.downloadEpisode(s, it) } }
                 }
                 Tabs(listOf("Episodi", "Altri contenuti simili", "Dettagli"), tab) { tab = it }
@@ -255,7 +258,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
             0 -> {
                 item("season") {
                     Box(Modifier.padding(start = 10.dp, bottom = 12.dp)) {
-                        if (seasons.size > 1) DropChip("Stagione $season", seasons.map { "$it" to "Stagione $it" }) { season = it.toInt() }
+                        if (seasons.size > 1) DropChip(TextHelpers.seasonName(season), seasons.map { "$it" to TextHelpers.seasonName(it) }) { season = it.toInt() }
                         else NxText(s.name, 16, 600, C.Text2)
                     }
                 }
@@ -287,7 +290,7 @@ private fun EpisodeItem(vm: AppViewModel, s: Series, ep: Episode, all: List<Epis
                     if (p >= 1f) Icon(Icons.Default.CheckCircle, "Visto", tint = C.Accent, modifier = Modifier.size(15.dp))
                 }
             }
-            DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(s, ep) }
+            if (s.jellyfin == null) DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(s, ep) }
         }
         ep.plot?.ifBlank { null }?.let { NxText(it, 13, color = C.Text2, lines = 4, modifier = Modifier.padding(top = 8.dp, end = 6.dp), lineHeight = 1.4f) }
     }

@@ -17,7 +17,11 @@ public static partial class Tmdb
 {
     public enum Kind { Movie, Tv }
 
-    public sealed record Card(int Id, Kind Kind, string Title, string? Year, string Overview, string? Poster, string? Backdrop, double Vote, IReadOnlyList<string> Keys, IReadOnlyList<string> Genres);
+    public sealed record Card(int Id, Kind Kind, string Title, string? Year, string Overview, string? Poster, string? Backdrop, double Vote, IReadOnlyList<string> Keys, IReadOnlyList<string> Genres)
+    {
+        /// <summary>Già qui per i titoli di Jellyfin, che hanno le loro immagini: a TMDB non si chiede niente.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public Art? Art { get; init; }
+    }
 
     /// <summary>Le immagini con e senza titolo: la scena col titolo, il logo.</summary>
     public sealed record Art(string? Card, string? Logo);
@@ -81,7 +85,8 @@ public static partial class Tmdb
     /// <summary>Lancia l'eccezione col motivo se la chiave non funziona.</summary>
     public static Task Check(string key) => Get(key.Trim(), "configuration");
 
-    public static string? Img(string? path, string size = "w342") => path == null ? null : $"https://image.tmdb.org/t/p/{size}{path}";
+    /// <summary>Le immagini di Jellyfin hanno già il loro indirizzo: gli si dice solo quanto grandi.</summary>
+    public static string? Img(string? path, string size = "w342") => path == null ? null : path.StartsWith("http", StringComparison.Ordinal) ? $"{path}&maxWidth={size[1..]}" : $"https://image.tmdb.org/t/p/{size}{path}";
 
     [GeneratedRegex(@"\b(19|20)\d\d\b")] private static partial Regex YearRx();
     [GeneratedRegex(@"\s+")] private static partial Regex SpacesRx();

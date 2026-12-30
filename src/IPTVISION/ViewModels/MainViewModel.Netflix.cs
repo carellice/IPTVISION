@@ -5,7 +5,7 @@ using IPTVISION.Services;
 
 namespace IPTVISION.ViewModels;
 
-public enum Section { Home, Series, Movies, Live, Categories, New, MyList, Search, Settings, Downloads }
+public enum Section { Home, Series, Movies, Live, Categories, New, Jellyfin, MyList, Search, Settings, Downloads }
 
 /// <summary>
 /// Le pagine in stile Netflix (stesse della PWA): sezione aperta, righe di titoli, scheda sopra la pagina e
@@ -78,10 +78,12 @@ public sealed partial class MainViewModel
         IsQuizOpen = false;
         _fromCategories = back;
         if (s == Section && s is Section.Movies or Section.Series or Section.Live) CloseCategory();
+        if (s == Section && JellyfinShelf != null) OpenJellyfinShelf(null);
         LibraryMode? mode = s switch { Section.Live => LibraryMode.Live, Section.Movies => LibraryMode.Movies, Section.Series => LibraryMode.Series, _ => null };
         if (mode is { } m && Mode != m) Mode = m;
         Section = s;
         EnsureCatalog();
+        if (s == Section.Jellyfin) Jellyfin?.Refresh();
         if (s != Section.Live) _ = RefreshContinueAsync();
     }
 
@@ -251,9 +253,9 @@ public sealed partial class MainViewModel
 
     public async Task<VodInfo?> MovieInfoAsync(Movie m)
     {
-        if (_client == null) return null;
-        try { return await _client.GetVodInfoAsync(m.StreamId, CancellationToken.None); }
-        catch (XtreamException ex) { Log.Write("Info film non disponibili", ex); return null; }
+        if (_client == null || m.OnJellyfin && Jellyfin == null) return null;
+        try { return m.OnJellyfin ? await Jellyfin!.MovieInfo(m) : await _client.GetVodInfoAsync(m.StreamId, CancellationToken.None); }
+        catch (Exception ex) when (ex is XtreamException or JellyfinException) { Log.Write("Info film non disponibili", ex); return null; }
     }
 
     public Task SeriesInfoAsync(Series s) => GetSeriesInfoAsync(s, CancellationToken.None);
@@ -276,7 +278,7 @@ public sealed partial class MainViewModel
         if (InfoOf(s)?.Episodes is not { Count: > 0 } eps) return null;
         var i = _positions.GetLastEpisode(s.SeriesId) is { } last ? eps.FindIndex(e => e.Id == last.EpisodeId) : -1;
         if (i < 0) return eps[0];
-        return _positions.IsWatched(eps[i].Key) && i + 1 < eps.Count ? eps[i + 1] : eps[i];
+        return _positions.IsWatched(eps[i].Key) && EpisodeOffset(eps[i], +1) is { } next ? next : eps[i];
     }
 
     public long ResumeMs(string key) => _positions.GetResumeMs(key);
@@ -289,7 +291,8 @@ public sealed partial class MainViewModel
         return key != null && ResumeMs(key) > 0 ? ProgressOf(key) : 0;
     }
 
-    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : ToContinue((Series)i);
+    /// <summary>In "Continua a guardare", da dove si può togliere: un episodio ancora da iniziare è lì perché lo consiglia Jellyfin.</summary>
+    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : i.OnJellyfin ? StartedAt(new Title(i)) > 0 : ToContinue((Series)i);
 
     /// <summary>"12:30 di 1:45:00", o null se il film non è iniziato.</summary>
     public string? LeftText(string key) =>
@@ -298,6 +301,7 @@ public sealed partial class MainViewModel
 
     public IReadOnlyList<Title> Similar(ArtworkItem item)
     {
+        if (item.OnJellyfin) return Jellyfin?.SimilarTo(OwnKey(item)!) ?? [];
         var own = TextHelpers.VariantKey(item.ItemName);
         return TitlesOf(item is Series, item is Movie m ? m.CategoryId : ((Series)item).CategoryId)
             .Where(t => TextHelpers.VariantKey(t.Name) != own).Take(45).ToList();
@@ -317,6 +321,8 @@ public sealed partial class MainViewModel
 
     public void PlayFromStart(Movie m)
     {
+        // Su Jellyfin il punto cambia guardando: toglierlo farebbe sparire il film da "Continua a guardare".
+        if (m.OnJellyfin) { _positions.Restart(m.Key, 0); PlayMovie(m); return; }
         // Tutte le versioni: si riprende dalla più avanti.
         var name = TextHelpers.VariantKey(m.Name);
         foreach (var v in _movies.Where(v => TextHelpers.VariantKey(v.Name) == name)) _positions.ForgetPosition(v.Key);
@@ -325,7 +331,7 @@ public sealed partial class MainViewModel
 
     public void PlayFromStart(Episode e)
     {
-        _positions.ForgetPosition(e.Key);
+        if (Services.Jellyfin.Is(e.Key)) _positions.Restart(e.Key, 0); else _positions.ForgetPosition(e.Key);
         PlayEpisode(e);
     }
 

@@ -59,7 +59,7 @@ function matchRows(m: Library<Movie> | null, s: Library<Series> | null, rows: Tm
 }
 
 /** Page that remembers its scroll; ready when it is as long as before. */
-function Page({ section, hero, ready = true, children }: { section: Section; hero?: boolean; ready?: boolean; children: ReactNode }) {
+export function Page({ section, hero, ready = true, children }: { section: Section; hero?: boolean; ready?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const done = useRef(false)
   useEffect(() => {
@@ -70,8 +70,8 @@ function Page({ section, hero, ready = true, children }: { section: Section; her
   return <div ref={ref} data-page className={'nx-page' + (hero ? ' hero' : '')} onScroll={(e) => { if (e.target === e.currentTarget && done.current) pageScroll.set(section, e.currentTarget.scrollTop) }}>{children}</div>
 }
 
-type Removing = { t: Title; from: 'continue' | 'list'; playlist?: undefined } | { t: Title; playlist: string }
-function RemoveDialog({ r, close }: { r: Removing | null; close: () => void }) {
+export type Removing = { t: Title; from: 'continue' | 'list'; playlist?: undefined } | { t: Title; playlist: string }
+export function RemoveDialog({ r, close }: { r: Removing | null; close: () => void }) {
   const list = r?.playlist !== undefined ? app.playlists[r.playlist]?.name : r?.from === 'list' ? 'La mia lista' : 'Continua a guardare'
   return (
     <AlertDialog open={r != null} title={r?.playlist === undefined && r?.from === 'list' ? 'Rimuovere dalla mia lista?' : `Rimuovere da ${list}?`}
@@ -185,7 +185,7 @@ function ChartRow({ r, id, card, kind }: { r: Matched; id: string; card: (t: Tit
 /** The big title of each page: chosen once, it changes the next time the app opens. */
 const heroPick = new Map<Section, string>()
 
-function Hero({ section, charts, spare, recent, pending }: { section: Section; charts: Matched[]; spare: Title[]; recent: Set<string>; pending: boolean }) {
+export function Hero({ section, charts, spare, recent, pending }: { section: Section; charts: Matched[]; spare: Title[]; recent: Set<string>; pending: boolean }) {
   const wide = useWide()
   const pool = useMemo(() => {
     const good = charts.slice(0, 3).flatMap((r) => r.titles.slice(0, 12)).filter((t) => t.tmdb?.backdrop && t.tmdb.overview)
@@ -202,7 +202,7 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
   const it = t.entry.item
   const tm = useLookup(t.kind, nameOf(t), it.year, t.tmdb)
   const art = useArt(tm)
-  const poster = posterOf(t) || img(tm?.poster, 'w780')
+  const poster = (tm?.art && img(tm.poster, 'w780')) || posterOf(t) || img(tm?.poster, 'w780')
   // Phone: a poster without its title, which goes over it; else the usual poster, and no title twice.
   const bare = img(art?.bare, 'w780')
   const scene = wide ? img(tm?.backdrop, 'original') : tm && !art ? null : bare ?? poster

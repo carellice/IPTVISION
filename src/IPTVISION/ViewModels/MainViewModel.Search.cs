@@ -24,6 +24,7 @@ public sealed partial class MainViewModel
 
     private void RunSearch()
     {
+        SearchJellyfin();
         var q = TextHelpers.Normalize(SearchText ?? "");
         if (q.Length == 0)
         {

@@ -242,9 +242,10 @@ public sealed partial class MainViewModel
 
     // Niente scelta a mano della versione: si apre la qualità migliore, al Play si decide quale versione guardare.
 
-    /// <summary>In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni.</summary>
+    /// <summary>In quali categorie della lista sta il canale, il film o la serie: per un titolo, quelle di tutte le sue versioni. Vuoto per i titoli di Jellyfin.</summary>
     public string CategoryText(object item)
     {
+        if (item is ArtworkItem { OnJellyfin: true }) return "";
         var (cats, ids) = item switch
         {
             Channel c => (_liveCats, new[] { c.Data.CategoryId }),

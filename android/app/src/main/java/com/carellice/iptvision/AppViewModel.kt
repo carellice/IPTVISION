@@ -23,6 +23,11 @@ import com.carellice.iptvision.data.groupChannels
 import com.carellice.iptvision.data.joinedCategories
 import com.carellice.iptvision.data.groupVariants
 import com.carellice.iptvision.data.Episode
+import com.carellice.iptvision.data.Jellyfin
+import com.carellice.iptvision.data.JellyfinAccount
+import com.carellice.iptvision.data.JellyfinApi
+import com.carellice.iptvision.data.JellyfinException
+import com.carellice.iptvision.data.isJellyfin
 import com.carellice.iptvision.data.Log
 import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.Playlist
@@ -68,7 +73,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), Categories("Categorie"), MyList("La mia lista"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
+enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), Categories("Categorie"), MyList("La mia lista"), Jellyfin("Jellyfin"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
 
 enum class ListSort(val label: String) {
     Default("Predefinito"), Number("Numero"), NameAsc("Nome (A-Z)"), NameDesc("Nome (Z-A)"),
@@ -77,7 +82,7 @@ enum class ListSort(val label: String) {
     companion object {
         fun optionsFor(section: Section) = when (section) {
             Section.Live -> listOf(Default, Number, NameAsc, NameDesc)
-            Section.Movies -> listOf(Default, Recent, NameAsc, NameDesc, Year, Rating)
+            Section.Movies, Section.Jellyfin -> listOf(Default, Recent, NameAsc, NameDesc, Year, Rating)
             else -> listOf(Default, NameAsc, NameDesc, Year, Rating)
         }
     }
@@ -99,6 +104,8 @@ sealed interface Playing {
     data class Live(val channel: Channel, val playlist: List<Channel>) : Playing
     data class Film(val movie: Movie) : Playing
     data class Ep(val series: Series, val episode: Episode, val episodes: List<Episode>) : Playing
+
+    val onJellyfin get() = (this as? Film)?.movie?.jellyfin != null || (this as? Ep)?.series?.jellyfin != null
 }
 
 data class Library<T>(val categories: List<Category>, val items: List<T>, val byCategory: Map<String?, List<T>>)
@@ -130,13 +137,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val homeSection get() = Section.Discover
 
     val settings = Settings(app, defaultAutoPlay = isTv)
-    val positions = PositionStore(File(app.filesDir, "positions.json"))
+    private val jellyfinPositions = PositionStore(null)
+    val positions = PositionStore(File(app.filesDir, "positions.json"), jellyfinPositions)
     val epg = EpgService(cacheDir)
     val player = PlayerController(app)
     val downloads = Downloads.get(app)
 
     /** All'apertura il server di casa non ha risposto: finché non torna si possono guardare solo i download. */
     var serverDown by mutableStateOf(false); private set
+    /** Il Jellyfin collegato, qui o sul server di casa: solo allora c'è la sua pagina. */
+    var jellyfin by mutableStateOf<Jellyfin?>(null); private set
     // Qui in alto perché servono già a start(), chiamata da init.
     private var serverCheck: Job? = null
     private var foreground = true
@@ -147,7 +157,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Sezioni del menu: i download ci sono solo su telefoni e tablet; con la chiave TMDB film e serie sono una sezione sola. */
     val sections: List<Section>
         get() = Section.entries.filter {
-            (it != Section.Downloads || !isTv) &&
+            (it != Section.Downloads || !isTv) && (it != Section.Jellyfin || jellyfin != null) &&
                 if (hasTmdb) it != Section.Movies && it != Section.Series else it != Section.Discover && it != Section.MyList
         }
 
@@ -223,6 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 enteredSection = v
                 sectionVisit++
                 if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList) refreshContinue()
+                if (v == Section.Jellyfin) jellyfin?.refresh()
             }
             sectionState = v
         }
@@ -304,6 +315,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Pagina "Categorie": cosa si sfoglia (film, serie o canali) e la categoria aperta, "m:<id>", "s:<id>" o "l:<id>". */
     var categoryKind by mutableStateOf(Section.Movies)
     private var categoriesOpen by mutableStateOf<String?>(null)
+    /** Pagina di Jellyfin: la libreria o il genere aperto. */
+    private var jellyfinOpen by mutableStateOf<String?>(null)
 
     /** Le categorie di film, serie o canali con almeno un contenuto. */
     fun categoriesOf(s: Section): List<CategoryHit> {
@@ -324,6 +337,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Section.Series -> seriesOpen
         Section.Discover -> discoverOpen
         Section.Categories -> categoriesOpen
+        Section.Jellyfin -> jellyfinOpen
         else -> null
     }
 
@@ -335,6 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Series -> seriesOpen = id
             Section.Discover -> discoverOpen = id
             Section.Categories -> categoriesOpen = id
+            Section.Jellyfin -> jellyfinOpen = id
             else -> {}
         }
     }
@@ -346,6 +361,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Series -> seriesOpen = null
             Section.Discover -> discoverOpen = null
             Section.Categories -> categoriesOpen = null
+            Section.Jellyfin -> jellyfinOpen = null
             else -> {}
         }
     }
@@ -380,7 +396,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshUi() { settingsVersion++ }
 
-    var playing by mutableStateOf<Playing?>(null); private set
+    private var playingNow by mutableStateOf<Playing?>(null)
+    var playing: Playing?
+        get() = playingNow
+        private set(v) {
+            // Un titolo di Jellyfin che finisce, comunque succeda, si dice a Jellyfin.
+            if (v !== playingNow) jellyfin?.stopped()
+            playingNow = v
+        }
     var playError by mutableStateOf<String?>(null)
     var vodInfo by mutableStateOf<VodInfo?>(null); private set
     var seriesInfo by mutableStateOf<SeriesInfo?>(null); private set
@@ -399,6 +422,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         positions.onChange = { op -> queueServerOp(op) }
+        jellyfinPositions.onChange = { op -> jellyfin?.onChange(op) { notice = it } }
+        applyJellyfin()
         player.onEnded = { onPlaybackEnded() }
         player.onFailed = { playError = "Impossibile riprodurre il contenuto."; back() }
         VpnGate.onChange = ::vpnChanged
@@ -413,6 +438,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (VpnGate.blocked) continue
                 flushServerOps()
                 syncContinue()
+                pullJellyfin()
             }
         }
     }
@@ -481,6 +507,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playing = null
         refreshJob?.cancel()
         settings.clearAccount()
+        applyJellyfin()
         client = null
         live = null; movies = null; series = null
         stack.clear(); stack.add(Screen.Login)
@@ -595,6 +622,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Film e serie: la lista salvata resta a schermo, quella nuova si scarica in sottofondo.
         val m = movies != null || section == Section.Movies || section == Section.Discover
         val s = series != null || section == Section.Series || section == Section.Discover
+        jellyfin?.refresh(again = true, all = true)
         if (m) ensureMovies(refresh = true, announce)
         if (s) ensureSeries(refresh = true, announce)
         openAccount(c.account, autoPlay = false)
@@ -936,7 +964,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         l.items.mapNotNull { s -> positions.lastEpisode(s.seriesId)?.let { s to it.second } }.sortedByDescending { it.second }.map { it.first }
 
     /** La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare". */
-    fun toContinue(s: Series): Boolean = positions.lastEpisode(s.seriesId)?.let { !positions.isWatched("e:${it.first}") } ?: false
+    fun toContinue(s: Series): Boolean =
+        // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
+        if (s.jellyfin != null) positions.lastEpisode(s.seriesId)?.let { positions.resumeMs("e:${it.first}") > 0 } ?: false
+        else positions.lastEpisode(s.seriesId)?.let { !positions.isWatched("e:${it.first}") } ?: false
 
     /** "Continua a guardare" segue la serie in riproduzione: l'episodio in corso o, quando è finito, il successivo. */
     private fun followSeries(over: Boolean) {
@@ -987,9 +1018,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return items.filter { key(it) in order }.sortedBy { order[key(it)] }
     }
 
-    /** Le chiavi di tutte le versioni dello stesso titolo: in lista ne basta una. */
-    private fun movieKeys(m: Movie) = ((movies?.items?.filter { it.variantKey == m.variantKey } ?: emptyList()).map { it.key } + m.key).distinct()
-    private fun seriesKeys(s: Series) = ((series?.items?.filter { it.variantKey == s.variantKey } ?: emptyList()).map { it.key } + s.key).distinct()
+    /** Le chiavi di tutte le versioni dello stesso titolo: in lista ne basta una. Un titolo di Jellyfin è solo se stesso. */
+    private fun movieKeys(m: Movie) = if (m.jellyfin != null) listOf(m.key) else ((movies?.items?.filter { it.variantKey == m.variantKey } ?: emptyList()).map { it.key } + m.key).distinct()
+    private fun seriesKeys(s: Series) = if (s.jellyfin != null) listOf(s.key) else ((series?.items?.filter { it.variantKey == s.variantKey } ?: emptyList()).map { it.key } + s.key).distinct()
 
     /** Cambia subito al tocco: ridisegna solo il + e la spunta. Le liste si rifanno dopo, con [positionsVersion]. */
     private var myListVersion by mutableIntStateOf(0)
@@ -1033,6 +1064,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun choosePlaylists(m: Movie) = choosePlaylists(PlaylistPick(m.name, movieKeys(m), m.key))
     fun choosePlaylists(s: Series) = choosePlaylists(PlaylistPick(s.name, seriesKeys(s), s.key))
     private fun choosePlaylists(p: PlaylistPick) {
+        // I titoli di Jellyfin hanno solo i loro preferiti.
+        if (isJellyfin(p.key)) return
         if (settings.homeServer == null || settings.homePlaylists) { playlistPick = p; return }
         notice = "Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte."
         pullServer()
@@ -1072,6 +1105,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista". */
     private fun leaveMyListIfFinished(p: Playing?) {
+        // Un preferito di Jellyfin lo resta.
+        if (p?.onJellyfin == true) return
         when (p) {
             is Playing.Film -> movieKeys(p.movie).forEach { positions.setMyList(it, false) }
             is Playing.Ep -> {
@@ -1085,6 +1120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Toglie un film da "Continua a guardare" (tutte le versioni dello stesso titolo). */
     fun removeMovieFromContinue(e: Entry<Movie>) {
+        if (e.item.jellyfin != null) { positions.forgetPosition(e.item.key); positionsVersion++; return }
         e.variants.forEach { positions.forgetPosition(it.key) }
         positions.save(force = true)
         positionsVersion++
@@ -1092,6 +1128,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Toglie una serie da "Continua a guardare" (tutte le versioni dello stesso titolo). */
     fun removeSeriesFromContinue(e: Entry<Series>) {
+        if (e.item.jellyfin != null) {
+            positions.lastEpisode(e.item.seriesId)?.let { positions.forgetPosition("e:${it.first}") }
+            positionsVersion++
+            return
+        }
         e.variants.forEach { positions.forgetSeries(it.seriesId) }
         positions.save(force = true)
         positionsVersion++
@@ -1157,10 +1198,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** In quali categorie della lista sta il film: tutte quelle delle sue versioni. */
     fun categoryOf(m: Movie): String =
-        categoryNames(movies, listOf(m.categoryId) + movies?.items.orEmpty().filter { it.variantKey == m.variantKey }.map { it.categoryId })
+        if (m.jellyfin != null) "" else categoryNames(movies, listOf(m.categoryId) + movies?.items.orEmpty().filter { it.variantKey == m.variantKey }.map { it.categoryId })
 
     fun categoryOf(s: Series): String =
-        categoryNames(series, listOf(s.categoryId) + series?.items.orEmpty().filter { it.variantKey == s.variantKey }.map { it.categoryId })
+        if (s.jellyfin != null) "" else categoryNames(series, listOf(s.categoryId) + series?.items.orEmpty().filter { it.variantKey == s.variantKey }.map { it.categoryId })
 
     private fun categoryNames(l: Library<*>?, ids: List<String?>): String {
         val names = ids.distinct().mapNotNull { id -> l?.categories?.firstOrNull { it.id == id }?.name }
@@ -1212,6 +1253,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.homeServer != null) { flushServerOps(); pullServer() }
     }
 
+    // ---------- Jellyfin (data/Jellyfin.kt) ----------
+
+    var jellyfinBusy by mutableStateOf(false); private set
+    var jellyfinError by mutableStateOf<String?>(null)
+    /** Un server di casa di prima di Jellyfin: si aggiorna da solo di notte. */
+    private var jellyfinUnknown = false
+    /** Quello di questo dispositivo è già stato proposto al server di casa. */
+    private var jellyfinOffered = false
+
+    /** Collegato, cambiato o tolto, qui o da un altro dispositivo: la sua pagina compare e scompare. */
+    private fun applyJellyfin() {
+        val home = settings.homeServer
+        val account = if (home != null) settings.homeJellyfin else settings.jellyfin
+        val base = account?.let { if (home != null) "$home/jellyfin/${settings.password}" else it.url }
+        if (account == jellyfin?.account && base == jellyfin?.base) return
+        jellyfin?.stopped()
+        jellyfinPositions.clear()
+        jellyfin = account?.let { Jellyfin(it, base!!, settings.jellyfinDevice, jellyfinPositions, viewModelScope) { positionsVersion++ } }
+        jellyfinOpen = null
+        // Le schede aperte erano dell'altro server.
+        stack.removeAll { it is Screen.MovieDetail && it.movie.jellyfin != null || it is Screen.SeriesDetail && it.series.jellyfin != null }
+        if (section == Section.Jellyfin) { if (jellyfin == null) section = homeSection else jellyfin?.refresh() }
+    }
+
+    /** Sulla pagina di Jellyfin: quello che intanto si è guardato sugli altri dispositivi. */
+    private fun pullJellyfin() {
+        if (foreground && section == Section.Jellyfin && screen == Screen.Home && !VpnGate.blocked) jellyfin?.refresh()
+    }
+
+    /** Col server di casa Jellyfin è dell'account: lo ricevono tutti i dispositivi collegati. */
+    fun connectJellyfin(address: String, user: String, pass: String, onDone: () -> Unit) = jellyfinCall(onDone) {
+        val home = settings.homeServer
+        if (home == null) settings.jellyfin = JellyfinApi.login(address, user, pass, settings.jellyfinDevice)
+        else {
+            if (jellyfinUnknown) throw JellyfinException("Per Jellyfin serve la versione nuova del server di casa: si aggiorna da solo di notte.")
+            applyServerJellyfin(ServerApi.setJellyfin(home, settings.password ?: "", JSONObject().put("url", address).put("username", user).put("password", pass)))
+        }
+    }
+
+    fun disconnectJellyfin() = jellyfinCall({ notice = "Jellyfin scollegato" }) {
+        val home = settings.homeServer
+        if (home != null) applyServerJellyfin(ServerApi.removeJellyfin(home, settings.password ?: ""))
+        else settings.jellyfin?.let { settings.jellyfin = null; JellyfinApi.logout(it, settings.jellyfinDevice) }
+    }
+
+    private fun jellyfinCall(onDone: () -> Unit, work: suspend () -> Unit) {
+        if (jellyfinBusy) return
+        jellyfinBusy = true
+        jellyfinError = null
+        viewModelScope.launch {
+            try {
+                work()
+                applyJellyfin()
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                jellyfinError = (e as? JellyfinException)?.message ?: (e as? ServerException)?.message ?: "Collegamento non riuscito."
+            } finally {
+                jellyfinBusy = false
+            }
+        }
+    }
+
+    /** "jellyfin" nello stato del server di casa: i suoi dati, null se non si è mai collegato, false se lo si è tolto. */
+    private fun applyServerJellyfin(o: JSONObject) {
+        jellyfinUnknown = !o.has("jellyfin")
+        settings.homeJellyfin = JellyfinAccount.from(o.optJSONObject("jellyfin"))
+        applyJellyfin()
+        // Era collegato solo su questo dispositivo: diventa dell'account.
+        val mine = settings.jellyfin ?: return
+        if (jellyfinUnknown || !o.isNull("jellyfin") || jellyfinOffered) return
+        jellyfinOffered = true
+        val home = settings.homeServer ?: return
+        val token = settings.password ?: return
+        viewModelScope.launch {
+            try { applyServerJellyfin(ServerApi.setJellyfin(home, token, JSONObject().put("url", mine.url).put("token", mine.token))) }
+            catch (e: ServerException) { notice = "Jellyfin non passato al server di casa. ${e.message}" }
+        }
+    }
+
     /** Preferiti e posizioni cambiati da un altro dispositivo dello stesso account. */
     fun pullServer(force: Boolean = false) {
         val url = settings.homeServer ?: return
@@ -1246,6 +1368,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (o.has("tmdbKey")) o.optString("tmdbKey").let { if (it != settings.tmdbKey) setTmdb(it, fromServer = true) }
         // Al server va solo una chiave messa a mano, mai quella integrata.
         else if (ownTmdb) queueServerOp(JSONObject().put("op", "tmdbKey").put("key", settings.tmdbKey), now = true)
+        applyServerJellyfin(o)
     }
 
     // ---------- Profili del server di casa ----------
@@ -1405,6 +1528,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 settings.username = login.username
                 settings.password = login.token
                 settings.homeServer = url
+                jellyfinOffered = false
                 settings.lastStreamId = null
                 settings.lastCategoryId = null
                 applyServerState(state)
@@ -1475,6 +1599,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (settings.homeServer != null) disconnectServer()
                 lists.forEach(settings::saveList)
                 o.optString("tmdbKey").let { if (it.isNotEmpty()) setTmdb(it) }
+                JellyfinAccount.from(o.optJSONObject("jellyfin"))?.let { settings.jellyfin = it }
+                applyJellyfin()
                 done()
                 useList(list)
             } catch (e: CancellationException) {
@@ -1496,6 +1622,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playing = null
         synchronized(pendingOps) { pendingOps.clear() }
         settings.restoreOwnAccount()
+        applyJellyfin()
         profiles = emptyList()
         serverSyncedAt = null
         reopen()
@@ -1670,6 +1797,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadMovieInfo(m: Movie) {
         infoJob?.cancel()
         vodInfo = null
+        if (m.jellyfin != null) {
+            val j = jellyfin ?: return
+            infoJob = viewModelScope.launch { vodInfo = try { j.movieInfo(m) } catch (_: JellyfinException) { null } }
+            return
+        }
         val c = client ?: return
         infoJob = viewModelScope.launch {
             vodInfo = try { c.vodInfo(m.streamId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
@@ -1679,7 +1811,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Il file scaricato se c'è, altrimenti il flusso dal server. */
     private fun localUrl(key: String): String? = downloads.localFile(key)?.let { Uri.fromFile(it).toString() }
 
+    /** Un film o un episodio di Jellyfin: solo quel file, con l'audio e i sottotitoli preferiti lì. */
+    private fun playJellyfin(p: Playing, key: String, resumeMs: Long) {
+        val j = jellyfin ?: return
+        savePosition()
+        cancelCountdown()
+        playing = p
+        speedJob?.cancel()
+        player.stop()
+        speedJob = viewModelScope.launch {
+            try {
+                val source = j.source(key)
+                if (playing !== p) return@launch
+                j.started(key, source.session, resumeMs)
+                player.play(source, resumeMs)
+            } catch (e: JellyfinException) {
+                if (playing === p) { playError = e.message; back() }
+            }
+        }
+        if (screen != Screen.Player) push(Screen.Player)
+    }
+
     fun playMovie(m: Movie, fromStart: Boolean = false) {
+        if (m.jellyfin != null) { playJellyfin(Playing.Film(m), m.key, if (fromStart) 0 else positions.resumeMs(m.key)); return }
         val local = localUrl(m.key)
         val c = client
         if (local == null && c == null) return
@@ -1728,6 +1882,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadSeriesInfo(s: Series) {
         infoJob?.cancel()
         seriesInfo = null
+        if (s.jellyfin != null) {
+            val j = jellyfin ?: return
+            seriesInfoLoading = true
+            infoJob = viewModelScope.launch {
+                try { seriesInfo = j.seriesInfo(s) } catch (e: JellyfinException) { notice = e.message }
+                seriesInfoLoading = false
+            }
+            return
+        }
         val c = client ?: return
         seriesInfoLoading = true
         // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
@@ -1747,9 +1910,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Riproduce subito la serie, dall'episodio a cui si era rimasti. */
     fun playSeries(s: Series) {
-        val c = client ?: return
+        val c = client
+        val j = jellyfin
         viewModelScope.launch {
-            val eps = try { c.seriesInfo(s.seriesId).episodes } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            val eps = try { (if (s.jellyfin != null) j?.seriesInfo(s) else c?.seriesInfo(s.seriesId))?.episodes ?: return@launch } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val ep = resumeEpisode(eps, s.seriesId)
             if (ep != null) playEpisode(s, ep, eps) else notice = "Episodi non disponibili."
         }
@@ -1765,6 +1929,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playEpisode(s: Series, ep: Episode, episodes: List<Episode>, fromStart: Boolean = false) {
+        if (s.jellyfin != null) {
+            playJellyfin(Playing.Ep(s, ep, episodes), ep.key, if (fromStart) 0 else positions.resumeMs(ep.key))
+            positions.setLastEpisode(s.seriesId, ep.id)
+            return
+        }
         val url = localUrl(ep.key) ?: client?.episodeUrl(ep.id, ep.extension) ?: return
         savePosition()
         cancelCountdown()
@@ -1791,7 +1960,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun nextEpisode(): Episode? {
         val p = playing as? Playing.Ep ?: return null
         val i = p.episodes.indexOfFirst { it.id == p.episode.id }
-        return p.episodes.getOrNull(i + 1)
+        // Finita la serie non partono gli speciali, che stanno in fondo all'elenco.
+        return p.episodes.getOrNull(i + 1)?.takeIf { it.season != 0 || p.episode.season == 0 }
     }
 
     fun previousEpisode(): Episode? {
@@ -1850,6 +2020,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (key != null && player.isActive) {
             val over = positions.update(key, player.currentPosition(), player.currentDuration())
+            if (isJellyfin(key)) jellyfin?.progressed(key, player.currentPosition(), player.currentDuration(), !player.player.playWhenReady, player.converted)
             if (over) { leaveMyListIfFinished(playing); positionsVersion++ }
             followSeries(over)
         }
@@ -1900,7 +2071,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         VpnGate.refresh()
         if (vpnBack) { vpnBack = false; restart() }
         checkServer(atStart = false)
-        if (started && !VpnGate.blocked) { refreshOldLists(); syncContinue() }
+        if (started && !VpnGate.blocked) { refreshOldLists(); syncContinue(); pullJellyfin() }
     }
 
     /** L'avviso copre tutto tranne la pagina dei download e il video che si sta guardando. */

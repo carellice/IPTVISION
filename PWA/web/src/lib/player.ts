@@ -1,5 +1,6 @@
 import mpegts from 'mpegts.js'
 import { api } from './api.ts'
+import type { Subtitle } from './jellyfin.ts'
 
 // player/PlayerController.kt for the browser: the <video> element with automatic reconnection.
 // A watchdog checks that the stream really advances: if it stops without errors (typical of IPTV)
@@ -10,7 +11,11 @@ import { api } from './api.ts'
 
 export type PlaybackState = 'Idle' | 'Connecting' | 'Buffering' | 'Playing' | 'Paused' | 'Reconnecting'
 
-export type Source = { kind: 'live'; id: number; alternates?: number[] } | { kind: 'movie' | 'series'; id: string; ext: string; alternates?: { id: string; ext: string }[] }
+export type Source = { kind: 'live'; id: number; alternates?: number[] } | {
+  kind: 'movie' | 'series' | 'jellyfin'; id: string; ext: string; alternates?: { id: string; ext: string }[]
+  /** Jellyfin: the audio to start with, the subtitles there are and the one to show (-1 = none). */
+  audio?: number; subtitles?: Subtitle[]; subtitle?: number
+}
 
 type Probe = {
   duration: number
@@ -59,6 +64,8 @@ export class PlayerController {
   durationMs = 0
   videoSize = ''
   audioTracks: Track[] = []
+  /** The subtitle on screen, -1 = none. */
+  subtitle = -1
   /** What happened during this playback, shown by the player's info panel. */
   log: string[] = []
 
@@ -175,7 +182,8 @@ export class PlayerController {
     this.positionMs = resumeMs
     this.durationMs = 0
     this.probe = null
-    this.audio = 0
+    this.audio = (source.kind !== 'live' && source.audio) || 0
+    this.subtitle = source.kind !== 'live' ? source.subtitle ?? -1 : -1
     this.reencode = false
     this.audioTracks = []
     this.log = []
@@ -214,6 +222,7 @@ export class PlayerController {
       // Safari plays the provider's MP4 only if its server answers Range exactly: HLS always works.
       if (this.reencode || nativeHls(video)) this.probe = { ...this.probe, direct: false }
       this.durationMs = Math.round(this.probe.duration * 1000)
+      if (!this.probe.audio[this.audio]) this.audio = 0
       this.audioTracks = this.probe.audio.map((a) => ({ index: a.index, label: a.label, selected: a.index === this.audio }))
       this.emit()
     }
@@ -223,6 +232,11 @@ export class PlayerController {
       video.src = `/api/raw/${src.kind}/${encodeURIComponent(src.id)}?ext=${src.ext}${startSec > 0 ? `#t=${startSec}` : ''}`
     } else {
       this.offsetSec = startSec
+      if (src.kind === 'jellyfin' && startSec > 0 && !this.reencode) {
+        const { at } = await api<{ at: number }>(`/api/keyframe/jellyfin/${src.id}?at=${startSec}`).catch(() => ({ at: startSec }))
+        if (session !== this.session) return
+        this.offsetSec = at
+      }
       const codec = this.reencode ? '&video=h264' : this.probe.video?.codec === 'hevc' ? '&hevc=1' : ''
       // [s]: each attempt is a new conversion; Safari's playlist reloads repeat the same address.
       video.src = nativeHls(video)
@@ -230,7 +244,29 @@ export class PlayerController {
         : `/api/play/${src.kind}/${encodeURIComponent(src.id)}?ext=${src.ext}&start=${startSec}&audio=${this.audio}${codec}`
     }
     this.note(`apro ${video.src}`)
+    this.showSubtitle(video)
     this.go(video)
+  }
+
+  get subtitles(): Subtitle[] { return (this.source?.kind !== 'live' && this.source?.subtitles) || [] }
+
+  /** The text of the subtitle over the video, counted from where the stream starts (a conversion starts its own clock at 0). */
+  private showSubtitle(video: HTMLVideoElement) {
+    video.querySelectorAll('track').forEach((t) => t.remove())
+    const s = this.subtitles.find((x) => x.index === this.subtitle)
+    if (!s) return
+    const track = document.createElement('track')
+    track.kind = 'subtitles'
+    track.label = s.label
+    track.src = s.url(this.offsetSec * 1000)
+    video.append(track)
+    track.track.mode = 'showing'
+  }
+
+  selectSubtitle(index: number) {
+    this.subtitle = index
+    if (this.video) this.showSubtitle(this.video)
+    this.emit()
   }
 
   private startLive(id: number, video: HTMLVideoElement) {
@@ -268,6 +304,7 @@ export class PlayerController {
       this.ts = null
     }
     if (this.video) {
+      this.video.querySelectorAll('track').forEach((t) => t.remove())
       this.video.removeAttribute('src')
       try { this.video.load() } catch { /* nothing loaded */ }
     }

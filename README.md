@@ -70,6 +70,18 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - I film e le serie nuovi si cercano da soli, in sottofondo, quando entri nell'app (al massimo una volta l'ora): intanto usi la lista salvata, e i titoli nuovi si aggiungono senza avvisi. Con **Aggiorna** li cerchi subito e D Vision ti dice quanti sono.
 - **Mi sento fortunato** (il pulsante 🎲 accanto a "Cosa guardo?", nella ricerca): scegli film o serie e da che anno in poi, e D Vision ne estrae uno a caso, prima tra quelli che non hai mai visto. **Un altro** rifà l'estrazione.
 
+### 🪼 Jellyfin
+Se hai già un server [Jellyfin](https://jellyfin.org), i suoi film e le sue serie si guardano da D Vision, in una pagina **Jellyfin** tutta loro con lo stesso aspetto del resto dell'app. D Vision è solo un client: le librerie restano sul tuo server Jellyfin, che si gestisce da lì come sempre.
+
+- Si collega da **Impostazioni → Account e server → Jellyfin** con indirizzo, nome utente e password. La password serve solo per entrare e non viene salvata. Finché non è collegato, della pagina non c'è traccia.
+- **Continua a guardare**, **La mia lista** (i preferiti di Jellyfin), titoli aggiunti di recente, una riga per ogni libreria e per i generi principali; ogni libreria si apre in una griglia da ordinare.
+- Episodi con stagioni e **Speciali**, titoli simili, tracce audio e sottotitoli (anche quelli in un file a parte), con le lingue scelte in Jellyfin.
+- Il punto a cui sei arrivato, i titoli visti e i preferiti stanno in Jellyfin: li ritrovi in ogni app che lo usa.
+- La ricerca mostra anche i titoli di Jellyfin, a parte da quelli della lista.
+- Con il **server di casa** basta collegarlo una volta: la pagina compare su tutti i dispositivi dell'account, e funziona anche fuori casa perché tutto passa dal server. Ogni profilo può avere il suo. Serve il server 2.55.0 o successivo.
+
+Serve Jellyfin 10.9 o successivo. I titoli di Jellyfin non si scaricano e non entrano nelle playlist.
+
 ### ⬇️ Download per guardare offline (Windows e telefoni Android)
 Film ed episodi si possono scaricare e guardare senza connessione, per esempio in viaggio.
 - **Android (telefoni e tablet):** nella scheda di un film premi **Scarica**; in una serie c'è il pulsante accanto a ogni episodio e **Scarica la stagione**. La sezione **Download** mostra avanzamento, spazio occupato e libero; da lì li guardi o li elimini. I download continuano anche ad app chiusa e a schermo spento, con l'avanzamento nelle notifiche (da Android 13 l'app chiede il permesso al primo download), e di base partono solo col Wi-Fi: si cambia in **Altro → Download**. Su Android TV la funzione non c'è.
@@ -95,7 +107,7 @@ Sulla TV e sul PC non serve scrivere server e password col telecomando:
 2. inquadralo con la fotocamera del telefono o del tablet Android dove D Vision è già configurata, sulla stessa rete Wi-Fi, e tocca **Copia da questo telefono**;
 3. conferma con **Invia**.
 
-Si copiano il collegamento al server di casa (ogni dispositivo riceve un accesso suo, che si può togliere dall'elenco dei dispositivi) oppure le liste IPTV con le password e la chiave TMDB, più le opzioni dei canali. Senza server di casa, preferiti e "Continua a guardare" restano quelli di ogni dispositivo. I dati passano direttamente da un dispositivo all'altro dentro la rete di casa, senza cifratura: usalo su una rete di cui ti fidi. La prima volta Windows può chiedere di consentire a D Vision l'accesso alla rete.
+Si copiano il collegamento al server di casa (ogni dispositivo riceve un accesso suo, che si può togliere dall'elenco dei dispositivi) oppure le liste IPTV con le password, la chiave TMDB e Jellyfin, più le opzioni dei canali. Senza server di casa, preferiti e "Continua a guardare" restano quelli di ogni dispositivo. I dati passano direttamente da un dispositivo all'altro dentro la rete di casa, senza cifratura: usalo su una rete di cui ti fidi. La prima volta Windows può chiedere di consentire a D Vision l'accesso alla rete.
 
 ### 🙈 Nascondi XXX
 Nelle impostazioni (su Windows e Android) c'è **Nascondi XXX**: spariscono tutte le categorie che hanno "XXX" nel nome, in TV in diretta, film e serie, insieme al loro contenuto, che non compare più nemmeno in **Tutti** e nella ricerca. Non distingue maiuscole e minuscole ed è spenta di base; spegnendola torna tutto com'era.

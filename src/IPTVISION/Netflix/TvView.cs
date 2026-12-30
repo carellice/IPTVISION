@@ -18,8 +18,8 @@ namespace IPTVISION.Netflix;
 /// </summary>
 internal sealed class TvView : Grid
 {
-    private static readonly (Section S, string Name)[] Tabs =
-        [(Section.Search, "Cerca"), (Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali"), (Section.Categories, "Categorie"), (Section.MyList, "Il mio D Vision")];
+    /// <summary>Le voci della barra; Jellyfin solo se è collegato.</summary>
+    private (Section S, string Name)[] _names = [];
 
     private readonly Grid _stage = new() { ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid _base = new(), _host = new(), _cards = new();
@@ -34,6 +34,7 @@ internal sealed class TvView : Grid
     private List<(Choice Row, string Name, Action Run)> _menu = [];
     private Section _sec = Section.Home;
     private (LibraryMode Mode, string Id)? _cat;
+    private Services.Jellyfin.Shelf? _shelf;
     private TvPage? _page;
     private int? _nav;
     private int _menuAt = -1;
@@ -52,14 +53,7 @@ internal sealed class TvView : Grid
         FocusVisualStyle = null;
         TextElement.SetFontFamily(this, Nx.Inter);
         TextElement.SetForeground(this, Nx.Text);
-        foreach (var (s, name) in Tabs)
-        {
-            var i = _tabs.Count;
-            var c = s == Section.Search ? new Choice(new Glyph("search", 17), 29, 14.5, pad: 6) : new Choice(Tv.T(name, 13, 600), 29, 14.5, pad: 15);
-            c.Margin = new Thickness(i > 0 ? 3 : 0, 0, 0, 0);
-            _tabs.Add(c.Tap(() => { Enter(i); }));
-            _bar.Children.Add(c);
-        }
+        BuildTabs();
         var mark = Tv.Mark(28);
         (mark.HorizontalAlignment, mark.VerticalAlignment, mark.Margin) = (HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0, 9, 26, 0));
         foreach (var e in new UIElement[] { _host, _bar, _me.Tap(() => Menu(0)), mark, _menuBox }) _base.Children.Add(e);
@@ -73,6 +67,22 @@ internal sealed class TvView : Grid
         vm.BrowseChanged += Refresh;
         vm.EpgChanged += Refresh;
         vm.PropertyChanged += OnVm;
+    }
+
+    private void BuildTabs()
+    {
+        _names = [(Section.Search, "Cerca"), (Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali"), (Section.Categories, "Categorie"),
+            .. Vm.Jellyfin == null ? [] : new[] { (Section.Jellyfin, "Jellyfin") }, (Section.MyList, "Il mio D Vision")];
+        _tabs.Clear();
+        _bar.Children.Clear();
+        foreach (var (s, name) in _names)
+        {
+            var i = _tabs.Count;
+            var c = s == Section.Search ? new Choice(new Glyph("search", 17), 29, 14.5, pad: 6) : new Choice(Tv.T(name, 13, 600), 29, 14.5, pad: 15);
+            c.Margin = new Thickness(i > 0 ? 3 : 0, 0, 0, 0);
+            _tabs.Add(c.Tap(() => { Enter(i); }));
+            _bar.Children.Add(c);
+        }
     }
 
     private Border Toast()
@@ -91,6 +101,16 @@ internal sealed class TvView : Grid
             case nameof(MainViewModel.IsTvMode):
                 if (Vm.IsTvMode) Show(Vm.Section is Section.New or Section.Downloads or Section.Settings ? Section.Home : Vm.Section, null);
                 else Clear();
+                break;
+            case nameof(MainViewModel.Jellyfin):
+                BuildTabs();
+                // Collegato o tolto, qui o da un altro dispositivo, con la barra scelta: le voci si sono spostate.
+                if (_nav != null) Nav(Here);
+                else Sync();
+                break;
+            // Da Impostazioni si apre la sua pagina; tolto Jellyfin mentre è aperta, si torna alla Home.
+            case nameof(MainViewModel.Section) when Vm.IsTvMode && (Vm.Section == Section.Jellyfin) != (_sec == Section.Jellyfin):
+                Show(Vm.Section, null);
                 break;
             case nameof(MainViewModel.ShowTvLayer):
                 Visibility = Vm.ShowTvLayer ? Visibility.Visible : Visibility.Collapsed;
@@ -134,22 +154,23 @@ internal sealed class TvView : Grid
 
     private void Go(int i)
     {
-        var s = Tabs[i].S;
-        if (_sec == s && (_cat == null || Locked)) return;
+        var s = _names[i].S;
+        if (_sec == s && (_cat == null || Locked) && _shelf == null) return;
         Tv.Forget(s.ToString());
         Show(s, null);
     }
 
-    private void Show(Section s, (LibraryMode, string)? cat)
+    private void Show(Section s, (LibraryMode, string)? cat, Services.Jellyfin.Shelf? shelf = null)
     {
         while (_stack.Count > 0) Pop();
-        _sec = s;
+        (_sec, _shelf) = (s, shelf);
         _cat = cat ?? (s == Section.Live && Vm.SingleChannelList ? (LibraryMode.Live, CategoryItem.AllId) : null);
         _page?.Activate(false);
         _host.Children.Clear();
         if (_cat is { } c) Vm.OpenCategoryPage(c.Mode, c.Id);
         else Vm.Go(s);
-        _page = _cat is { } g ? new TvGridPage(this, g.Mode, g.Id) : s switch
+        if (s == Section.Jellyfin) Vm.OpenJellyfinShelf(shelf);
+        _page = shelf != null ? new TvJellyfinGrid(this, shelf) : _cat is { } g ? new TvGridPage(this, g.Mode, g.Id) : s switch
         {
             Section.Search => new TvSearch(this, _voice),
             Section.Settings => new TvSettings(this),
@@ -166,10 +187,10 @@ internal sealed class TvView : Grid
     {
         while (_stack.Count > 0) Pop();
         _page?.Activate(false);
+        if (IsAncestorOf(SettingsPage)) (SettingsPage.Parent as Panel)?.Children.Remove(SettingsPage);
         _host.Children.Clear();
         (_page, _nav, _menuAt) = (null, null, -1);
         _open.Stop();
-        (SettingsPage.Parent as Panel)?.Children.Remove(SettingsPage);
     }
 
     /// <summary>La pagina "Categorie" già sui canali.</summary>
@@ -182,6 +203,8 @@ internal sealed class TvView : Grid
     public bool OnChannels => _sec == Section.Live;
 
     public void OpenCategory(LibraryMode mode, string id) => Show(_sec == Section.Search ? mode switch { LibraryMode.Live => Section.Live, LibraryMode.Series => Section.Series, _ => Section.Movies } : _sec, (mode, id));
+
+    public void OpenShelf(Services.Jellyfin.Shelf shelf) => Show(Section.Jellyfin, null, shelf);
 
     public void Open(Title t) => Push(new TvCard(this, MainViewModel.Best(t.Item)));
     public void Open(Channel c, IReadOnlyList<Channel> playlist) => Push(new TvCard(this, c, playlist));
@@ -230,7 +253,7 @@ internal sealed class TvView : Grid
 
     // ---------- Barra e menu ----------
 
-    private int Here => Math.Max(0, Array.FindIndex(Tabs, t => t.S == _sec) is var i && i < 0 ? Tabs.Length - 1 : i);
+    private int Here => Math.Max(0, Array.FindIndex(_names, t => t.S == _sec) is var i && i < 0 ? _names.Length - 1 : i);
 
     private void Sync()
     {
@@ -243,7 +266,7 @@ internal sealed class TvView : Grid
         _menuBox.Visibility = menu ? Visibility.Visible : Visibility.Collapsed;
         for (var i = 0; i < _menu.Count; i++) _menu[i].Row.Set(i == _menuAt);
         if (menu) Say(_menu[_menuAt].Name);
-        else if (_nav is { } n) Say(Tabs[n].Name);
+        else if (_nav is { } n) Say(_names[n].Name);
         _page?.Activate(_nav == null && !menu && _stack.Count == 0);
         if (_stack.Count > 0) _stack[^1].Activate(true);
     }
@@ -316,7 +339,7 @@ internal sealed class TvView : Grid
             case Key.Back or Key.BrowserBack: k = Key.Escape; break;
             // LB/RB del controller: la voce precedente o successiva della barra.
             case Key.F14 or Key.F15:
-                if (_stack.Count == 0) Enter(Math.Clamp(Here + (k == Key.F15 ? 1 : -1), 0, Tabs.Length - 1));
+                if (_stack.Count == 0) Enter(Math.Clamp(Here + (k == Key.F15 ? 1 : -1), 0, _names.Length - 1));
                 return true;
             case Key.PageUp or Key.PageDown:
                 if (_nav == null && _menuAt < 0) for (var i = 0; i < 3; i++) if (!Top.Press(k == Key.PageUp ? Key.Up : Key.Down)) break;
@@ -342,7 +365,7 @@ internal sealed class TvView : Grid
         {
             switch (k)
             {
-                case Key.Right: Nav(Math.Min(n + 1, Tabs.Length - 1)); break;
+                case Key.Right: Nav(Math.Min(n + 1, _names.Length - 1)); break;
                 case Key.Left: if (n == 0) Menu(0); else Nav(n - 1); break;
                 case Key.Down or Key.Enter: Enter(n); break;
                 // Dalla Home non si torna più indietro: il menu con le uscite.
@@ -361,7 +384,7 @@ internal sealed class TvView : Grid
         if (k == Key.Enter) { Top.Ok(); return true; }
         if (Top.Press(k)) return true;
         if (_stack.Count > 0) { if (k == Key.Escape) Pop(); }
-        else if (k == Key.Escape && _cat != null && !Locked) Show(_sec, null);
+        else if (k == Key.Escape && (_cat != null && !Locked || _shelf != null)) Show(_sec, null);
         else if (k is Key.Up or Key.Escape) Nav(Here);
         return true;
     }

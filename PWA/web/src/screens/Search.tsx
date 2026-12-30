@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Channel } from '../../../shared/model.ts'
 import { ChannelCard, TitleCard, useBack } from '../components/cards.tsx'
 import { Empty, Icon, IconButton, Pill, TextField, toast, useWide } from '../components/ui.tsx'
 import { app, changeScope, moviesFor, openCategoryHit, openQuiz, search, seriesFor, setQuery, useApp } from '../lib/app.ts'
+import { searchJellyfin } from '../lib/jellyfin.ts'
 import { ALL_ID, type SearchScope, scopeLabel } from '../lib/library.ts'
 import { type Title } from '../lib/tmdb.ts'
 import { ChannelDetail } from './Browse.tsx'
@@ -32,6 +33,19 @@ function voiceSearch() {
 /** The answers all in one grid, films and series one after the other as they come. */
 const mix = (a: Title[], b: Title[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter((t) => t != null)
 
+/** What the user's Jellyfin has, asked when the typing stops. */
+function useJellyfin(q: string, scope: SearchScope): Title[] {
+  const [found, setFound] = useState<Title[]>([])
+  const server = app.jellyfin
+  useEffect(() => {
+    if (!server || q.length < 2 || scope === 'Channels') { setFound([]); return }
+    let alive = true
+    const t = setTimeout(() => searchJellyfin(q, scope === 'Movies' ? 'Movie' : scope === 'Series' ? 'Series' : undefined).catch(() => []).then((r) => { if (alive) setFound(r) }), 300)
+    return () => { alive = false; clearTimeout(t) }
+  }, [server, q, scope])
+  return found
+}
+
 export function SearchSection() {
   useApp()
   const wide = useWide()
@@ -42,6 +56,7 @@ export function SearchSection() {
   const results = useMemo(() => search(q, scope), [q, scope, app.live, app.movies, app.series])
   const titles = useMemo(() => mix(results.movies.map((entry) => ({ kind: 'movie', entry, tmdb: null })), results.series.map((entry) => ({ kind: 'tv', entry, tmdb: null }))), [results])
   const empty = q.trim() === ''
+  const jellyfin = useJellyfin(q.trim(), scope)
   // Nothing typed yet: something to start from.
   const ideas = useMemo<Title[]>(() => (empty ? mix(moviesFor(ALL_ID).slice(0, 15).map((entry) => ({ kind: 'movie', entry, tmdb: null })), seriesFor(ALL_ID).slice(0, 15).map((entry) => ({ kind: 'tv', entry, tmdb: null }))) : []), [empty, app.movies, app.series])
   const chip = { borderRadius: 6 }
@@ -67,9 +82,10 @@ export function SearchSection() {
       )}
       {(app.moviesLoading || app.seriesLoading) && scope !== 'Channels' && <div style={{ color: 'var(--text3)', fontSize: 14, padding: '12px var(--pad) 0' }}>Carico anche film e serie…</div>}
       {results.channels.length > 0 && <Block title="Canali"><div className="nx-grid wide">{results.channels.map((ch) => <ChannelCard key={ch.streamId} ch={ch} playlist={results.channels} onInfo={(c, playlist) => setInfo({ ch: c, playlist })} />)}</div></Block>}
-      {titles.length > 0 && <Block title={results.channels.length > 0 ? 'Film e serie' : null}><Cards titles={titles} /></Block>}
+      {jellyfin.length > 0 && <Block title="Su Jellyfin"><Cards titles={jellyfin} /></Block>}
+      {titles.length > 0 && <Block title={results.channels.length > 0 || jellyfin.length > 0 ? 'Film e serie' : null}><Cards titles={titles} /></Block>}
       {ideas.length > 0 && <Block title="Film e serie consigliati"><Cards titles={ideas} /></Block>}
-      {!empty && results.total === 0 && !app.moviesLoading && !app.seriesLoading && <Empty text={`La ricerca di "${q}" non ha prodotto risultati.`} />}
+      {!empty && results.total === 0 && jellyfin.length === 0 && !app.moviesLoading && !app.seriesLoading && <Empty text={`La ricerca di "${q}" non ha prodotto risultati.`} />}
       {info && <ChannelDetail {...info} onClose={() => setInfo(null)} />}
     </div>
   )

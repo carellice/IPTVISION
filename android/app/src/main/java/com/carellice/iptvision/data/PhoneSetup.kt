@@ -124,7 +124,7 @@ object SetupSender {
 
 /**
  * La configurazione che passa dal telefono: {"home": {"url", "token"}} col server di casa (chi riceve chiede un gettone suo),
- * altrimenti {"lists": [...], "tmdbKey"}; e "options", le opzioni dell'elenco dei canali.
+ * altrimenti {"lists": [...], "tmdbKey", "jellyfin"}; e "options", le opzioni dell'elenco dei canali.
  */
 fun Settings.toSetup(): JSONObject = JSONObject().apply {
     val home = homeServer
@@ -133,6 +133,8 @@ fun Settings.toSetup(): JSONObject = JSONObject().apply {
         val active = activeList
         put("lists", JSONArray(lists.map { l -> l.toJson().put("active", active?.isSame(l.server, l.username) == true) }))
         if (tmdbKey.isNotEmpty()) put("tmdbKey", tmdbKey)
+        // Lo stesso accesso a Jellyfin, che resta del telefono: di là non si potrà chiudere.
+        jellyfin?.let { put("jellyfin", it.copy(shared = true).toJson()) }
     }
     put("options", JSONObject().put("hideAdult", hideAdult).put("groupQualities", groupQualities).put("singleChannelList", singleChannelList))
 }

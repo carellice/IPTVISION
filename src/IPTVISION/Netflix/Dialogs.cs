@@ -320,7 +320,7 @@ internal static class PlaylistDialogs
 
     public static void Choose(MainViewModel vm, DialogLayer dialogs, ArtworkItem item)
     {
-        if (!vm.CanUsePlaylists()) return;
+        if (item.OnJellyfin || !vm.CanUsePlaylists()) return;
         var list = new StackPanel();
         var name = new Field("Nuova playlist", hint: "Per esempio: Marvel, Horror…");
         ((TextBox)name.Box).MaxLength = MaxName;

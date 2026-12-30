@@ -21,7 +21,7 @@ internal sealed class Shelf(string id, string title, Func<IReadOnlyList<object>>
 }
 
 /// <summary>
-/// Home, Serie, Film, Canali e Il mio D Vision: righe a passo fisso. ▲▼ spostano la pagina, ◀▶ la riga, il riquadro resta fermo.
+/// Home, Serie, Film, Canali, Jellyfin e Il mio D Vision: righe a passo fisso. ▲▼ spostano la pagina, ◀▶ la riga, il riquadro resta fermo.
 /// La prima posizione è del titolo grande (non in Il mio D Vision).
 /// </summary>
 internal sealed class TvShelves : TvPage
@@ -58,6 +58,7 @@ internal sealed class TvShelves : TvPage
         {
             case Section.Live: Live(ref loading, ref empty); break;
             case Section.MyList: Mine(ref loading, ref empty); break;
+            case Section.Jellyfin: Library(ref loading, ref empty); break;
             default: Titles(ref loading, ref empty); break;
         }
         Children.Clear();
@@ -154,6 +155,51 @@ internal sealed class TvShelves : TvPage
         if (!loading) empty = "Qui trovi i titoli che stai guardando, La mia lista e i canali preferiti.";
     }
 
+    private void Library(ref bool loading, ref string? empty)
+    {
+        var at = Row;
+        (_hero, _shelves) = (null, []);
+        if (Vm.Jellyfin is not { } j) return;
+        if (j.Shelves is not { } all)
+        {
+            loading = j.Error == null;
+            if (!loading) empty = j.Error + " Premi OK per riprovare.";
+            return;
+        }
+        if (j.Recent.Count == 0 && all.Count == 0) { empty = "Qui non c'è ancora nessun film e nessuna serie."; return; }
+        _fresh = j.Recent.Where(MainViewModel.IsRecent).Select(t => t.Key).ToHashSet();
+        if (j.Resume.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => j.Resume));
+        if (j.Mine.Count > 0) _shelves.Add(new Shelf("mine", "La mia lista", () => j.Mine));
+        if (j.Recent.Count > 0) _shelves.Add(new Shelf("recent", "Aggiunti di recente", () => j.Recent));
+        var rows = all.Where(s => !j.IsThin(s)).ToList();
+        // Le prime si chiedono subito, le altre quando si è due righe sopra.
+        foreach (var s in rows.Take(2)) _ = j.Row(s);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var (s, next) = (rows[i], rows.Skip(i + 1).Take(2));
+            _shelves.Add(new Shelf(s.Id, s.Title, () => { foreach (var n in next) _ = j.Row(n); return Arrived(j.Row(s)); }, () => V.OpenShelf(s)));
+        }
+        // La riga su cui si stava aveva troppo pochi titoli e non c'è più: si resta su quella che ne ha preso il posto.
+        if (at >= _first && _shelves.Count > 0 && Row == 0) Tv.Row[_key] = _shelves[Math.Min(at - _first, _shelves.Count - 1)].Id;
+        var pool = j.Recent.Where(x => x.Card is { Backdrop: not null, Overview.Length: > 0 }).Take(12).ToList();
+        if (pool.Count == 0) pool = j.Recent.Take(12).ToList();
+        if (pool.Count == 0) return;
+        var pick = pool.FirstOrDefault(x => x.Key == Picks.GetValueOrDefault(_s)) ?? pool[Random.Shared.Next(pool.Count)];
+        Picks[_s] = pick.Key;
+        _hero = pick;
+    }
+
+    private readonly HashSet<Task> _waiting = [];
+
+    /// <summary>I titoli di una riga di Jellyfin; se non sono ancora arrivati, la pagina si rifà quando ci sono.</summary>
+    private IReadOnlyList<object> Arrived(Task<IReadOnlyList<Title>> row)
+    {
+        if (row.IsCompleted) return row.Result.Take(24).ToList();
+        if (_waiting.Add(row)) _ = Wait();
+        return [];
+        async Task Wait() { await row; _waiting.Remove(row); if (Parent != null) Refresh(); }
+    }
+
     private List<string> Tags(Title t)
     {
         var n = _rank.IndexOf(t.Key) + 1;
@@ -241,6 +287,7 @@ internal sealed class TvShelves : TvPage
     {
         if (At(Row) is not { } s)
         {
+            if (_s == Section.Jellyfin && _hero == null) { Vm.Jellyfin?.Refresh(again: true); return; }
             if (_hero is Title h) { if (_info) V.Open(h); else Vm.PlayTitle(h); }
             else if (_hero is Channel hc) { var l = Vm.ChannelsOf(hc.CategoryId); if (_info) V.Open(hc, l); else Vm.PlayChannel(hc, l); }
             return;
@@ -589,6 +636,82 @@ internal sealed class TvGridPage : TvPage
     public override void Hold() { if (!_sorting && _list.ElementAtOrDefault(At) is Channel c) V.Open(c, Vm.VisibleChannels); }
 }
 
+/// <summary>Una libreria o un genere di Jellyfin: titolo, ordinamento e griglia.</summary>
+internal sealed class TvJellyfinGrid : TvPage
+{
+    private const int Cols = 6;
+    private readonly Jellyfin.Shelf _shelf;
+    private readonly string _key;
+    private IReadOnlyList<Title> _list = [];
+    private TvGrid? _grid;
+    private Choice? _sort;
+    private bool _sorting;
+
+    public TvJellyfinGrid(TvView v, Jellyfin.Shelf shelf) : base(v)
+    {
+        (_shelf, _key) = (shelf, $"grid|{Section.Jellyfin}|{shelf.Id}");
+        Refresh();
+    }
+
+    private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault(_key), 0, Math.Max(0, _list.Count - 1)); set => Tv.Col[_key] = value; }
+
+    public override void Refresh()
+    {
+        if (Vm.Jellyfin is not { } j) return;
+        j.LoadGrid(_shelf, Vm.JellyfinSort.Value);
+        _list = j.Open!.Titles;
+        Children.Clear();
+        Children.Add(Tv.T(_shelf.Title, 18, 600).At(Tv.Edge + 1, 60));
+        _sort = new Choice(Tv.T("Ordine: " + Vm.JellyfinSort.Label, 12, 600), 27, 13.5, Tv.Here).Tap(NextSort);
+        SetRight(_sort, Tv.Edge);
+        SetTop(_sort, 58);
+        Width = Tv.W;
+        Children.Add(_sort);
+        var w = (Tv.W - Tv.Edge * 2 - 5 * (Cols - 1)) / Cols;
+        _grid = new TvGrid(_list, At, Cols, w, 200, 205, o => new Border { Clip = Nx.Rounded(w, 200, 5), Child = Tv.Face(o, w, 200) }, i => { var same = i == At; At = i; _sorting = false; Sync(); if (same) Ok(); }) { Width = Tv.W - Tv.Edge, Height = Tv.H - 88 };
+        Children.Add(_grid.At(Tv.Edge, 88));
+        if (_list.Count == 0) Children.Add(Tv.T(j.Open.Loading ? "Caricamento…" : j.Error ?? "Nessun contenuto.", 15, color: Nx.Text2).At(Tv.Edge + 1, 104));
+        Sync();
+    }
+
+    protected override void Sync()
+    {
+        _grid?.Set(At, Active && !_sorting);
+        _sort?.Set(Active && _sorting);
+        if (Active) V.Say(_sorting ? "Ordine: " + Vm.JellyfinSort.Label : Tv.NameOf(_list.ElementAtOrDefault(At)));
+    }
+
+    public override bool Press(Key k)
+    {
+        if (_sorting)
+        {
+            if (k is Key.Left or Key.Right) return true;
+            _sorting = false;
+            Sync();
+            return k == Key.Down;
+        }
+        if (k == Key.Escape) { Tv.Col.Remove(_key); return false; }
+        if (Tv.Step(k, At, Cols, _list.Count) is { } n) At = n;
+        else if (k == Key.Up) _sorting = true;
+        Sync();
+        return true;
+    }
+
+    private void NextSort()
+    {
+        var o = Vm.JellyfinSorts;
+        Tv.Col.Remove(_key);
+        Vm.JellyfinSort = o[(o.ToList().IndexOf(Vm.JellyfinSort) + 1) % o.Count];
+        Refresh();
+    }
+
+    public override void Ok()
+    {
+        if (_sorting) NextSort();
+        else if (_list.ElementAtOrDefault(At) is { } t) V.Open(t);
+    }
+}
+
 /// <summary>Categorie: in alto film, serie o canali, sotto le loro categorie.</summary>
 internal sealed class TvCategories : TvPage
 {
@@ -755,7 +878,9 @@ internal sealed class TvSearch : TvPage
         }
         else
         {
-            _list = [.. channels.Take(4), .. Vm.Titles(hits.Select(h => h.Item).OfType<ArtworkItem>()), .. channels.Skip(4)];
+            // I titoli di Jellyfin in mezzo: quelli della lista possono essere centinaia.
+            var own = Vm.JellyfinHits;
+            _list = [.. channels.Take(4), .. own.Take(4), .. Vm.Titles(hits.Select(h => h.Item).OfType<ArtworkItem>()), .. own.Skip(4), .. channels.Skip(4)];
             _tips = [.. hits.Select(h => h.Item).OfType<CategoryHit>().Select(c => (c.Name, (Action)(() => V.OpenCategory(c.Mode, c.Id)))),
                 .. channels.Take(12).Select(c => (c.Name, (Action)(() => Write(c.Name))))];
         }
@@ -775,13 +900,20 @@ internal sealed class TvSearch : TvPage
         scopes.HorizontalAlignment = HorizontalAlignment.Right;
         _right.Children.Add(new Grid { Width = 300, Children = { scopes } }.At(Tv.W - Tv.Edge - 300, 57));
         var cols = (int)((Tv.W - 286) / 158);
-        _grid = new TvGrid(_list, At, cols, 153, 207, 212, o => new Border { Clip = Nx.Rounded(153, 207, 5), Child = Tv.Face(o, 153, 207, named: true) }, i => { var same = _zone == 2 && i == At; _zone = 2; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - 286, Height = Tv.H - 88 };
+        _grid = new TvGrid(_list, At, cols, 153, 207, 212, Cell, i => { var same = _zone == 2 && i == At; _zone = 2; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - 286, Height = Tv.H - 88 };
         _cols = cols;
         _right.Children.Add(_grid.At(286, 88));
         var busy = Vm.IsSearchCatalogLoading || (blank && Vm.Charts == null && Vm.MoviesLoading);
         if (busy) _right.Children.Add(new ContentControl { Style = (Style)FindRes("Spinner") }.At(590, 270));
         else if (_list.Count == 0 && !blank) _right.Children.Add(Tv.T($"Nessun risultato per \"{Asked}\".", 15, color: Nx.Text2).At(286, 100));
         Sync();
+    }
+
+    private static Border Cell(object o)
+    {
+        var face = (Grid)Tv.Face(o, 153, 207, named: true);
+        if (o is Title { Item.OnJellyfin: true }) { var from = Tv.Tags(["Jellyfin"]); from.Margin = new Thickness(6); face.Children.Add(from); }
+        return new Border { Clip = Nx.Rounded(153, 207, 5), Child = face };
     }
 
     private int _cols = 4;

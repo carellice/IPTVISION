@@ -19,7 +19,7 @@ namespace IPTVISION.Netflix;
 internal sealed partial class BrowseView : Grid
 {
     private static readonly (Section S, string Name)[] Tabs =
-        [(Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali live"), (Section.Categories, "Categorie"), (Section.New, "Nuovi e popolari"), (Section.MyList, "Il mio D Vision")];
+        [(Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali live"), (Section.Categories, "Categorie"), (Section.New, "Nuovi e popolari"), (Section.Jellyfin, "Jellyfin"), (Section.MyList, "Il mio D Vision")];
 
     private readonly Grid _pages = new(), _modals = new();
     private readonly Canvas _pop = new();
@@ -61,7 +61,13 @@ internal sealed partial class BrowseView : Grid
         BuildHeader();
 
         vm.PropertyChanged += OnVm;
-        vm.BrowseChanged += () => { if (IsVisible) Refresh(); };
+        vm.BrowseChanged += () =>
+        {
+            if (!IsVisible) return;
+            Refresh();
+            // I titoli simili di Jellyfin arrivano dopo la scheda.
+            if (_detail != null && vm.Detail is ArtworkItem { OnJellyfin: true } i && vm.Similar(i).Count != _similar) ShowModal(false);
+        };
         vm.EpgChanged += () => { if (IsVisible && vm.Section == Section.Live) Refresh(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) { BuildAccount(); Refresh(); } else ClosePreview(); };
         _resize.Tick += (_, _) => { _resize.Stop(); Resized(); };
@@ -116,6 +122,10 @@ internal sealed partial class BrowseView : Grid
             case nameof(MainViewModel.Profiles) or nameof(MainViewModel.CurrentProfileId) or nameof(MainViewModel.HasUpdate) or nameof(MainViewModel.HasActiveDownloads) or nameof(MainViewModel.IsHomeServer):
                 BuildAccount();
                 break;
+            case nameof(MainViewModel.Jellyfin):
+                BuildHeader();
+                if (IsVisible) Refresh();
+                break;
             case nameof(MainViewModel.Detail):
                 if (Vm.Detail == null) CloseModal();
                 else ShowModal(true);
@@ -141,16 +151,20 @@ internal sealed partial class BrowseView : Grid
         _head.Children.Add(new Border { Background = Nx.Linear(180, W, Head, ("#CC000000", 0), ("#00000000", 1)) });
         _head.Children.Add(_headSolid);
         var logo = new Tap(() => PickTab(Section.Home), "D Vision, home") { Child = Nx.Logo(), VerticalAlignment = VerticalAlignment.Center };
-        _tabs.Children.Clear();
         var small = W < 1100;
-        foreach (var (s, name) in Tabs)
-        {
-            var t = Nx.T(name, small ? 14 : 16, line: 21);
-            _tabs.Children.Add(new Tap(() => PickTab(s), name) { Tag = s, Child = t, CornerRadius = new CornerRadius(21), Padding = small ? new Thickness(11, 8, 11, 8) : new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 0, 6, 0) });
-        }
         _tabs.Margin = new Thickness(small ? 14 : 24, 0, 0, 0);
-        _head.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Pad, 0, 0, 0), Children = { logo } });
-        ((StackPanel)_head.Children[^1]).Children.Add(Detach(_tabs));
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(Pad, 0, 0, 0), Children = { logo, Detach(_tabs) } };
+        _head.Children.Add(row);
+        // Con Jellyfin c'è una voce in più: si stringono finché ci stanno, senza finire sotto la lente e l'account.
+        foreach (var (size, side, gap) in new[] { (16.0, 16.0, 6.0), (14, 11, 6), (13, 6, 2) }.Skip(small ? 1 : 0))
+        {
+            _tabs.Children.Clear();
+            foreach (var (s, name) in Tabs.Where(t => t.S != Section.Jellyfin || Vm.Jellyfin != null))
+                _tabs.Children.Add(new Tap(() => PickTab(s), name) { Tag = s, Child = Nx.T(name, size, line: 21), CornerRadius = new CornerRadius(21), Padding = new Thickness(side, size > 14 ? 10 : 8, side, size > 14 ? 10 : 8), Margin = new Thickness(0, 0, gap, 0) });
+            row.InvalidateMeasure();
+            row.Measure(new Size(double.PositiveInfinity, Head));
+            if (row.DesiredSize.Width <= W - Pad - 68 - 22 - 26) break;
+        }
         _head.Children.Add(_searchHost = SearchField());
         Mark();
     }
@@ -233,7 +247,7 @@ internal sealed partial class BrowseView : Grid
     /// <summary>La sezione già aperta torna in cima, o esce dalla categoria.</summary>
     private void PickTab(Section s)
     {
-        if (s == Vm.Section && !Vm.IsCategoryOpen) { _page?.Scroll.To(0); return; }
+        if (s == Vm.Section && !(s == Section.Jellyfin ? Vm.JellyfinShelf != null : Vm.IsCategoryOpen)) { _page?.Scroll.To(0); return; }
         Vm.Go(s);
     }
 
@@ -416,9 +430,10 @@ internal sealed partial class BrowseView : Grid
 
     private Tap ListButton(ArtworkItem i)
     {
-        const string more = " (tieni premuto per le playlist)";
+        // Un titolo di Jellyfin va tra i suoi preferiti, non nelle playlist.
+        var more = i.OnJellyfin ? "" : " (tieni premuto per le playlist)";
         var b = Toggle(() => Vm.InMyList(i), "Aggiungi alla mia lista" + more, "Togli dalla mia lista" + more, () => Vm.ToggleMyList(i));
-        b.Hold = () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, i); };
+        if (!i.OnJellyfin) b.Hold = () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, i); };
         return b;
     }
     private Tap FavButton(Channel c) => Toggle(() => c.IsFavorite, "Aggiungi ai preferiti", "Togli dai preferiti", () => Vm.ToggleFavoriteCommand.Execute(c));

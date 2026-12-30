@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ActionButton, Clickable, Dialog, Icon, SectionTitle, Switch, TextButton, TextField, toast } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
-import { type XtreamList, addXtreamList, app, clearCache, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
+import { type XtreamList, addXtreamList, app, clearCache, connectJellyfin, disconnectJellyfin, logoutXtream, refreshAll, setGroupQualities, setHideAdult, setSingleChannelList, setSection, setTmdb, updateSettings, useApp, switchXtreamList } from '../lib/app.ts'
 import { checkKey, hasTmdb } from '../lib/tmdb.ts'
 import { ProfilesSettings } from './Profiles.tsx'
 
@@ -119,6 +119,8 @@ export function SettingsSection() {
           <ActionButton text="Esci dal server" icon="logout" onClick={logout} />
           <ActionButton text="Elimina account" icon="delete" onClick={() => setDeleteOpen(true)} />
         </Row>
+        <Sub title="Jellyfin" />
+        <JellyfinAccess />
         <Sub title="Copertine e tendenze (TMDB)" />
         <TmdbKey />
         </Group>
@@ -155,6 +157,52 @@ export function SettingsSection() {
       <PasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <DeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </div>
+  )
+}
+
+/** The user's own Jellyfin: once connected its page appears, here and on every device of the profile. */
+function JellyfinAccess() {
+  const [url, setUrl] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (work: () => Promise<void>, done: string) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try { await work(); setPassword(''); toast(done) } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  const connect = () => run(() => connectJellyfin(url, username, password), 'Jellyfin collegato: ha una pagina tutta sua')
+  const failed = error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 14, paddingTop: 6 }}>{error}</div>
+  if (app.jellyfin) {
+    return (
+      <>
+        <Info label="Server" value={app.jellyfin.serverName} />
+        <Info label="Indirizzo" value={app.jellyfin.url} />
+        <Info label="Utente" value={app.jellyfin.username} />
+        {failed}
+        <Row>
+          <ActionButton text="Apri Jellyfin" icon="play_arrow" onClick={() => setSection('Jellyfin')} />
+          <ActionButton text="Scollega" icon="logout" disabled={busy} onClick={() => run(disconnectJellyfin, 'Jellyfin scollegato')} />
+        </Row>
+      </>
+    )
+  }
+  return (
+    <>
+      <Text>
+        Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro, qui e su tutti i dispositivi collegati a questo server.
+        La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin.
+      </Text>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 520, marginTop: 6 }}>
+        <TextField value={url} onChange={setUrl} label="Indirizzo, per esempio 192.168.1.10:8096" inputMode="url" autoComplete="off" />
+        <TextField value={username} onChange={setUsername} label="Nome utente di Jellyfin" autoComplete="off" />
+        <TextField value={password} onChange={setPassword} label="Password di Jellyfin" type="password" autoComplete="off" onDone={connect} />
+      </div>
+      {failed}
+      <Row><ActionButton text={busy ? 'Collego…' : 'Collega'} icon="check" primary disabled={busy} onClick={connect} /></Row>
+    </>
   )
 }
 

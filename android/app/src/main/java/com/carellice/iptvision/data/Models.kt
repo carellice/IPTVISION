@@ -31,12 +31,14 @@ data class Movie(
     val year: String?,
     val rating: Double,
     val added: Long,
+    /** L'id su Jellyfin, per i titoli che vengono da lì ([Jellyfin]). */
+    val jellyfin: String? = null,
 ) {
     val searchKey = TextHelpers.normalize(name)
     // Calcolata una volta sola: raggruppare migliaia di titoli a ogni apertura della lista era lento.
     val variantKey = TextHelpers.variantKey(name)
     val initials = TextHelpers.initials(name)
-    val key get() = "m:$streamId"
+    val key get() = if (jellyfin != null) "j:$jellyfin" else "m:$streamId"
     val ext get() = extension?.takeIf { it.isNotBlank() } ?: "mp4"
     val meta = TextHelpers.joinMeta(year, if (rating > 0) "★ " + String.format(Locale.ROOT, "%.1f", rating) else null)
 }
@@ -50,11 +52,13 @@ data class Series(
     val rating: Double,
     val plot: String?,
     val genre: String?,
+    /** L'id su Jellyfin, per le serie che vengono da lì ([Jellyfin]). */
+    val jellyfin: String? = null,
 ) {
     val searchKey = TextHelpers.normalize(name)
     val variantKey = TextHelpers.variantKey(name)
     val initials = TextHelpers.initials(name)
-    val key get() = "s:$seriesId"
+    val key get() = if (jellyfin != null) "j:$jellyfin" else "s:$seriesId"
     val meta = TextHelpers.joinMeta(year, genre, if (rating > 0) "★ " + String.format(Locale.ROOT, "%.1f", rating) else null)
 }
 
@@ -186,6 +190,10 @@ data class SeriesInfo(
 )
 
 object TextHelpers {
+    /** La stagione 0 sono gli speciali, e stanno dopo tutte le altre. */
+    fun seasonName(n: Int) = if (n == 0) "Speciali" else "Stagione $n"
+    fun seasonOrder(n: Int) = if (n == 0) Int.MAX_VALUE else n
+
     /** Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo). */
     fun creditsMs(durationMs: Long) = minOf(180_000L, durationMs * 7 / 100)
 

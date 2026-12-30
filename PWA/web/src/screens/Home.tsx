@@ -5,6 +5,7 @@ import { app, back, chooseProfile, sectionList, setQuery, setSection, switchProf
 import { type Section, sectionTitle } from '../lib/library.ts'
 import { LiveSection } from './Browse.tsx'
 import { CategoriesSection, DiscoverSection, KindChips, KindSection, MyListSection, NewSection } from './Discover.tsx'
+import { JellyfinSection } from './Jellyfin.tsx'
 import { Avatar, manageProfiles } from './Profiles.tsx'
 import { SearchSection } from './Search.tsx'
 import { SettingsSection, logout } from './Settings.tsx'
@@ -42,6 +43,7 @@ function Content() {
     case 'Categories': return <CategoriesSection />
     case 'New': return <NewSection />
     case 'MyList': return <MyListSection />
+    case 'Jellyfin': return <JellyfinSection />
     case 'Search': return <SearchSection />
     case 'Settings': return <SettingsSection />
     default: return <DiscoverSection />
@@ -107,7 +109,7 @@ function Account() {
 function PhoneHeader({ solid }: { solid: boolean }) {
   const { section } = app
   const me = app.profiles.find((p) => p.id === app.profile)
-  const kind = section === 'Movies' || section === 'Series'
+  const kind = section === 'Movies' || section === 'Series' || section === 'Jellyfin'
   return (
     <header className={'nx-head' + (solid ? ' solid' : '')}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
@@ -119,7 +121,7 @@ function PhoneHeader({ solid }: { solid: boolean }) {
       </div>
       <div className="nx-chips">
         {kind && <button type="button" className="nx-chip" aria-label="Torna alla home" style={{ padding: '0 7px' }} onClick={() => setSection('Discover')}><Icon name="close" size={18} /></button>}
-        {section === 'Categories' ? <KindChips /> : (['Series', 'Movies', 'Live'] as Section[]).filter((s) => !kind || s === section).map((s) => (
+        {section === 'Categories' ? <KindChips /> : (['Series', 'Movies', 'Live', ...(app.jellyfin ? ['Jellyfin'] : [])] as Section[]).filter((s) => !kind || s === section).map((s) => (
           <button type="button" key={s} className={'nx-chip' + (section === s ? ' on' : '')} onClick={() => pick(s)}>{sectionTitle[s]}</button>
         ))}
       </div>
@@ -129,7 +131,7 @@ function PhoneHeader({ solid }: { solid: boolean }) {
 
 function BottomBar() {
   const tabs: [Section, IconName, string][] = [['Discover', 'home', 'Home'], ['Live', 'tv', 'Canali live'], ['Categories', 'category', 'Categorie'], ['New', 'local_fire_department', 'Novità'], ['MyList', 'video_library', 'Il mio D Vision']]
-  const at: Section = app.section === 'Movies' || app.section === 'Series' ? 'Discover' : app.section
+  const at: Section = app.section === 'Movies' || app.section === 'Series' || app.section === 'Jellyfin' ? 'Discover' : app.section
   return (
     <nav className="nx-bar">
       {tabs.map(([s, icon, text]) => <button type="button" key={s} className={at === s ? 'on' : ''} aria-current={at === s ? 'page' : undefined} onClick={() => pick(s)}><Icon name={icon} />{text}</button>)}

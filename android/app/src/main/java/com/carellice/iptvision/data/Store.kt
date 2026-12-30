@@ -105,6 +105,24 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getBoolean("homePlaylists", false)
         set(v) = p.edit().putBoolean("homePlaylists", v).apply()
 
+    // ---------- Jellyfin ----------
+
+    private fun account(name: String) = try { p.getString(name, null)?.let { JellyfinAccount.from(JSONObject(it)) } } catch (_: org.json.JSONException) { null }
+
+    /** Il Jellyfin collegato su questo dispositivo; col server di casa vale quello dell'account ([homeJellyfin]). */
+    var jellyfin: JellyfinAccount?
+        get() = account("jellyfin")
+        set(v) = p.edit().putString("jellyfin", v?.toJson()?.toString()).apply()
+
+    /** Quello del server di casa, uguale su tutti i dispositivi: tenuto qui perché la pagina ci sia subito all'apertura. */
+    var homeJellyfin: JellyfinAccount?
+        get() = account("homeJellyfin")
+        set(v) = p.edit().putString("homeJellyfin", v?.toJson()?.toString()).apply()
+
+    /** Come si presenta questo dispositivo a Jellyfin: sempre lo stesso nome. */
+    val jellyfinDevice: String
+        get() = p.getString("jellyfinDevice", null) ?: "dvision-${java.util.UUID.randomUUID()}".also { p.edit().putString("jellyfinDevice", it).apply() }
+
     /** L'account IPTV del dispositivo prima di collegare il server: torna quando lo si scollega. */
     fun stashOwnAccount() {
         p.edit().putString("own_server", server).putString("own_username", username).putString("own_password", password).apply()
@@ -113,7 +131,7 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     fun restoreOwnAccount() {
         p.edit().putString("server", p.getString("own_server", null)).putString("username", p.getString("own_username", null))
             .putString("password", p.getString("own_password", null)).remove("own_server").remove("own_username").remove("own_password")
-            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").remove("homePlaylists").apply()
+            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").remove("homePlaylists").remove("homeJellyfin").apply()
     }
 
     // ---------- Liste IPTV salvate ----------
@@ -163,8 +181,10 @@ data class Playlist(val id: String, val name: String, val at: Long, val items: M
 /**
  * Ricorda dove si è arrivati in film ed episodi, quali sono stati visti, l'ultimo episodio
  * aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
+ * I titoli di Jellyfin ([isJellyfin], serie con numero negativo) stanno in [jellyfin], a parte e solo in memoria:
+ * il loro posto è su Jellyfin, e qui non si salvano né vanno al server di casa.
  */
-class PositionStore(private val file: File) {
+class PositionStore(private val file: File?, private val jellyfin: PositionStore? = null) {
     data class Entry(val positionMs: Long, val durationMs: Long, val updatedAt: Long)
 
     /** Ogni modifica, nel formato delle operazioni del server di casa (POST /api/ops). */
@@ -179,9 +199,24 @@ class PositionStore(private val file: File) {
     private var dirty = false
     private var lastSave = 0L
 
+    private fun other(key: String) = jellyfin?.takeIf { isJellyfin(key) }
+    private fun other(seriesId: Int) = jellyfin?.takeIf { seriesId < 0 }
+
+    /** Solo per [jellyfin]: a che punto è un titolo là. */
+    @Synchronized
+    fun remember(key: String, positionMs: Long, durationMs: Long, at: Long, seen: Boolean, favorite: Boolean) {
+        if (positionMs > 0) positions[key] = Entry(positionMs, durationMs, at) else positions.remove(key)
+        if (seen) watched += key else watched -= key
+        if (favorite) myList[key] = at else myList -= key
+    }
+
+    /** Solo per [jellyfin]: un altro server, o nessuno. */
+    @Synchronized
+    fun clear() { positions.clear(); watched.clear(); lastEpisode.clear(); myList.clear() }
+
     init {
         try {
-            if (file.exists()) {
+            if (file != null && file.exists()) {
                 val o = JSONObject(file.readText())
                 o.optJSONObject("positions")?.let { ps ->
                     ps.keys().forEach { k ->
@@ -206,26 +241,32 @@ class PositionStore(private val file: File) {
     /** Da dove riprendere (0 = dall'inizio). Non riprende i primi 30 s né gli ultimi 90 s. */
     @Synchronized
     fun resumeMs(key: String): Long {
+        other(key)?.let { return it.resumeMs(key) }
         val e = positions[key] ?: return 0
         return if (e.positionMs > 30_000 && (e.durationMs <= 0 || e.durationMs - e.positionMs > 90_000)) e.positionMs else 0
     }
 
     @Synchronized
     fun progress(key: String): Float {
+        other(key)?.let { return it.progress(key) }
         if (key in watched) return 1f
         val e = positions[key] ?: return 0f
         return if (e.durationMs > 0) (e.positionMs.toFloat() / e.durationMs).coerceIn(0f, 0.99f) else 0f
     }
 
     @Synchronized
-    fun isWatched(key: String) = key in watched
+    fun isWatched(key: String): Boolean = other(key)?.isWatched(key) ?: (key in watched)
 
     @Synchronized
-    fun updatedAt(key: String): Long? = positions[key]?.updatedAt
+    fun updatedAt(key: String): Long? {
+        other(key)?.let { return it.updatedAt(key) }
+        return positions[key]?.updatedAt
+    }
 
     /** Aggiorna la posizione. Restituisce true se il contenuto risulta finito: dai titoli di coda in poi. */
     @Synchronized
     fun update(key: String, positionMs: Long, durationMs: Long): Boolean {
+        other(key)?.let { return it.update(key, positionMs, durationMs) }
         if (durationMs <= 0 || positionMs <= 0) return false
         if (positionMs >= durationMs * 0.95 || durationMs - positionMs < maxOf(90_000L, TextHelpers.creditsMs(durationMs))) {
             markWatched(key)
@@ -241,14 +282,17 @@ class PositionStore(private val file: File) {
 
     @Synchronized
     fun markWatched(key: String) {
+        other(key)?.let { it.markWatched(key); return }
         positions.remove(key)
-        if (watched.add(key)) dirty = true
+        // Jellyfin segna una visione ogni volta che glielo si dice: una basta.
+        if (watched.add(key)) dirty = true else if (file == null) return
         onChange?.invoke(JSONObject().put("op", "watched").put("key", key))
     }
 
     /** Un episodio già visto torna da vedere, dall'inizio. */
     @Synchronized
     fun restart(key: String, durationMs: Long) {
+        other(key)?.let { it.restart(key, durationMs); return }
         positions[key] = Entry(0, durationMs, System.currentTimeMillis())
         watched.remove(key)
         dirty = true
@@ -258,17 +302,22 @@ class PositionStore(private val file: File) {
     /** [at] solo se l'episodio non si apre adesso: la serie torna al momento in cui è uscito. */
     @Synchronized
     fun setLastEpisode(seriesId: Int, episodeId: String, at: Long? = null) {
+        other(seriesId)?.let { it.setLastEpisode(seriesId, episodeId, at); return }
         lastEpisode[seriesId] = episodeId to (at ?: System.currentTimeMillis())
         dirty = true
         onChange?.invoke(JSONObject().put("op", "lastEpisode").put("seriesId", seriesId).put("id", episodeId).apply { if (at != null) put("u", at) })
     }
 
     @Synchronized
-    fun lastEpisode(seriesId: Int): Pair<String, Long>? = lastEpisode[seriesId]
+    fun lastEpisode(seriesId: Int): Pair<String, Long>? {
+        other(seriesId)?.let { return it.lastEpisode(seriesId) }
+        return lastEpisode[seriesId]
+    }
 
     /** Toglie un film da "Continua a guardare": dimentica il punto raggiunto. */
     @Synchronized
     fun forgetPosition(key: String) {
+        other(key)?.let { it.forgetPosition(key); return }
         if (positions.remove(key) != null) dirty = true
         onChange?.invoke(JSONObject().put("op", "forgetPosition").put("key", key))
     }
@@ -281,7 +330,7 @@ class PositionStore(private val file: File) {
     }
 
     @Synchronized
-    fun inMyList(key: String) = key in myList
+    fun inMyList(key: String): Boolean = other(key)?.inMyList(key) ?: (key in myList)
 
     /** Le chiavi della "Mia lista", dall'ultima aggiunta. */
     @Synchronized
@@ -289,6 +338,7 @@ class PositionStore(private val file: File) {
 
     @Synchronized
     fun setMyList(key: String, on: Boolean) {
+        other(key)?.let { it.setMyList(key, on); return }
         val changed = if (on) myList.put(key, System.currentTimeMillis()) == null else myList.remove(key) != null
         if (!changed) return
         dirty = true
@@ -373,7 +423,7 @@ class PositionStore(private val file: File) {
 
     @Synchronized
     fun save(force: Boolean = false) {
-        if (!dirty) return
+        if (!dirty || file == null) return
         if (!force && System.currentTimeMillis() - lastSave < 15_000) return
         try {
             if (positions.size > 600) {

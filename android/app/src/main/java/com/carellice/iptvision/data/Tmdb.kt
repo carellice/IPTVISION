@@ -14,6 +14,18 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 
+/** Un titolo del catalogo, o di Jellyfin, con la sua scheda TMDB, se trovata. */
+class Title(val movie: Entry<Movie>?, val show: Entry<Series>?, val tmdb: Tmdb.Card?) {
+    val isMovie get() = movie != null
+    val key: String get() = movie?.item?.key ?: show!!.item.key
+    val name: String get() = movie?.item?.name ?: show!!.item.name
+    val year: String? get() = movie?.item?.year ?: show?.item?.year
+    val initials: String get() = movie?.item?.initials ?: show!!.item.initials
+    /** La locandina della lista, se c'è: vince su quella di TMDB, che cercando per nome a volte prende il titolo sbagliato. */
+    val poster: String? get() = (movie?.item?.poster ?: show?.item?.cover)?.takeIf { it.isNotBlank() }
+    val kind get() = if (isMovie) Tmdb.Kind.Movie else Tmdb.Kind.Tv
+}
+
 /**
  * TMDB (themoviedb.org): copertine, tendenze e generi per la schermata "Film e serie".
  * Il catalogo resta quello del provider: TMDB sceglie e veste solo i titoli che ci sono.
@@ -25,6 +37,8 @@ object Tmdb {
     data class Card(
         val id: Int, val kind: Kind, val title: String, val year: String?, val overview: String,
         val poster: String?, val backdrop: String?, val vote: Double, val keys: List<String>,
+        /** Già qui per i titoli di Jellyfin, che hanno le loro immagini: a TMDB non si chiede niente. */
+        val art: Art? = null,
     )
 
     data class Row(val id: String, val title: String, val items: List<Card>, val top: Boolean = false)
@@ -70,7 +84,9 @@ object Tmdb {
     /** Lancia l'eccezione col motivo se la chiave non funziona. */
     suspend fun check(key: String) { get(key.trim(), "configuration") }
 
-    fun img(path: String?, size: String = "w342"): String? = path?.let { "https://image.tmdb.org/t/p/$size$it" }
+    /** Le immagini di Jellyfin hanno già il loro indirizzo: gli si dice solo quanto grandi. */
+    fun img(path: String?, size: String = "w342"): String? =
+        path?.let { if (it.startsWith("http")) "$it&maxWidth=${size.drop(1)}" else "https://image.tmdb.org/t/p/$size$it" }
 
     private val years = Regex("""\b(19|20)\d\d\b""")
 

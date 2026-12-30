@@ -1,6 +1,7 @@
 package com.carellice.iptvision.player
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -26,6 +27,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import com.carellice.iptvision.data.Jellyfin
 import com.carellice.iptvision.data.Log
 import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.data.XtreamClient
@@ -64,6 +66,12 @@ class PlayerController(context: Context) {
     var onFailed: (() -> Unit)? = null
 
     private var url: String? = null
+    /** Il titolo di Jellyfin in riproduzione: ha le sue scelte di audio e sottotitoli, e una versione convertita di riserva. */
+    private var source: Jellyfin.Source? = null
+    /** L'indirizzo a cui quelle scelte sono già state applicate: dopo decide chi guarda. */
+    private var preset: String? = null
+    /** I sottotitoli erano spenti prima di un titolo di Jellyfin: tornano così. */
+    private var textOff: Boolean? = null
     // Le qualità dello stesso canale in diretta: se il flusso si blocca si passa alla successiva.
     private var urls: List<String> = emptyList()
     private var urlIndex = 0
@@ -120,10 +128,12 @@ class PlayerController(context: Context) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     player.seekToDefaultPosition(); player.prepare(); return
                 }
-                scheduleRetry("errore di riproduzione")
+                // Rete caduta: la versione convertita non aiuta, si riprova con la stessa.
+                val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                scheduleRetry("errore di riproduzione", switch = source == null || !network)
             }
 
-            override fun onTracksChanged(tracks: Tracks) { tracksVersion++ }
+            override fun onTracksChanged(tracks: Tracks) { tracksVersion++; applySource(tracks) }
 
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
                 videoSize = if (v.height > 0) "${v.height}p" else ""
@@ -147,8 +157,47 @@ class PlayerController(context: Context) {
     /** L'indirizzo che sta suonando adesso (dopo un cambio automatico di qualità può non essere il primo). */
     val currentUrl get() = url
 
-    fun play(url: String, live: Boolean, resumeMs: Long = 0, alternates: List<String> = emptyList()) {
+    /** Un titolo di Jellyfin: il file com'è e, se il dispositivo non lo sa leggere, convertito da Jellyfin. */
+    fun play(s: Jellyfin.Source, resumeMs: Long) {
+        val off = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        play(s.url, live = false, resumeMs = resumeMs, alternates = listOfNotNull(s.converted), source = s)
+        if (textOff == null) textOff = off
+    }
+
+    /** Si sta guardando la versione convertita da Jellyfin. */
+    val converted get() = url != null && url == source?.converted
+
+    /** Appena si conoscono le tracce: audio e sottotitoli scelti in Jellyfin, e la versione convertita se il video non si legge. */
+    private fun applySource(tracks: Tracks) {
+        val s = source ?: return
+        val u = url ?: return
+        if (tracks.isEmpty || preset == u) return
+        preset = u
+        // ExoPlayer non lo considera un errore: farebbe sentire il solo audio.
+        if (!converted && s.converted != null && tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)) {
+            main.post { if (url == u) scheduleRetry("video non leggibile da questo dispositivo") }
+            return
+        }
+        fun all(type: Int) = tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).map { g to it } }
+        // I sottotitoli aggiunti hanno il loro numero per nome; quelli nel file si contano, come le tracce audio.
+        val text = all(C.TRACK_TYPE_TEXT).let { l -> l.firstOrNull { (g, i) -> g.getTrackFormat(i).id?.endsWith(":${sideId(s.subtitle)}") == true } ?: if (converted) null else l.getOrNull(s.text) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
+            if (!converted) all(C.TRACK_TYPE_AUDIO).getOrNull(s.audio)?.let { (g, i) -> if (g.isTrackSupported(i)) setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)) }
+            setTrackTypeDisabled(C.TRACK_TYPE_TEXT, text == null)
+            text?.let { (g, i) -> setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)) }
+        }.build()
+    }
+
+    private fun sideId(index: Int) = "jellyfin$index"
+
+    fun play(url: String, live: Boolean, resumeMs: Long = 0, alternates: List<String> = emptyList(), source: Jellyfin.Source? = null) {
         main.removeCallbacks(retry)
+        this.source = source
+        preset = null
+        if (source == null) textOff?.let { off ->
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, off).build()
+            textOff = null
+        }
         this.url = url
         urls = listOf(url) + alternates
         urlIndex = 0
@@ -167,6 +216,12 @@ class PlayerController(context: Context) {
         val u = url ?: return
         val item = MediaItem.Builder().setUri(u).apply {
             if (u.substringBefore('?').endsWith(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
+            // Convertito da Jellyfin il video perde i sottotitoli che ha dentro: arrivano tutti a parte.
+            source?.let { s ->
+                setSubtitleConfigurations(s.subtitles.filter { it.external || u == s.converted }.map {
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(it.language).setLabel(it.label).setId(sideId(it.index)).build()
+                })
+            }
         }.build()
         state = if (attempt > 0) PlaybackState.Reconnecting else PlaybackState.Connecting
         lastPos = -1
@@ -181,7 +236,7 @@ class PlayerController(context: Context) {
 
     private val retry = Runnable { if (url != null) start() }
 
-    private fun scheduleRetry(reason: String) {
+    private fun scheduleRetry(reason: String, switch: Boolean = true) {
         if (url == null) return
         main.removeCallbacks(retry)
         if (!isLive) {
@@ -192,13 +247,13 @@ class PlayerController(context: Context) {
         attempt++
         state = PlaybackState.Reconnecting
         // Canale in più qualità: si riapre subito con la qualità successiva; dopo un giro completo si aspetta come sempre.
-        val switch = urls.size > 1
-        if (switch) {
+        val next = switch && urls.size > 1
+        if (next) {
             urlIndex = (urlIndex + 1) % urls.size
             url = urls[urlIndex]
             Log.w("Passo alla qualità ${urlIndex + 1} di ${urls.size}")
         }
-        val delay = if (switch && attempt < urls.size) 300L else minOf(15_000L, 1000L shl minOf(attempt - 1, 4))
+        val delay = if (next && attempt < urls.size) 300L else minOf(15_000L, 1000L shl minOf(attempt - 1, 4))
         Log.w("Riconnessione ($reason), tentativo $attempt tra ${delay}ms")
         player.stop()
         main.postDelayed(retry, delay)
@@ -235,7 +290,7 @@ class PlayerController(context: Context) {
                 everPlayed -> 20_000L
                 else -> 35_000L
             }
-            if (now() - lastProgressAt > limit) scheduleRetry("flusso bloccato")
+            if (now() - lastProgressAt > limit) scheduleRetry("flusso bloccato", switch = source == null)
         }
     }
 

@@ -27,6 +27,7 @@ see the last section.
 | Search: field, mic, quiz button, scope pills, grouped results | Cerca | `ui/SearchSettings.kt` | `web/src/screens/Search.tsx` | done |
 | "Cosa guardo?" quiz dialog | lightbulb in Cerca | `ui/Quiz.kt`, `data/Quiz.kt` | `web/src/screens/Dialogs.tsx`, `shared/quiz.ts` | done |
 | Settings (Altro) | bottom bar | `ui/SearchSettings.kt` SettingsSection | `web/src/screens/Settings.tsx` | done |
+| Jellyfin page, library grid (only when connected) | Jellyfin tab | `ui/JellyfinPages.kt` | `web/src/screens/Jellyfin.tsx` | done |
 | Downloads | bottom bar (phone) | `ui/DownloadsScreen.kt` | not ported: a browser can't keep GB of video offline | n/a |
 
 Back (`AppViewModel.back`): dialog → pop stack (player stops) → close open category → section back
@@ -110,13 +111,31 @@ sort and grid per section, lastStreamId, lastCategoryId.
 | Resume episode, next/prev, countdown 10 s | `AppViewModel.kt` | `web/src/lib/app.ts` | done |
 | Player watchdog + reconnect (backoff 1 s … 15 s, limits 12/25/20/35 s, 6 VOD attempts) | `player/PlayerController.kt` | `web/src/lib/player.ts` | done |
 
+## Jellyfin client
+
+D Vision is only a client of a Jellyfin server (10.9+) that already exists. Its titles become ordinary
+films and series with key `j:<guid>`, a negative number instead of the provider's id and a card made
+from Jellyfin's own data (no TMDB request), so details, player and rows are the usual ones. Watch
+state and favorites are never stored here: they are read from Jellyfin and written back to it.
+
+| Part | File |
+|---|---|
+| Sign in, sign out, proxy `/jellyfin/<device token>/<path>` with an allow list | `server/src/jellyfin.ts` |
+| Browser client | `web/src/lib/jellyfin.ts` |
+| Android client | `data/Jellyfin.kt` |
+| Windows client | `Services/Jellyfin.cs`, `ViewModels/MainViewModel.Jellyfin.cs` |
+
+`GET /api/state` carries `jellyfin`: `{url, userId, username, serverName}` when connected, `null` when it
+never was (an app that has its own hands it over with `POST /api/jellyfin {url, token}`), `false` when it
+was removed. The key is missing on servers older than 2.55.0. The Jellyfin token stays on the server.
+
 ## Device features
 
 | Native | PWA | Status |
 |---|---|---|
 | ExoPlayer (TS, HLS, MKV, AC3…) | the server relays the stream; live TS with mpegts.js, ffmpeg copies the video and converts the audio to AAC; films probed with ffprobe and remuxed to fragmented MP4 when the browser can't read them | done |
 | Audio tracks | from ffprobe, chosen on the server (`-map 0:a:N`) | done |
-| Subtitles | not available in the browser | n/a |
+| Subtitles | Jellyfin titles only (text tracks, as WebVTT) | partial |
 | Voice search (RecognizerIntent it-IT) | Web Speech API `it-IT`, same toast when missing | done |
 | Landscape + immersive player | Fullscreen API + `screen.orientation.lock('landscape')` | done |
 | Pause when the app goes to background | `visibilitychange` | done |

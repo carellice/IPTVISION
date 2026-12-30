@@ -37,6 +37,7 @@ import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.data.Entry
 import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.Series
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,18 +57,6 @@ import com.carellice.iptvision.Library
 // "Film e serie" con la chiave TMDB: film e serie in una sola schermata, come le app di streaming.
 // In alto un titolo di tendenza che cambia da solo, poi le righe: continua a guardare, la mia lista,
 // tendenze, generi e in fondo le categorie della lista. Come PWA/web/src/screens/Discover.tsx.
-
-/** Un titolo del catalogo con la sua scheda TMDB, se trovata. */
-internal class Title(val movie: Entry<Movie>?, val show: Entry<Series>?, val tmdb: Tmdb.Card?) {
-    val isMovie get() = movie != null
-    val key: String get() = movie?.item?.key ?: show!!.item.key
-    val name: String get() = movie?.item?.name ?: show!!.item.name
-    val year: String? get() = movie?.item?.year ?: show?.item?.year
-    val initials: String get() = movie?.item?.initials ?: show!!.item.initials
-    /** La locandina della lista, se c'è: vince su quella di TMDB, che cercando per nome a volte prende il titolo sbagliato. */
-    val poster: String? get() = (movie?.item?.poster ?: show?.item?.cover)?.takeIf { it.isNotBlank() }
-    val kind get() = if (isMovie) Tmdb.Kind.Movie else Tmdb.Kind.Tv
-}
 
 internal fun Entry<Movie>.title(t: Tmdb.Card? = null) = Title(this, null, t)
 @JvmName("seriesTitle") internal fun Entry<Series>.title(t: Tmdb.Card? = null) = Title(null, this, t)

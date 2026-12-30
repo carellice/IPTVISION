@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Movie, Op, Playlist, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
+import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Jellyfin, Movie, Op, Playlist, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
 import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
@@ -9,6 +9,7 @@ import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
   groupChannels, joinedCategories, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
 } from './library.ts'
+import * as jf from './jellyfin.ts'
 import { PlayerController } from './player.ts'
 import { hasTmdb, setTmdbKey, tmdbKey } from './tmdb.ts'
 import { toast } from '../components/ui.tsx'
@@ -31,7 +32,8 @@ export type Playing =
 
 /** With a TMDB key films and series become one screen, "Film e serie". */
 // Films and series always on one page like streaming apps (as on Android); TMDB only adds trends and artwork.
-export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'Categories', 'New', 'MyList']
+// Jellyfin is there only once it has been set in Impostazioni.
+export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'Categories', 'New', ...(app.jellyfin ? ['Jellyfin' as const] : []), 'MyList']
 
 // --- per device settings (SharedPreferences "settings" of the phone) ---------------------------------
 
@@ -106,6 +108,8 @@ export const app = {
   loginError: null as string | null,
 
   xtream: null as UserState['xtream'],
+  /** The user's Jellyfin, the same on every device; its titles are in jellyfin.ts. */
+  jellyfin: null as Jellyfin | null,
   hideAdult: true,
   favorites: new Set<number>(),
   /** "La mia lista": films ("m:{id}") and series ("s:{id}") with when they were added. */
@@ -272,6 +276,7 @@ export function setSection(s: Section) {
   if (s === 'Discover' || s === 'Categories' || s === 'New' || s === 'MyList') { ensureMovies(); ensureSeries() }
   // Films and series: "Continua a guardare" with the positions just saved by the other devices.
   if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'New' || s === 'MyList') void flush().then(pull)
+  if (s === 'Jellyfin') void jf.refreshJellyfin()
   emit()
 }
 
@@ -387,6 +392,7 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   app.revision = s.revision
   app.xtream = s.xtream
   if (s.profiles) app.profiles = s.profiles
+  applyJellyfin(s.jellyfin || null)
   app.hideAdult = s.hideAdult
   app.favorites = new Set(s.favorites)
   app.myList = s.myList ?? {}
@@ -401,6 +407,27 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   else if (s.tmdbKey !== tmdbKey()) applyTmdb(s.tmdbKey)
   emit()
   checkNewEpisodes()
+}
+
+/** Set, changed or removed, here or on another device: its page comes and goes. */
+function applyJellyfin(j: Jellyfin | null) {
+  const id = (x: Jellyfin | null) => x && x.url + x.userId
+  if (id(j) === id(app.jellyfin)) return
+  app.jellyfin = j
+  jf.resetJellyfin()
+  app.open = { ...app.open, Jellyfin: null }
+  if (app.section !== 'Jellyfin') return
+  if (j) void jf.refreshJellyfin()
+  else app.section = 'Discover'
+}
+
+/** Throws with the reason if Jellyfin does not let us in. */
+export async function connectJellyfin(url: string, username: string, password: string) {
+  applyState(await api<UserState>('/api/jellyfin', { method: 'POST', json: { url, username, password } }))
+}
+
+export async function disconnectJellyfin() {
+  applyState(await api<UserState>('/api/jellyfin', { method: 'DELETE' }))
 }
 
 export async function loginXtream(server: string, username: string, password: string, alias = '') {
@@ -720,23 +747,39 @@ export async function pull() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { savePosition(true); flush() } else { pull(); refreshOldLists() }
+  if (document.visibilityState === 'hidden') { savePosition(true); flush() } else { pull(); refreshOldLists(); pullJellyfin() }
 })
 window.setInterval(() => {
   // Programmes in progress move on, positions are saved, other devices' changes arrive.
   app.epgVersion++
   savePosition()
-  if (document.visibilityState === 'visible') pull().then(checkNewEpisodes)
+  if (document.visibilityState === 'visible') { pull().then(checkNewEpisodes); pullJellyfin() }
   emit()
 }, 30_000)
 
-export const resumeMs = (key: string) => resumeOf(app.pos, key)
-export const progress = (key: string) => progressOf(app.pos, key)
-export const isWatched = (key: string) => app.pos.watched.has(key)
-export const lastEpisode = (seriesId: number) => app.pos.lastEpisode[String(seriesId)] ?? null
+/** On the page of Jellyfin: what has been watched meanwhile on the other devices. */
+function pullJellyfin() {
+  if (app.section === 'Jellyfin' && screen().kind === 'Home') void jf.refreshJellyfin()
+}
+
+/** The positions of a title: those of Jellyfin are its own. */
+const posOf = (key: string) => (jf.isJellyfin(key) ? jf.jf.pos : app.pos)
+export const resumeMs = (key: string) => resumeOf(posOf(key), key)
+export const progress = (key: string) => progressOf(posOf(key), key)
+export const isWatched = (key: string) => posOf(key).watched.has(key)
+export const positionOf = (key: string) => posOf(key).positions[key]
+/** The series of Jellyfin have negative numbers. */
+export const lastEpisode = (seriesId: number) => (seriesId < 0 ? jf.jf.pos : app.pos).lastEpisode[String(seriesId)] ?? null
 
 function recordPosition(key: string, p: number, d: number): boolean {
   const op = positionOp(key, p, d)
+  if (jf.isJellyfin(key)) {
+    const over = op?.op === 'watched'
+    jf.progressed(key, p, d, player.state === 'Paused', over)
+    if (over) jf.markWatched(key)
+    else if (op?.op === 'position') { jf.jf.pos.positions[key] = { p: op.p, d: op.d, u: Date.now() }; jf.jf.pos.watched.delete(key) }
+    return over
+  }
   if (!op) return false
   if (op.op !== 'position') {
     markWatched(key)
@@ -754,6 +797,7 @@ function recordPosition(key: string, p: number, d: number): boolean {
 }
 
 function markWatched(key: string) {
+  if (jf.isJellyfin(key)) { jf.markWatched(key); return }
   const { [key]: _gone, ...rest } = app.pos.positions
   app.pos.positions = rest
   app.pos.watched.add(key)
@@ -761,6 +805,7 @@ function markWatched(key: string) {
 }
 
 function setLastEpisode(seriesId: number, id: string, u?: number) {
+  if (seriesId < 0) { jf.jf.pos.lastEpisode[String(seriesId)] = { id, u: Date.now() }; return }
   app.pos.lastEpisode = { ...app.pos.lastEpisode, [String(seriesId)]: { id, u: u ?? Date.now() } }
   queue({ op: 'lastEpisode', seriesId, id, u })
 }
@@ -774,8 +819,8 @@ function followSeries(over: boolean) {
   if (lastEpisode(p.series.seriesId)?.id === id) return
   // Watching the series again: the next one is to watch once more.
   if (next && isWatched(`e:${id}`)) {
-    app.pos.watched.delete(`e:${id}`)
-    queue({ op: 'position', key: `e:${id}`, p: 0, d: next.durationSecs * 1000 })
+    posOf(`e:${id}`).watched.delete(`e:${id}`)
+    if (!jf.isJellyfin(id)) queue({ op: 'position', key: `e:${id}`, p: 0, d: next.durationSecs * 1000 })
   }
   setLastEpisode(p.series.seriesId, id)
 }
@@ -843,7 +888,8 @@ const seriesKeys = (s: Series) => [...new Set([...(app.series?.items.filter((x) 
 
 const versionKeys = (item: Movie | Series) => ('streamId' in item ? movieKeys(item) : seriesKeys(item))
 
-export const inMyList = (item: Movie | Series) => versionKeys(item).some((k) => k in app.myList)
+/** For a title of Jellyfin "La mia lista" is its favorites, on its own page. */
+export const inMyList = (item: Movie | Series) => (jf.isJellyfin(item.key) ? jf.jf.favorites.has(item.key) : versionKeys(item).some((k) => k in app.myList))
 
 function setMyList(keys: string[], key: string, on: boolean) {
   const next = { ...app.myList }
@@ -862,6 +908,7 @@ function setMyList(keys: string[], key: string, on: boolean) {
 let listTimer: ReturnType<typeof setTimeout> | undefined
 
 export function toggleMyList(item: Movie | Series) {
+  if (jf.isJellyfin(item.key)) { jf.toggleFavorite(item.key).catch((e: Error) => toast(e.message, true)); return }
   const on = !inMyList(item)
   if ('streamId' in item) setMyList(movieKeys(item), item.key, on)
   else setMyList(seriesKeys(item), seriesKey(item), on)
@@ -874,6 +921,8 @@ const inListOrder = <T>(items: T[], key: (t: T) => string) =>
 /** A film watched to the end, or the last episode of a series, leaves "La mia lista". */
 function leaveMyListIfFinished() {
   const p = app.playing
+  // A favorite of Jellyfin stays one.
+  if (p && p.kind !== 'Live' && jf.isJellyfin(p.kind === 'Film' ? p.movie.key : p.series.key)) return
   if (p?.kind === 'Film') setMyList(movieKeys(p.movie), p.movie.key, false)
   if (p?.kind === 'Ep' && !nextEpisode()) {
     // Only with every episode of the series at hand.
@@ -942,6 +991,7 @@ export const seriesIn = (keys: Record<string, number>) => groupVariants((app.ser
 
 /** Removes a film from "Continua a guardare" (every version of the same title). */
 export function removeMovieFromContinue(e: Entry<Movie>) {
+  if (jf.isJellyfin(e.item.key)) { forgetJellyfin(e.item.key); return }
   const positions = { ...app.pos.positions }
   for (const m of e.variants) {
     delete positions[m.key]
@@ -954,6 +1004,7 @@ export function removeMovieFromContinue(e: Entry<Movie>) {
 }
 
 export function removeSeriesFromContinue(e: Entry<Series>) {
+  if (jf.isJellyfin(e.item.key)) { forgetJellyfin(`e:${lastEpisode(e.item.seriesId)?.id}`); return }
   const last = { ...app.pos.lastEpisode }
   for (const s of e.variants) {
     delete last[String(s.seriesId)]
@@ -962,6 +1013,12 @@ export function removeSeriesFromContinue(e: Entry<Series>) {
   app.pos.lastEpisode = last
   app.positionsVersion++
   flush()
+  emit()
+}
+
+function forgetJellyfin(key: string) {
+  jf.forget(key).catch((e: Error) => toast(e.message, true))
+  app.positionsVersion++
   emit()
 }
 
@@ -1209,8 +1266,19 @@ function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: n
   })
 }
 
+/** A film or an episode of Jellyfin: only that file, with its audio and its subtitles. */
+function playJellyfin(p: typeof app.playing, key: string, resume: number) {
+  const run = ++speedRun
+  player.stop()
+  jf.started(key, resume)
+  jf.streamsOf(key).catch(() => null).then((s) => {
+    if (run === speedRun && app.playing === p) player.play({ kind: 'jellyfin', id: key.slice(key.lastIndexOf(':') + 1), ext: 'mkv', ...s }, resume)
+  })
+}
+
 export function playChannel(ch: Channel, playlist: Channel[]) {
   savePosition()
+  jf.stopped()
   cancelCountdown()
   app.playing = { kind: 'Live', channel: ch, playlist }
   app.settings = { ...app.settings, lastStreamId: ch.streamId }
@@ -1255,13 +1323,27 @@ export function openMovie(m: Movie) {
   app.vodInfo = null
   push({ kind: 'MovieDetail', movie: m })
   emit()
-  api<VodInfo | null>(`/api/vod/${m.streamId}`).then((v) => { app.vodInfo = v; emit() }).catch(() => { /* no details */ })
+  const info = jf.isJellyfin(m.key) ? jf.movieInfo(m) : api<VodInfo | null>(`/api/vod/${m.streamId}`)
+  info.then((v) => {
+    // A similar title may have been opened over it meanwhile.
+    const top = screen()
+    if (top.kind === 'MovieDetail' && top.movie === m) { app.vodInfo = v; emit() }
+  }).catch(() => { /* no details */ })
 }
+
+const loadSeriesInfo = (s: Series) => (jf.isJellyfin(s.key) ? jf.seriesInfo(s) : api<SeriesInfo>(`/api/series/${s.seriesId}`))
 
 export function playMovie(m: Movie, fromStart = false) {
   savePosition()
+  jf.stopped()
   cancelCountdown()
   const p = (app.playing = { kind: 'Film', movie: m })
+  if (jf.isJellyfin(m.key)) {
+    playJellyfin(p, m.key, fromStart ? 0 : resumeMs(m.key))
+    if (screen().kind !== 'Player') push({ kind: 'Player' })
+    emit()
+    return
+  }
   // The other versions of the same film: the position is the furthest among them.
   const key = variantKey(m.name)
   const versions = [m, ...(app.movies?.items ?? []).filter((v) => v !== m && variantKey(v.name) === key)]
@@ -1278,12 +1360,12 @@ export function openSeries(s: Series) {
   emit()
   // The other versions of the series are read now, so the episode starts at once without waiting for them.
   const key = variantKey(s.name)
-  for (const o of app.series?.items ?? []) {
+  if (!jf.isJellyfin(s.key)) for (const o of app.series?.items ?? []) {
     if (o !== s && !versionInfo.has(o.seriesId) && variantKey(o.name) === key) {
       api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i) }).catch(() => { /* found at play time */ })
     }
   }
-  api<SeriesInfo>(`/api/series/${s.seriesId}`)
+  loadSeriesInfo(s)
     .then((info) => { app.seriesInfo = info })
     .catch(() => { toast('Impossibile caricare gli episodi.', true) })
     .finally(() => { app.seriesInfoLoading = false; emit() })
@@ -1292,7 +1374,7 @@ export function openSeries(s: Series) {
 /** Starts a series at once, from the episode it was left at. */
 export async function playSeries(s: Series) {
   try {
-    const { episodes } = await api<SeriesInfo>(`/api/series/${s.seriesId}`)
+    const { episodes } = await loadSeriesInfo(s)
     const ep = resumeEpisode(episodes, s.seriesId)
     if (ep) playEpisode(s, ep, episodes)
     else toast('Nessun episodio.')
@@ -1311,9 +1393,16 @@ export function resumeEpisode(eps: Episode[], seriesId: number): Episode | null 
 
 export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
   savePosition()
+  jf.stopped()
   cancelCountdown()
   const p = (app.playing = { kind: 'Ep', series: s, episode: ep, episodes })
   setLastEpisode(s.seriesId, ep.id)
+  if (jf.isJellyfin(s.key)) {
+    playJellyfin(p, `e:${ep.id}`, fromStart ? 0 : resumeMs(`e:${ep.id}`))
+    if (screen().kind !== 'Player') push({ kind: 'Player' })
+    emit()
+    return
+  }
   const key = variantKey(s.name)
   const others = (app.series?.items ?? []).filter((o) => o !== s && variantKey(o.name) === key)
   // The same episode (season and number) in the other versions of the series, if found quickly.
@@ -1417,6 +1506,7 @@ export function savePosition(force = false) {
 
 function leavePlayer() {
   savePosition(true)
+  jf.stopped()
   app.positionsVersion++
   cancelCountdown()
   player.stop()

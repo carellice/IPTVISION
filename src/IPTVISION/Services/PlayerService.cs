@@ -33,6 +33,9 @@ public sealed class PlayerService : IDisposable
     private long _lastTime = -1;
     private DateTime _lastProgressUtc;
     private DateTime _startedUtc;
+    /// <summary>Le tracce scelte da Jellyfin per il file da aprire; null per tutto il resto, dove sceglie libVLC.</summary>
+    private Jellyfin.Source? _tracks;
+    private bool _tracksSet;
     private int _volume = 80;
     private bool _muted;
 
@@ -64,7 +67,7 @@ public sealed class PlayerService : IDisposable
         Player.EncounteredError += (_, _) => Post(() => OnFailure("errore di riproduzione"));
         Player.EndReached += (_, _) => Post(OnEndReached);
         Player.Paused += (_, _) => Post(() => { if (_url != null) SetState(PlaybackState.Paused); });
-        Player.ESAdded += (_, _) => Post(() => TracksChanged?.Invoke());
+        Player.ESAdded += (_, _) => Post(() => { SetTracks(); TracksChanged?.Invoke(); });
 
         _watchdog = new DispatcherTimer(DispatcherPriority.Background, _ui) { Interval = TimeSpan.FromSeconds(1) };
         _watchdog.Tick += (_, _) => Watchdog();
@@ -148,10 +151,11 @@ public sealed class PlayerService : IDisposable
     }
 
     /// <summary>live=false per film/episodi: la fine del file non è un errore e si può riprendere da startMs.</summary>
-    public void Play(string url, bool live = true, long startMs = 0, IReadOnlyList<string>? alternates = null)
+    public void Play(string url, bool live = true, long startMs = 0, IReadOnlyList<string>? alternates = null, Jellyfin.Source? tracks = null)
     {
         _url = url;
         _urls = [url, .. alternates ?? []];
+        _tracks = tracks;
         _urlIndex = 0;
         _live = live;
         _resumeMs = live ? 0 : Math.Max(0, startMs);
@@ -203,6 +207,8 @@ public sealed class PlayerService : IDisposable
         var gen = ++_generation;
         var url = _url!;
         var caching = NetworkCachingMs;
+        var tracks = _tracks;
+        _tracksSet = false;
         _lastTime = -1;
         _lastProgressUtc = _startedUtc = DateTime.UtcNow;
         BufferPercent = 0;
@@ -214,11 +220,13 @@ public sealed class PlayerService : IDisposable
         else if (!new Uri(url).IsFile && !VpnGate.Open()) return; // VpnGate ferma il lettore
         if (!_live && _resumeMs > 0)
             options.Add(":start-time=" + (_resumeMs / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        if (tracks is { Audio: >= 0 }) options.Add($":audio-track={tracks.Audio}");
 
         _ = RunVlc(() =>
         {
             if (gen != _generation) return; // l'utente ha già cambiato canale
             using var media = new Media(LibVLC, new Uri(url), options.ToArray());
+            foreach (var s in tracks?.Outside ?? []) media.AddSlave(MediaSlaveType.Subtitle, 4, s.Url);
             Player.Play(media);
         });
     }
@@ -251,6 +259,19 @@ public sealed class PlayerService : IDisposable
         Volume = _volume;
         Muted = _muted;
         if (State != PlaybackState.Playing) SetState(PlaybackState.Playing);
+        SetTracks();
+    }
+
+    /// <summary>I sottotitoli scelti da Jellyfin, o nessuno: una volta sola, appena la traccia c'è, poi decide chi guarda.</summary>
+    private void SetTracks()
+    {
+        if (_tracks is not { } t || _tracksSet || State is PlaybackState.Connecting or PlaybackState.Reconnecting) return;
+        var subs = GetSubtitleTracks();
+        // Quelli in un file a parte libVLC li mette in fondo.
+        var i = t.OutsideText >= 0 ? subs.Count - t.Outside.Count + t.OutsideText : t.Text;
+        if (i >= subs.Count) return;
+        _tracksSet = true;
+        CurrentSubtitle = i < 0 ? -1 : subs[i].Id;
     }
 
     private void OnBuffering(float cache)
@@ -453,7 +474,11 @@ public sealed class PlayerService : IDisposable
     {
         try
         {
-            return Named(Player.SpuDescription, "Sottotitoli");
+            var list = Named(Player.SpuDescription, "Sottotitoli");
+            // Di quelli in un file a parte il nome lo sa solo Jellyfin.
+            var outside = _tracks?.Outside ?? [];
+            for (var i = 0; i < outside.Count && outside.Count <= list.Count; i++) list[^(outside.Count - i)] = (list[^(outside.Count - i)].Id, outside[i].Name);
+            return list;
         }
         catch { return []; }
     }

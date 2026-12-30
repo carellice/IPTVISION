@@ -60,6 +60,13 @@ public sealed class AppSettings
     public string? OwnUsername { get; set; }
     public string? OwnProtectedPassword { get; set; }
 
+    /// <summary>Il Jellyfin collegato su questo PC; col server di casa vale quello dell'account, <see cref="HomeJellyfin"/>.</summary>
+    public JellyfinAccount? Jellyfin { get; set; }
+    /// <summary>Quello del server di casa, uguale su tutti i dispositivi: tenuto qui perché la pagina ci sia subito all'apertura.</summary>
+    public JellyfinAccount? HomeJellyfin { get; set; }
+    /// <summary>Come si presenta questo PC a Jellyfin: sempre lo stesso nome.</summary>
+    public string JellyfinDevice { get; set; } = "dvision-" + Guid.NewGuid();
+
     /// <summary>Liste IPTV salvate; quella in uso è anche in Server/Username/ProtectedPassword.</summary>
     public List<SavedList> Lists { get; set; } = [];
 

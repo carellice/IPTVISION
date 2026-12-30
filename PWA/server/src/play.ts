@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { XtreamAccount } from './db.ts'
 import { pipeUpstream } from './relay.ts'
-import { USER_AGENT, streamUrl, type Kind } from './xtream.ts'
+import { USER_AGENT, streamUrl } from './xtream.ts'
 
 // Playback in the browser. A browser reads neither MPEG-TS nor MKV nor AC3/MP2 audio, which IPTV
 // streams are made of: ffmpeg on the server copies the video as it is and turns the audio into AAC,
@@ -86,25 +86,26 @@ function language(code: string | undefined): string | null {
   } catch { return null }
 }
 
+// [source] is the address of the film or episode, on the IPTV server or on Jellyfin.
+
 /** Files already read: reopening, resuming and retrying don't ask the provider again (a few seconds each). */
 const probes = new Map<string, Promise<Probe>>()
 
-export function probe(a: XtreamAccount, kind: Kind, id: string, ext: string): Promise<Probe> {
-  const key = `${a.server} ${a.username} ${kind} ${id} ${ext}`
-  let p = probes.get(key)
+export function probe(source: string): Promise<Probe> {
+  let p = probes.get(source)
   if (!p) {
-    p = probeFile(a, kind, id, ext)
-    p.catch(() => probes.delete(key))
-    probes.set(key, p)
+    p = probeFile(source)
+    p.catch(() => probes.delete(source))
+    probes.set(source, p)
     if (probes.size > 500) probes.delete(probes.keys().next().value!)
   }
   return p
 }
 
-function probeFile(a: XtreamAccount, kind: Kind, id: string, ext: string): Promise<Probe> {
+function probeFile(source: string): Promise<Probe> {
   return new Promise((resolve, reject) => {
     const child = spawn(FFPROBE, ['-v', 'error', '-user_agent', USER_AGENT, '-print_format', 'json', '-show_format', '-show_streams',
-      streamUrl(a, kind, id, ext)], { stdio: ['ignore', 'pipe', 'ignore'] })
+      source], { stdio: ['ignore', 'pipe', 'ignore'] })
     let out = ''
     const timer = setTimeout(() => child.kill('SIGKILL'), 25_000)
     child.stdout.on('data', (d: Buffer) => { out += d.toString() })
@@ -124,9 +125,22 @@ function probeFile(a: XtreamAccount, kind: Kind, id: string, ext: string): Promi
         const direct = mp4 && (!v || (v.codec_name === 'h264' && !tenBit)) && audio.every((s) => s.codec === 'aac' || s.codec === 'mp3') && audio.length <= 1
         resolve({ duration: Number(j.format?.duration) || 0, video: v ? { codec: v.codec_name, height: v.height ?? 0, tenBit, detail: [j.format?.format_name, v.codec_tag_string, v.profile, v.level, v.pix_fmt, v.field_order, `${v.width}×${v.height}`, v.r_frame_rate].filter((x) => x != null && x !== '').join(' · ') } : null, audio, direct })
       } catch {
-        reject(new Error('Impossibile leggere il file dal server IPTV'))
+        reject(new Error('Impossibile leggere il file dal server'))
       }
     })
+  })
+}
+
+/** Where a copied video really starts when asked for [at] seconds: the keyframe before. The subtitles are timed on it. */
+export function keyframe(source: string, at: number): Promise<number> {
+  return new Promise((resolve) => {
+    const child = spawn(FFPROBE, ['-v', 'error', '-user_agent', USER_AGENT, '-select_streams', 'v:0', '-read_intervals', `${at}%+#1`,
+      '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', source], { stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = ''
+    const timer = setTimeout(() => child.kill('SIGKILL'), 8000)
+    child.stdout.on('data', (d: Buffer) => { out += d.toString() })
+    child.on('error', () => { clearTimeout(timer); resolve(at) })
+    child.on('close', () => { clearTimeout(timer); const t = parseFloat(out); resolve(t >= 0 && t <= at ? t : at) })
   })
 }
 
@@ -134,13 +148,13 @@ function probeFile(a: XtreamAccount, kind: Kind, id: string, ext: string): Promi
  * A film or an episode from [start] seconds, as fragmented MP4 with AAC audio. [h264] re-encodes the
  * video the browser can't decode (Xvid/DivX, MPEG-2, VC-1, 10-bit H.264, HEVC on phones without it).
  */
-export function vod(req: IncomingMessage, res: ServerResponse, owner: string, a: XtreamAccount, kind: Kind, id: string, ext: string,
+export function vod(req: IncomingMessage, res: ServerResponse, owner: string, source: string,
   start: number, audio: number, hevc: boolean, h264 = false) {
   const v = h264
     ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-g', '50', '-vf', "scale='min(1920,iw)':-2"]
     : ['-c:v', 'copy', ...(hevc ? ['-tag:v', 'hvc1'] : [])]
   run(req, res, owner, [
-    ...input, ...(start > 0 ? ['-ss', String(start)] : []), '-i', streamUrl(a, kind, id, ext),
+    ...input, ...(start > 0 ? ['-ss', String(start)] : []), '-i', source,
     '-map', '0:v:0?', '-map', `0:a:${audio}?`, ...v,
     '-c:a', 'aac', '-ac', '2', '-b:a', '192k', '-sn', '-dn',
     '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '2000000', 'pipe:1',
@@ -148,9 +162,9 @@ export function vod(req: IncomingMessage, res: ServerResponse, owner: string, a:
 }
 
 /** The file as the provider has it (MP4 the browser reads by itself, seekable with Range). */
-export function raw(req: IncomingMessage, res: ServerResponse, owner: string, a: XtreamAccount, kind: Kind, id: string, ext: string) {
+export function raw(req: IncomingMessage, res: ServerResponse, owner: string, source: string) {
   stopFor(owner)
-  return pipeUpstream(req, res, streamUrl(a, kind, id, ext))
+  return pipeUpstream(req, res, source)
 }
 
 // --- HLS for Safari (iPhone, iPad, Mac) and LG webOS: their <video> doesn't play a fragmented MP4
@@ -166,7 +180,7 @@ const hlsRoot = join(tmpdir(), 'iptvision-hls')
  * the playlist from this same address every few seconds: the same request ([key]) gets the running
  * conversion's playlist instead of restarting it.
  */
-export async function vodHls(res: ServerResponse, owner: string, key: string, a: XtreamAccount, kind: Kind, id: string, ext: string,
+export async function vodHls(res: ServerResponse, owner: string, key: string, source: string,
   start: number, audio: number, hevc: boolean, h264 = false, aacCopy = false) {
   const same = hlsRuns.get(owner)
   if (same?.key === key) { same.lastUse = Date.now(); return answerPlaylist(res, owner, same) }
@@ -187,7 +201,7 @@ export async function vodHls(res: ServerResponse, owner: string, key: string, a:
     // at twice real time, enough to stay ahead without loading the CPU and the SD card.
     // The streams are already known from the probe: ffmpeg looks at 1 MB instead of 5 before starting.
     ...input, '-probesize', '1000000', '-analyzeduration', '1000000', '-readrate', '2', '-readrate_initial_burst', '30',
-    ...(start > 0 ? ['-ss', String(start)] : []), '-i', streamUrl(a, kind, id, ext),
+    ...(start > 0 ? ['-ss', String(start)] : []), '-i', source,
     '-map', '0:v:0?', '-map', `0:a:${audio}?`, ...v,
     ...(aacCopy ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ac', '2', '-b:a', '192k']), '-sn', '-dn',
     '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0', '-hls_playlist_type', 'event', ...seg,

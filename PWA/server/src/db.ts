@@ -202,6 +202,32 @@ export function removeXtreamList(index: number) {
   setMeta('xtream_lists', JSON.stringify(xtreamLists().filter((_, i) => i !== index)))
 }
 
+// --- Jellyfin: the main profile's is everybody's, until a profile sets its own or turns it off -----
+
+export type JellyfinAccount = {
+  url: string; token: string; userId: string; username: string; serverName: string
+  /** Taken over from a native app, that keeps using it on its own. */
+  shared?: boolean
+}
+
+/** null = never set, '' = removed. */
+const savedJellyfin = () => getProfileMeta('jellyfin') ?? getMeta('jellyfin')
+
+export function jellyfinAccount(): JellyfinAccount | null {
+  const saved = savedJellyfin()
+  return saved ? JSON.parse(saved) as JellyfinAccount : null
+}
+
+/** The one saved by this profile: the only one it may sign out of. */
+export function ownJellyfin(): JellyfinAccount | null {
+  const saved = getProfileMeta('jellyfin')
+  return saved ? JSON.parse(saved) as JellyfinAccount : null
+}
+
+export function setJellyfinAccount(a: JellyfinAccount | null) {
+  transaction(() => setProfileMeta('jellyfin', a ? JSON.stringify(a) : ''))
+}
+
 // --- favorites and positions -------------------------------------------------------------------
 
 /** Everything the clients sync: the same shape as the native positions.json, plus favorites. */
@@ -220,6 +246,7 @@ export function state(): UserState {
   for (const r of pdb.prepare('SELECT id, name, u FROM playlists ORDER BY u').all() as { id: string; name: string; u: number }[]) playlists[r.id] = { name: r.name, u: Number(r.u), items: {} }
   for (const r of pdb.prepare('SELECT id, key, u FROM playlist_items').all() as { id: string; key: string; u: number }[]) if (playlists[r.id]) playlists[r.id].items[r.key] = Number(r.u)
   const x = xtreamAccount()
+  const j = jellyfinAccount()
   return {
     revision: revision(),
     favorites: (pdb.prepare('SELECT streamId FROM favorites ORDER BY u').all() as { streamId: number }[]).map((r) => Number(r.streamId)),
@@ -233,6 +260,8 @@ export function state(): UserState {
     // Never set: absent, so a device with its own key sends it; removed: "" and every device drops it.
     ...(getMeta('tmdbKey') ? { tmdbKey: getMeta('tmdbKey')! } : process.env.TMDB_KEY ? { tmdbKey: process.env.TMDB_KEY.trim() } : getMeta('tmdbKey') !== null ? { tmdbKey: '' } : {}),
     xtream: x ? { server: x.server, username: x.username } : null,
+    // The token stays here: the apps go through /jellyfin/.
+    jellyfin: j ? { url: j.url, userId: j.userId, username: j.username, serverName: j.serverName } : savedJellyfin() === null ? null : false,
   }
 }
 

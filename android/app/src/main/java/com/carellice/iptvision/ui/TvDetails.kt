@@ -72,6 +72,7 @@ import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.Programme
 import com.carellice.iptvision.data.Series
 import com.carellice.iptvision.data.TextHelpers
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 
 // Le schede sulla TV: colonna di comandi a sinistra, scena a destra; episodi, titoli simili e guida in una lista a destra.
@@ -94,10 +95,10 @@ internal fun TvCard(vm: AppViewModel, front: Front, s: Screen, active: Boolean) 
 private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
     @Suppress("UNUSED_VARIABLE") val pv = vm.positionsVersion
     val info = vm.vodInfo
-    val tm = rememberTmdb(vm, Tmdb.Kind.Movie, m.name, m.year)
+    val tm = rememberTmdb(vm, Tmdb.Kind.Movie, m.name, m.year, vm.jellyfin?.cardOf(m.key))
     val at = vm.positions.resumeMs(m.key)
     val p = vm.positions.progress(m.key)
-    val more = remember(vm.movies, m.key) { vm.moviesFor(m.categoryId ?: ALL_ID).filter { it.item.variantKey != m.variantKey }.take(45).map { it.title() } }
+    val more = if (m.jellyfin != null) vm.jellyfin?.similarTo(m.key).orEmpty() else remember(vm.movies, m.key) { vm.moviesFor(m.categoryId ?: ALL_ID).filter { it.item.variantKey != m.variantKey }.take(45).map { it.title() } }
     TvPlate(
         vm, front, active, tm, m.name, m.poster,
         meta = listOf("Film", info?.year ?: m.year ?: tm?.year, info?.duration, m.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) }), tech = info?.tech?.resolution,
@@ -107,7 +108,7 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
             Act(if (at > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow) { vm.playMovie(m) },
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) } else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(m) }) { vm.toggleMyList(m) } },
+            vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(m) }.takeIf { m.jellyfin == null }) { vm.toggleMyList(m) } },
             if (at > 0) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeMovieFromContinue(Entry(m, vm.movies?.items?.filter { it.variantKey == m.variantKey } ?: listOf(m))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -120,14 +121,14 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
 private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean) {
     @Suppress("UNUSED_VARIABLE") val pv = vm.positionsVersion
     val info = vm.seriesInfo
-    val tm = rememberTmdb(vm, Tmdb.Kind.Tv, s.name, s.year)
+    val tm = rememberTmdb(vm, Tmdb.Kind.Tv, s.name, s.year, vm.jellyfin?.cardOf(s.key))
     val eps = info?.episodes ?: emptyList()
-    val seasons = remember(eps) { eps.groupBy { it.season }.toSortedMap().toList() }
+    val seasons = remember(eps) { eps.groupBy { it.season }.toList().sortedBy { TextHelpers.seasonOrder(it.first) } }
     val next = remember(eps, vm.positionsVersion) { vm.resumeEpisode(eps, s.seriesId) }
     val at = next?.let { vm.positions.resumeMs(it.key) } ?: 0L
     val p = next?.let { vm.positions.progress(it.key) } ?: 0f
-    val more = remember(vm.series, s.key) { vm.seriesFor(s.categoryId ?: ALL_ID).filter { it.item.variantKey != s.variantKey }.take(45).map { it.title() } }
-    val count = if (seasons.size > 1) "${seasons.size} stagioni" else if (eps.isNotEmpty()) "${eps.size} episodi" else null
+    val more = if (s.jellyfin != null) vm.jellyfin?.similarTo(s.key).orEmpty() else remember(vm.series, s.key) { vm.seriesFor(s.categoryId ?: ALL_ID).filter { it.item.variantKey != s.variantKey }.take(45).map { it.title() } }
+    val count = if (seasons.count { it.first != 0 } > 1) "${seasons.count { it.first != 0 }} stagioni" else if (eps.isNotEmpty()) "${eps.size} episodi" else null
     TvPlate(
         vm, front, active, tm, s.name, s.cover,
         meta = listOf("Serie", info?.year ?: s.year ?: tm?.year, count, s.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) }), tech = null,
@@ -135,17 +136,17 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
         plot = next?.takeIf { at > 0 }?.plot?.ifBlank { null } ?: info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview, cast = info?.cast,
         progress = if (at > 0 && p > 0f) p to "Ancora " + minutesText(((at / p - at) / 60000).toInt()) else null,
         acts = listOfNotNull(
-            if (next != null) Act(if (at > 0) "Riprendi" else "Riproduci Stagione ${next.season}: Ep. ${next.number}", Icons.Default.PlayArrow) { vm.playEpisode(s, next, eps) }
+            if (next != null) Act(if (at > 0) "Riprendi" else "Riproduci ${TextHelpers.seasonName(next.season)}: Ep. ${next.number}", Icons.Default.PlayArrow) { vm.playEpisode(s, next, eps) }
             else Act(if (vm.seriesInfoLoading) "Carico gli episodi…" else "Episodi non disponibili", Icons.Default.PlayArrow),
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playEpisode(s, next!!, eps, fromStart = true) } else null,
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
-            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(s) }) { vm.toggleMyList(s) } },
+            vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(s) }.takeIf { s.jellyfin == null }) { vm.toggleMyList(s) } },
             if (vm.toContinue(s)) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
         sides = mapOf(
-            "eps" to Side(seasons.map { (n, l) -> "Stagione $n" to "${l.size} episodi" },
+            "eps" to Side(seasons.map { (n, l) -> TextHelpers.seasonName(n) to "${l.size} episodi" },
                 seasons.indexOfFirst { it.first == next?.season }.coerceAtLeast(0).let { i -> i to (seasons.getOrNull(i)?.second?.indexOfFirst { it.id == next?.id } ?: 0).coerceAtLeast(0) },
                 empty = "Nessun episodio.", items = { seasons.getOrNull(it)?.second.orEmpty() }) { vm.playEpisode(s, it as Episode, eps) },
             "more" to similarSide(vm, more),

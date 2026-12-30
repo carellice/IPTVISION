@@ -68,8 +68,9 @@ const get = <T>(path: string, params?: Record<string, string | number>) => reque
 /** Throws with the reason if the key doesn't work. */
 export const checkKey = (k: string) => request(k.trim(), 'configuration').then(() => undefined)
 
+/** The artwork of a Jellyfin title is on that server, in the size asked for. */
 export const img = (path: string | null | undefined, size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w342') =>
-  path ? `https://image.tmdb.org/t/p/${size}${path}` : null
+  !path ? null : path.startsWith('/jellyfin/') ? `${path}&maxWidth=${size === 'original' ? 1920 : size.slice(1)}` : `https://image.tmdb.org/t/p/${size}${path}`
 
 // --- titles --------------------------------------------------------------------------------------------
 
@@ -86,6 +87,8 @@ export type Tmdb = {
   vote: number
   genres?: string[]
   keys: string[]
+  /** Already known, for the titles of Jellyfin: TMDB is not asked. */
+  art?: Art
 }
 
 type Raw = {
@@ -257,7 +260,7 @@ export function useArt(t: Tmdb | null | undefined, enabled = true): Art | null {
   const id = t?.id
   useEffect(() => {
     setA(null)
-    if (!type || !id || !enabled || !key) return
+    if (!type || !id || !enabled || !key || t?.art) return
     let alive = true
     get<Images>(`${type}/${id}/images`, { include_image_language: 'it,en,null' }).then((r) => {
       const pick = (l: Images['logos']) => (l.find((x) => x.iso_639_1 === 'it') ?? l.find((x) => x.iso_639_1 === 'en'))?.file_path ?? null
@@ -265,5 +268,5 @@ export function useArt(t: Tmdb | null | undefined, enabled = true): Art | null {
     }).catch(() => { if (alive) setA({ card: null, logo: null, bare: null }) })
     return () => { alive = false }
   }, [type, id, enabled])
-  return a
+  return t?.art ?? a
 }

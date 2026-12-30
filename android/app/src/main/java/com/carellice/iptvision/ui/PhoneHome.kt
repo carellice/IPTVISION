@@ -162,6 +162,7 @@ import com.carellice.iptvision.Screen
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Channel
 import com.carellice.iptvision.data.Playlist
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 import com.carellice.iptvision.data.groupVariants
 import kotlin.math.roundToInt
@@ -192,7 +193,7 @@ internal val wide: Boolean @Composable get() = LocalConfiguration.current.smalle
 internal val edge: Dp @Composable get() = if (wide) 16.dp else 12.dp
 private val posterW: Dp @Composable get() = if (wide) 155.dp else 116.dp
 /** Quante locandine affiancate in una pagina intera. */
-private val columns: Int @Composable get() = if (wide) (LocalConfiguration.current.screenWidthDp / 162).coerceAtLeast(3) else 3
+internal val columns: Int @Composable get() = if (wide) (LocalConfiguration.current.screenWidthDp / 162).coerceAtLeast(3) else 3
 
 @Composable
 internal fun NxText(text: String, size: Int = 14, weight: Int = 400, color: Color = C.Text, lines: Int = 1, modifier: Modifier = Modifier, align: TextAlign? = null, lineHeight: Float = 1.3f) =
@@ -326,6 +327,7 @@ private fun Page(vm: AppViewModel, section: Section, open: String?, onVoiceSearc
         else -> TitleGrid(vm, open.startsWith("m:"), open.drop(2)) { vm.closeCategory(section) }
     }
     Section.MyList -> MyPage(vm)
+    Section.Jellyfin -> JellyfinSection(vm, open)
     Section.Search -> SearchPage(vm, onVoiceSearch)
     Section.Downloads -> SubPage(vm, "Download") { DownloadsSection(vm) }
     Section.Settings -> SubPage(vm, "Impostazioni app") { SettingsSection(vm) }
@@ -345,7 +347,7 @@ private fun BoxScope.BottomBar(vm: AppViewModel) {
             Modifier.padding(horizontal = 8.dp).widthIn(max = 380.dp).fillMaxWidth().height(63.dp).clip(CircleShape).background(Nx.Bar).border(1.dp, Nx.Line, CircleShape).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarItem(vm, Section.Discover, "Home", setOf(Section.Discover, Section.Movies, Section.Series)) { on, tint -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, tint = tint, modifier = Modifier.size(24.dp)) }
+            BarItem(vm, Section.Discover, "Home", setOf(Section.Discover, Section.Movies, Section.Series, Section.Jellyfin)) { on, tint -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Live, "Canali", setOf(Section.Live)) { on, tint -> Icon(if (on) Icons.Filled.LiveTv else Icons.Outlined.LiveTv, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Categories, "Categorie", setOf(Section.Categories)) { on, tint -> Icon(if (on) Icons.Filled.Category else Icons.Outlined.Category, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Search, "Cerca", setOf(Section.Search)) { _, tint -> Icon(Icons.Outlined.Search, null, tint = tint, modifier = Modifier.size(24.dp)) }
@@ -375,7 +377,7 @@ private fun RowScope.BarItem(vm: AppViewModel, s: Section, label: String, own: S
 // ---------- Pagina: testata fissa, filtri che scorrono via, luce calda in alto ----------
 
 @Composable
-private fun NxPage(
+internal fun NxPage(
     vm: AppViewModel, title: @Composable RowScope.() -> Unit, actions: @Composable RowScope.() -> Unit = {},
     chips: (@Composable RowScope.() -> Unit)? = null, glow: Boolean = true, content: LazyListScope.() -> Unit,
 ) {
@@ -420,7 +422,7 @@ private fun NxPage(
 internal fun navSpace() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Nx.BarSpace
 
 @Composable
-private fun RowScope.HeadTitle(text: String, back: (() -> Unit)? = null) {
+internal fun RowScope.HeadTitle(text: String, back: (() -> Unit)? = null) {
     if (back != null) { Box(Modifier.offset(x = (-12).dp)) { NxIcon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro", 24.dp, onClick = back) } } else { Mark(); HSpace(12.dp) }
     NxText(text, 23, 600)
 }
@@ -506,7 +508,7 @@ private fun Ribbon(text: String, modifier: Modifier) = Box(modifier.fillMaxWidth
 
 /** Titolo iniziato: la locandina riprende la visione, sotto l'avanzamento, le informazioni e il menu. */
 @Composable
-private fun ContinueCard(vm: AppViewModel, t: Title, onMenu: () -> Unit) {
+internal fun ContinueCard(vm: AppViewModel, t: Title, onMenu: () -> Unit) {
     val p = vm.startedAt(t)
     Column(Modifier.width(posterW).clip(PosterShape).background(Nx.Sheet)) {
         Box(contentAlignment = Alignment.Center) {
@@ -579,7 +581,7 @@ private fun rememberRecent(movies: Library<com.carellice.iptvision.data.Movie>?)
 /** Il menu di un titolo iniziato, dal basso. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TitleSheet(vm: AppViewModel, t: Title, onDismiss: () -> Unit) {
+internal fun TitleSheet(vm: AppViewModel, t: Title, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, containerColor = Nx.Sheet, contentColor = C.Text) {
         NxText(t.name, 18, 700, lines = 2, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         val row = @Composable { icon: ImageVector, text: String, run: () -> Unit ->
@@ -590,7 +592,8 @@ private fun TitleSheet(vm: AppViewModel, t: Title, onDismiss: () -> Unit) {
         row(Icons.Outlined.Info, if (t.isMovie) "Dettagli" else "Episodi e info") { vm.openTitle(t) }
         val mine = vm.inMyList(t)
         row(if (mine) Icons.Default.Check else Icons.Default.Add, if (mine) "Togli dalla mia lista" else "La mia lista") { vm.toggleMyList(t) }
-        row(Icons.Outlined.DeleteOutline, "Rimuovi da Continua a guardare") { if (t.movie != null) vm.removeMovieFromContinue(t.movie) else vm.removeSeriesFromContinue(t.show!!) }
+        // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
+        if (t.movie != null || t.show!!.item.jellyfin == null || vm.toContinue(t.show.item)) row(Icons.Outlined.DeleteOutline, "Rimuovi da Continua a guardare") { if (t.movie != null) vm.removeMovieFromContinue(t.movie) else vm.removeSeriesFromContinue(t.show!!) }
         VSpace(12.dp)
     }
 }
@@ -647,6 +650,7 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
                 if (kind == null) {
                     Chip("Serie", first = true) { vm.section = Section.Series }
                     Chip("Film") { vm.section = Section.Movies }
+                    if (vm.jellyfin != null) Chip("Jellyfin") { vm.section = Section.Jellyfin }
                     Chip("Novità e popolari") { vm.openCategory(Section.Discover, NEW_ID) }
                 }
                 val all = listOfNotNull(Cat(true, ALL_ID, "Tutti i film").takeIf { kind != Tmdb.Kind.Tv }, Cat(false, ALL_ID, "Tutte le serie").takeIf { kind != Tmdb.Kind.Movie }) + cats
@@ -698,13 +702,13 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
 private fun MineRow(vm: AppViewModel, mine: List<Title>) = NxRow("La mia lista", { vm.section = Section.MyList }) { items(mine, key = { it.key }) { PosterCard(vm, it, Modifier.animateItem().width(posterW)) } }
 
 @Composable
-private fun SkeletonRow() = Column(Modifier.padding(top = 18.dp)) {
+internal fun SkeletonRow() = Column(Modifier.padding(top = 18.dp)) {
     Box(Modifier.padding(start = edge, bottom = 8.dp).width(170.dp).height(18.dp).clip(PosterShape).shimmer())
     Row(Modifier.padding(start = edge), Arrangement.spacedBy(6.dp)) { repeat(columns) { Box(Modifier.width(posterW).aspectRatio(PosterRatio).clip(PosterShape).shimmer()) } }
 }
 
 @Composable
-private fun HeroFrame(ratio: Float = 974f / 1407f, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+internal fun HeroFrame(ratio: Float = 974f / 1407f, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     // Sul tablet è largo quanto la pagina e lascia vedere la prima riga.
     val c = LocalConfiguration.current
@@ -720,16 +724,16 @@ private fun HeroFrame(ratio: Float = 974f / 1407f, onClick: (() -> Unit)? = null
 private val heroPick = HashMap<String, String>()
 
 @Composable
-internal fun rememberHero(kind: Tmdb.Kind?, charts: List<Pair<Tmdb.Row, List<Title>>>, spare: List<Title>, pending: Boolean): Title? = remember(charts, spare, pending) {
+internal fun rememberHero(kind: Tmdb.Kind?, charts: List<Pair<Tmdb.Row, List<Title>>>, spare: List<Title>, pending: Boolean, page: String = "$kind"): Title? = remember(charts, spare, pending) {
     if (pending) null else {
         val pool = charts.take(3).flatMap { it.second.take(12) }.filter { it.tmdb?.poster != null }.ifEmpty { spare.take(12) }
-        (pool.firstOrNull { it.key == heroPick["$kind"] } ?: pool.randomOrNull())?.also { heroPick["$kind"] = it.key }
+        (pool.firstOrNull { it.key == heroPick[page] } ?: pool.randomOrNull())?.also { heroPick[page] = it.key }
     }
 }
 
 @Composable
-private fun TitleHero(vm: AppViewModel, kind: Tmdb.Kind?, charts: List<Pair<Tmdb.Row, List<Title>>>, spare: List<Title>, pending: Boolean) {
-    val t = rememberHero(kind, charts, spare, pending)
+internal fun TitleHero(vm: AppViewModel, kind: Tmdb.Kind?, charts: List<Pair<Tmdb.Row, List<Title>>>, spare: List<Title>, pending: Boolean, page: String = "$kind") {
+    val t = rememberHero(kind, charts, spare, pending, page)
     if (t == null) { HeroFrame { Box(Modifier.fillMaxSize().shimmer()) }; return }
     val tm = rememberTmdb(vm, t.kind, t.name, t.year, t.tmdb)
     val (art, ready) = rememberArt(vm, tm)
@@ -781,6 +785,7 @@ private fun BoxScope.WideHero(t: Title, tm: Tmdb.Card?, art: Tmdb.Art?, rank: In
 /** Locandina senza scritte, se TMDB l'ha; il secondo valore dice se la risposta è arrivata. */
 @Composable
 internal fun rememberArt(vm: AppViewModel, tm: Tmdb.Card?): Pair<Tmdb.Art?, Boolean> {
+    if (tm?.art != null) return tm.art to true
     val v by produceState<Pair<Tmdb.Art?, Boolean>>(null to false, tm?.id, tm?.kind, vm.tmdbKey) { value = null to false; if (tm != null) value = Tmdb.art(vm.tmdbKey, tm) to true }
     return v
 }
@@ -1034,6 +1039,7 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
     val q = vm.searchQuery
     val scope = vm.searchScope
     val results = remember(q, scope, vm.live, vm.movies, vm.series) { vm.search(q, scope) }
+    val jellyfin = rememberJellyfin(vm, q, scope)
     val matched = rememberMatched(vm, vm.movies, vm.series)
     val recent = rememberRecent(vm.movies)
     val tips = remember(matched, recent) { matched?.firstOrNull { it.first.id == "trend" }?.second.orEmpty().let { l -> l + recent.filter { r -> l.none { it.key == r.key } } }.take(25) }
@@ -1076,11 +1082,13 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                 }
             }
             if (results.channels.isNotEmpty()) full { Box(Modifier.bleed()) { NxRow("Canali live") { items(results.channels, key = { it.streamId }) { ChannelCard(vm, it, results.channels, nameFirst = true) } } } }
+            if (jellyfin.isNotEmpty()) full { Box(Modifier.bleed().padding(top = 14.dp)) { RowTitle("Su Jellyfin") } }
+            gridItems(jellyfin, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
             if (titles.isNotEmpty()) full { Box(Modifier.bleed().padding(top = 14.dp)) { RowTitle("Film e TV") } }
             gridItems(titles, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
             full {
                 if (vm.moviesLoading || vm.seriesLoading) NxText("Carico anche film e serie…", 13, color = C.Text2, modifier = Modifier.padding(top = 14.dp))
-                else if (results.total == 0) Empty("Nessun risultato per \"$q\".", Modifier.fillMaxWidth().height(200.dp))
+                else if (results.total == 0 && jellyfin.isEmpty()) Empty("Nessun risultato per \"$q\".", Modifier.fillMaxWidth().height(200.dp))
             }
         }
     }

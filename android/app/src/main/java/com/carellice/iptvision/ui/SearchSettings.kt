@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -70,6 +71,7 @@ fun SettingsSection(vm: AppViewModel) {
         ServerGroup(vm)
         ProfilesGroup(vm) { Sub(it) }
         TmdbGroup(vm)
+        JellyfinGroup(vm)
         }
 
         // Tutti gli interruttori in un elenco solo, in ordine alfabetico.
@@ -188,6 +190,47 @@ private fun TmdbGroup(vm: AppViewModel) {
     }
     error?.let { Text(it, color = C.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
     ActionButton(if (busy) "Controllo…" else "Salva chiave", Icons.Default.Check, primary = true, modifier = Modifier.padding(vertical = 6.dp)) { save() }
+}
+
+/** Il Jellyfin di chi usa l'app: collegato, compare la sua pagina; col server di casa su tutti i dispositivi dell'account. */
+@Composable
+private fun JellyfinGroup(vm: AppViewModel) {
+    Sub("Jellyfin")
+    val home = vm.settings.homeServer != null
+    val account = vm.jellyfin?.account
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (account != null) {
+        Info("Server", account.serverName)
+        Info("Indirizzo", account.url)
+        Info("Utente", account.username)
+        vm.jellyfinError?.let { Text(it, color = C.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            ActionButton("Apri Jellyfin", Icons.Default.PlayArrow) { vm.section = com.carellice.iptvision.Section.Jellyfin }
+            ActionButton("Scollega", Icons.Default.LinkOff) { vm.disconnectJellyfin() }
+        }
+        return
+    }
+    Text(
+        "Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro" +
+            (if (home) ", qui e su tutti i dispositivi collegati al server di casa. " else ". ") +
+            "La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin.",
+        color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
+    )
+    var url by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var user by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var pass by remember { androidx.compose.runtime.mutableStateOf("") }
+    val connect = {
+        vm.connectJellyfin(url, user, pass) {
+            android.widget.Toast.makeText(context, "Jellyfin collegato: ha una pagina tutta sua", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    Column(Modifier.widthIn(max = 520.dp).padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
+        Field(url, { url = it }, "Indirizzo", "192.168.1.10:8096", androidx.compose.ui.text.input.KeyboardType.Uri)
+        Field(user, { user = it }, "Nome utente di Jellyfin", null, androidx.compose.ui.text.input.KeyboardType.Text)
+        Field(pass, { pass = it }, "Password di Jellyfin", null, androidx.compose.ui.text.input.KeyboardType.Password, password = true, done = connect)
+    }
+    vm.jellyfinError?.let { Text(it, color = C.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+    ActionButton(if (vm.jellyfinBusy) "Collego…" else "Collega", Icons.Default.Check, primary = true, modifier = Modifier.padding(vertical = 6.dp)) { connect() }
 }
 
 /** Server di casa: acceso, l'app passa da IPTVISION su CasaOS; spento, parla direttamente col provider. */

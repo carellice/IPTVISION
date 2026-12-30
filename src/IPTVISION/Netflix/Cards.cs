@@ -15,7 +15,7 @@ using IPTVISION.ViewModels;
 
 namespace IPTVISION.Netflix;
 
-/// <summary>La scheda e le immagini TMDB di un titolo, chieste una volta sola.</summary>
+/// <summary>La scheda e le immagini TMDB di un titolo, chieste una volta sola; quelle di un titolo di Jellyfin arrivano già da lì.</summary>
 internal static class TitleArt
 {
     private static readonly Dictionary<string, Task<Tmdb.Card?>> Cards = [];
@@ -32,6 +32,7 @@ internal static class TitleArt
     public static Task<Tmdb.Card?> CardOf(Title t)
     {
         if (t.Card != null) return Task.FromResult<Tmdb.Card?>(t.Card);
+        if (t.Item.OnJellyfin) return Task.FromResult(Jellyfin.CardOf(t.Key));
         if (!Ready()) return Task.FromResult<Tmdb.Card?>(null);
         var k = $"{t.Kind}|{t.Name}|{t.Year}";
         return Cards.TryGetValue(k, out var c) ? c : Cards[k] = Tmdb.Lookup(_key!, t.Kind, t.Name, t.Year);
@@ -39,6 +40,7 @@ internal static class TitleArt
 
     public static Task<Tmdb.Art> ArtOf(Tmdb.Card? c)
     {
+        if (c?.Art is { } own) return Task.FromResult(own);
         if (c == null || !Ready()) return Task.FromResult(new Tmdb.Art(null, null));
         var k = $"{c.Kind}{c.Id}";
         return Arts.TryGetValue(k, out var a) ? a : Arts[k] = Tmdb.Images(_key!, c);

@@ -58,20 +58,24 @@ internal sealed partial class BrowseView
             _scrollsOf = s;
             Scrolls.Clear();
             fixedPage.Margin = new Thickness(0, Head, 0, 0);
+            // Appena usciti dalla modalità TV le impostazioni possono essere ancora là.
+            (fixedPage.Parent as Panel)?.Children.Remove(fixedPage);
             _pages.Children.Add(fixedPage);
             Nx.FadeIn(fixedPage);
             Solid(false);
             return;
         }
         _fixed = null;
-        var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen;
-        var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + Vm.SelectedCategory!.Id : "");
+        var shelf = s == Section.Jellyfin ? Vm.JellyfinShelf : null;
+        var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen || shelf != null;
+        var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + (shelf?.Id ?? Vm.SelectedCategory!.Id) : "");
         var (blocks, start) = s switch
         {
             Section.Live => open ? ChannelGrid() : (LiveHome(), -1),
             Section.Movies or Section.Series => (open ? TitleGrid() : TitlesPage(s), -1),
             Section.Categories => (CategoriesPage(), -1),
             Section.New => (NewPage(), -1),
+            Section.Jellyfin => (shelf != null ? JellyfinGrid(shelf) : JellyfinPage(), -1),
             Section.MyList => (MyListPage(), -1),
             Section.Search => (SearchPage(), -1),
             _ => (TitlesPage(s), -1),
@@ -376,24 +380,24 @@ internal sealed partial class BrowseView
         var cat = Vm.SelectedCategory!;
         var list = Vm.OpenCategoryTitles();
         var all = mode == LibraryMode.Movies ? "Tutti i film" : "Tutte le serie";
-        var blocks = new List<Block> { TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.CatalogVersion}", cat.Id == CategoryItem.AllId ? all : cat.Name, Genres(mode, cat.Id), () => Vm.CloseCategoryCommand.Execute(null), SortButton()) };
+        var blocks = new List<Block> { TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.CatalogVersion}", cat.Id == CategoryItem.AllId ? all : cat.Name, Genres(mode, cat.Id), () => Vm.CloseCategoryCommand.Execute(null), SortButton(Vm.SortOptions, Vm.SelectedSort, o => Vm.SelectedSort = o)) };
         if (list.Count == 0) blocks.Add(Vm.IsLibraryLoading ? Skeleton(0) : Note("Nessun contenuto."));
         blocks.AddRange(Grid("g", list, t => t.Key, (t, w) => new TitleCard(this, t, w)));
         return blocks;
     }
 
-    private Tap SortButton()
+    private static Tap SortButton(IReadOnlyList<SortOption> options, SortOption? now, Action<SortOption> pick)
     {
-        var row = Nx.Row(8, new Glyph("sort", 18, Nx.Text2), Nx.T(Vm.SelectedSort?.Label, 13));
+        var row = Nx.Row(8, new Glyph("sort", 18, Nx.Text2), Nx.T(now?.Label, 13));
         foreach (FrameworkElement e in row.Children) e.VerticalAlignment = VerticalAlignment.Center;
         Tap b = null!;
         b = new Tap(() =>
         {
             var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-            foreach (var o in Vm.SortOptions)
+            foreach (var o in options)
             {
-                var mi = new MenuItem { Header = o.Label, IsChecked = o == Vm.SelectedSort };
-                mi.Click += (_, _) => Vm.SelectedSort = o;
+                var mi = new MenuItem { Header = o.Label, IsChecked = o == now };
+                mi.Click += (_, _) => pick(o);
                 menu.Items.Add(mi);
             }
             menu.IsOpen = true;
@@ -449,6 +453,73 @@ internal sealed partial class BrowseView
         if (rest.Count > 0 || lists.Count == 0) blocks.Add(Heading(lists.Count > 0 ? "Altri titoli" : "La mia lista"));
         if (rest.Count > 0) blocks.AddRange(Grid("mine", rest, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
         else if (lists.Count == 0) blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist."));
+        return blocks;
+    }
+
+    // ---------- Jellyfin: come la Home, coi titoli del server di chi guarda ----------
+
+    private DropMenu JellyfinShelves(IReadOnlyList<Jellyfin.Shelf> all, string? current) =>
+        new("Sfoglia", all.Select(x => (x.Id, x.Title, x.Id == current)).ToList(), id => Vm.OpenJellyfinShelf(all.First(x => x.Id == id)), maxHeight: DropHeight);
+
+    private List<Block> JellyfinPage()
+    {
+        if (Vm.Jellyfin is not { } j) return [];
+        var shelves = j.Shelves;
+        // Cambia quando librerie e generi vengono riletti: anche le righe sono nuove.
+        var version = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(shelves);
+        var blocks = new List<Block> { TitleBar($"jf{version}", "Jellyfin", shelves is { Count: > 0 } ? JellyfinShelves(shelves, null) : null) };
+        if (shelves == null)
+        {
+            if (j.Error == null) blocks.AddRange([EmptyHero(), Skeleton(0), Skeleton(1)]);
+            else blocks.AddRange([Note(j.Error, Nx.Danger), new Block("retry", 72, () =>
+            {
+                var b = Nx.Action("Riprova", "refresh", false, () => { j.Refresh(again: true); Refresh(); });
+                (b.HorizontalAlignment, b.VerticalAlignment, b.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(Pad, 20, 0, 0));
+                return b;
+            })]);
+            return blocks;
+        }
+        if (j.Recent.Count == 0 && shelves.Count == 0) { blocks.Add(Note("Qui non c'è ancora nessun film e nessuna serie.")); return blocks; }
+        var fresh = j.Recent.Where(MainViewModel.IsRecent).Select(t => t.Key).ToHashSet();
+        var best = j.Recent.Where(t => t.Card is { Backdrop: not null, Overview.Length: > 0 }).ToList();
+        blocks.Add(Hero(Section.Jellyfin, [], best.Count > 0 ? best : j.Recent, fresh));
+        if (j.Error is { } err) blocks.Add(Note(err, Nx.Danger));
+        if (j.Resume.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", j.Resume, t => new TitleCard(this, t, CardW, play: true, onRemove: Vm.InContinue(t.Item) ? () => AskRemove(t, false) : null)));
+        if (j.Mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", j.Mine, t => new TitleCard(this, t, CardW, onRemove: () => AskRemove(t, true))));
+        if (j.Recent.Count > 0) blocks.Add(RowOf("recent", "Aggiunti di recente", j.Recent, t => new TitleCard(this, t, CardW, badge: fresh.Contains(t.Key) ? "Aggiunto di recente" : null)));
+        blocks.AddRange(shelves.Where(x => !j.IsThin(x)).Select(x => new Block($"{x.Id}|{version}", RowView.HeightFor(Math.Round(CardW * .5625)), () => JellyfinRow(j, x))));
+        return blocks;
+    }
+
+    /// <summary>Una libreria o un genere: i titoli si chiedono solo quando la riga sta per vedersi.</summary>
+    private FrameworkElement JellyfinRow(Jellyfin j, Jellyfin.Shelf shelf)
+    {
+        var row = j.Row(shelf);
+        if (row.IsCompleted) return Ready();
+        var host = new Grid { Children = { Skeleton(0).Build() } };
+        _ = Wait();
+        return host;
+
+        FrameworkElement Ready() => row.Result.Count == 0 ? new Border()
+            : new RowView(this, $"{Section.Jellyfin}:{shelf.Id}", shelf.Title, row.Result.Select(t => (CardBase)new TitleCard(this, t, CardW)).ToList(), () => Vm.OpenJellyfinShelf(shelf));
+        async Task Wait()
+        {
+            await row;
+            if (j.IsThin(shelf)) { if (IsVisible && Vm.Section == Section.Jellyfin) Refresh(); return; }
+            host.Children.Clear();
+            host.Children.Add(Ready());
+        }
+    }
+
+    private List<Block> JellyfinGrid(Jellyfin.Shelf shelf)
+    {
+        if (Vm.Jellyfin is not { } j) return [];
+        var sort = Vm.JellyfinSort;
+        j.LoadGrid(shelf, sort.Value);
+        var list = j.Open!.Titles;
+        var blocks = new List<Block> { TitleBar($"jf|{shelf.Id}|{sort.Value}", shelf.Title, JellyfinShelves(j.Shelves ?? [], shelf.Id), () => Vm.OpenJellyfinShelf(null), SortButton(Vm.JellyfinSorts, sort, o => Vm.JellyfinSort = o)) };
+        if (list.Count == 0) blocks.Add(j.Open.Loading ? Skeleton(0) : Note(j.Error ?? "Nessun contenuto."));
+        blocks.AddRange(Grid("g", list, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w)));
         return blocks;
     }
 
@@ -521,7 +592,7 @@ internal sealed partial class BrowseView
         var name = single ? "Canali live" : cat.Id switch { CategoryItem.AllId => "Tutti i canali", CategoryItem.FavoritesId => "Preferiti", _ => cat.Name };
         var blocks = new List<Block>
         {
-            TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.IsGridView}|{single}", name, Genres(LibraryMode.Live, cat.Id), single ? null : () => Vm.CloseCategoryCommand.Execute(null), RefreshButton(), SortButton(), View(false), View(true)),
+            TitleBar($"{cat.Id}|{Vm.SelectedSort?.Value}|{Vm.IsGridView}|{single}", name, Genres(LibraryMode.Live, cat.Id), single ? null : () => Vm.CloseCategoryCommand.Execute(null), RefreshButton(), SortButton(Vm.SortOptions, Vm.SelectedSort, o => Vm.SelectedSort = o), View(false), View(true)),
         };
         if (list.Count == 0) blocks.Add(Note(cat.IsFavorites ? "Nessun preferito. Aggiungi un canale con + dalla sua anteprima o dalla sua scheda." : "Nessun canale."));
         var at = -1;
@@ -666,9 +737,12 @@ internal sealed partial class BrowseView
         var channels = hits.Select(h => h.Item).OfType<Channel>().ToList();
         var titles = Mix(Vm.Titles(hits.Select(h => h.Item).OfType<Movie>()), Vm.Titles(hits.Select(h => h.Item).OfType<Series>()));
         if (channels.Count > 0) { blocks.Add(Heading("Canali", 24)); blocks.AddRange(Grid("c", channels, c => c.StreamId.ToString(), (c, w) => new ChannelCard(this, c, w, channels), GridColumns)); }
+        // Prima dei titoli della lista, che possono essere centinaia: sono i film di casa.
+        var own = Vm.IsSearchActive ? Vm.JellyfinHits : [];
+        if (own.Count > 0) { blocks.Add(Heading("Su Jellyfin", 24)); blocks.AddRange(Grid("j", own, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns)); }
         if (titles.Count > 0)
         {
-            if (channels.Count > 0) blocks.Add(Heading("Film e serie", 24)); else blocks.Add(new Block("gap", 24, () => new Border()));
+            if (channels.Count + own.Count > 0) blocks.Add(Heading("Film e serie", 24)); else blocks.Add(new Block("gap", 24, () => new Border()));
             blocks.AddRange(Grid("t", titles, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns));
         }
         if (!Vm.IsSearchActive)
@@ -676,7 +750,7 @@ internal sealed partial class BrowseView
             var ideas = Mix(Vm.TitlesOf(false, null).Take(15).ToList(), Vm.TitlesOf(true, null).Take(15).ToList());
             if (ideas.Count > 0) { blocks.Add(Heading("Film e serie consigliati", 24)); blocks.AddRange(Grid("i", ideas, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns)); }
         }
-        else if (hits.Count == 0 && !Vm.IsSearchCatalogLoading) blocks.Add(Note($"La ricerca di \"{Vm.SearchText}\" non ha prodotto risultati."));
+        else if (hits.Count + own.Count == 0 && !Vm.IsSearchCatalogLoading) blocks.Add(Note($"La ricerca di \"{Vm.SearchText}\" non ha prodotto risultati."));
         return blocks;
     }
 }

@@ -97,7 +97,9 @@ import com.carellice.iptvision.Screen
 import com.carellice.iptvision.SearchScope
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Channel
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
+import com.carellice.iptvision.data.isJellyfin
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -163,9 +165,10 @@ internal object TvMemory {
 
 private class Tab(val section: Section, val label: String)
 
-private val tabs = listOf(
+/** Jellyfin c'è solo se è collegato. */
+private fun tabsOf(vm: AppViewModel) = listOfNotNull(
     Tab(Section.Search, "Cerca"), Tab(Section.Discover, "Home"), Tab(Section.Series, "Serie"), Tab(Section.Movies, "Film"),
-    Tab(Section.Live, "Canali"), Tab(Section.Categories, "Categorie"), Tab(Section.MyList, "Il mio D Vision"),
+    Tab(Section.Live, "Canali"), Tab(Section.Categories, "Categorie"), if (vm.jellyfin != null) Tab(Section.Jellyfin, "Jellyfin") else null, Tab(Section.MyList, "Il mio D Vision"),
 )
 
 @Composable
@@ -178,11 +181,12 @@ fun TvShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
     var nav by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
     var menuAt by remember { mutableIntStateOf(0) }
+    val tabs = tabsOf(vm)
     val here = tabs.indexOfFirst { it.section == vm.section }.let { if (it < 0) tabs.lastIndex else it }
     val card = vm.stack.size > 1
 
     fun go(i: Int) {
-        val s = tabs[i].section
+        val s = tabs.getOrNull(i)?.section ?: return
         if (vm.section == s && (vm.openCategory(s) == null || vm.categoryLocked(s))) return
         TvMemory.forget(s.name)
         if (!vm.categoryLocked(s)) vm.closeCategory(s)
@@ -269,6 +273,7 @@ private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: Strin
         else -> TvTitleGrid(vm, front, open.startsWith("m:"), open.drop(2), active, away)
     }
     Section.MyList, Section.Downloads -> MyShelves(vm, front, active, away)
+    Section.Jellyfin -> TvJellyfin(vm, front, open, active, away)
     Section.Settings -> TvSettings(vm, front, active, away)
 }
 
@@ -281,7 +286,7 @@ private fun BoxScope.NavBar(vm: AppViewModel, nav: Int?, here: Int, menu: Boolea
         Icon(Icons.Default.ArrowDropDown, null, tint = Nx.Soft, modifier = Modifier.padding(start = 4.dp).size(18.dp))
     }
     Row(Modifier.align(Alignment.TopCenter).padding(top = 12.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-        tabs.forEachIndexed { i, t ->
+        tabsOf(vm).forEachIndexed { i, t ->
             val on = nav == i
             val fill by animateFloatAsState(if (on) 1f else 0f, tween(140), label = "nav")
             val tint = if (on) Color.Black else C.Text
@@ -408,7 +413,7 @@ private fun MyShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boo
  * Con [big] la prima posizione è del titolo grande.
  */
 @Composable
-private fun TvShelves(
+internal fun TvShelves(
     vm: AppViewModel, front: Front, page: String, big: Boolean, hero: Any?, shelves: List<Shelf>, active: Boolean, away: Boolean, loading: Boolean,
     tags: (Title) -> List<String> = { emptyList() },
 ) {
@@ -668,7 +673,7 @@ private fun TopPill(text: String, on: Boolean, picked: Boolean = false) =
 
 /** Pagina con titolo, ordinamento e griglia. */
 @Composable
-private fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, onCategories: (() -> Unit)? = null, cell: @Composable (Any) -> Unit) {
+internal fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, onCategories: (() -> Unit)? = null, cell: @Composable (Any) -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") version
     val at = (TvMemory.col[page] ?: 0).coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -794,12 +799,13 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
     LaunchedEffect(q) { if (q.isNotBlank()) delay(300); asked = q }
     val scope = vm.searchScope
     val results = remember(asked, scope, vm.live, vm.movies, vm.series) { vm.search(asked, scope) }
-    val list: List<Any> = remember(results, asked, scope, cat.charts, cat.recent, vm.live) {
+    val jellyfin = rememberJellyfin(vm, q, scope)
+    val list: List<Any> = remember(results, jellyfin, asked, scope, cat.charts, cat.recent, vm.live) {
         if (asked.isBlank()) when (scope) {
             SearchScope.Channels -> vm.channelsFor(ALL_ID).take(40)
             else -> (cat.charts.flatMap { it.second } + cat.recent).distinctBy { it.key }.filter { scope == SearchScope.All || (it.kind == Tmdb.Kind.Movie) == (scope == SearchScope.Movies) }.take(40)
         }
-        else results.channels.take(4) + results.movies.map { it.title() } + results.series.map { it.title() } + results.channels.drop(4)
+        else results.channels.take(4) + jellyfin.take(4) + results.movies.map { it.title() } + results.series.map { it.title() } + jellyfin.drop(4) + results.channels.drop(4)
     }
     val tips: List<Pair<String, () -> Unit>> = remember(results, asked, cat.cats, vm.live) {
         if (asked.isBlank()) listOf("Cosa guardo?" to { vm.openQuiz() }, "Mi sento fortunato" to { vm.openQuiz(lucky = true) }, "Tutti i canali" to { vm.section = Section.Live; vm.openCategory(Section.Live, ALL_ID) }) +
@@ -885,7 +891,11 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
         if (q != asked || vm.moviesLoading || vm.seriesLoading) CircularProgressIndicator(Modifier.offset(590.dp, 270.dp).size(30.dp), color = C.Accent, strokeWidth = 3.dp)
         else if (list.isEmpty()) NxText("Nessun risultato per \"$q\".", 15, color = C.Text2, modifier = Modifier.offset(286.dp, 100.dp))
         if (q == asked) key(asked, scope) {
-            TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it, named = true) } }
+            TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) {
+                PosterFace(vm, it, named = true)
+                // I titoli di Jellyfin stanno insieme agli altri: si riconoscono dal nome in alto.
+                if (it is Title && isJellyfin(it.key)) Tags(listOf("Jellyfin"), Modifier.align(Alignment.TopEnd).padding(6.dp))
+            } }
         }
         val said = when (zone) { 0 -> if (kr == 0) listOf("Spazio", "Cancella", "Ricerca vocale")[kc] else "${Keys[(kr - 1) * 6 + kc]}"; 1 -> tips.getOrNull(tip)?.first; 3 -> SearchScope.entries[sc].label; else -> when (val o = list.getOrNull(at)) { is Title -> o.name; is Channel -> o.name; else -> null } }
         if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite })

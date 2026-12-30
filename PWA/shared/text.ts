@@ -133,6 +133,9 @@ export function episodeLabel(e: { season: number; number: number }) {
   return `S${e.season} E${e.number}`
 }
 
+/** Season 0 holds the specials. */
+export const seasonName = (n: number) => (n === 0 ? 'Speciali' : `Stagione ${n}`)
+
 export function episodeTitle(e: { title: string; number: number }) {
   return e.title.trim() === '' ? `Episodio ${e.number}` : e.title
 }

@@ -7,6 +7,7 @@ import * as profiles from './profiles.ts'
 import * as xtream from './xtream.ts'
 import * as relay from './relay.ts'
 import * as play from './play.ts'
+import * as jellyfin from './jellyfin.ts'
 import { guide } from './epg.ts'
 import { sendNoise, serverSpeed } from './speed.ts'
 import type { Op } from '../../shared/model.ts'
@@ -402,6 +403,46 @@ route('GET', '/api/xtream/info', async (_req, res) => {
   json(res, 200, { status: info.status, expiresAt: info.expiresAt, maxConnections: info.maxConnections })
 })
 
+// --- Jellyfin: the access to the user's media server, one for every device of the account --------------------
+
+route('POST', '/api/jellyfin', async (req, res, _p, _u, user) => {
+  const login = await readJson<jellyfin.Login>(req)
+  let account: data.JellyfinAccount
+  try {
+    account = await jellyfin.connect(login)
+  } catch (e) {
+    if (e instanceof jellyfin.JellyfinError) throw new HttpError(400, e.message)
+    throw e
+  }
+  jellyfin.signOut(data.ownJellyfin())
+  data.setJellyfinAccount(account)
+  json(res, 200, stateView(user))
+})
+
+route('DELETE', '/api/jellyfin', (_req, res, _p, _u, user) => {
+  jellyfin.signOut(data.ownJellyfin())
+  data.setJellyfinAccount(null)
+  json(res, 200, stateView(user))
+})
+
+function requireJellyfin(): data.JellyfinAccount {
+  const a = data.jellyfinAccount()
+  if (!a) throw new HttpError(409, 'Jellyfin non impostato: collegalo dalle impostazioni.')
+  return a
+}
+
+/** "/jellyfin/<session>/<path>": the native apps have the token in the address (players send no headers), browsers "-" and the cookie. */
+async function handleJellyfin(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  const m = /^\/jellyfin\/([\w-]+)(\/.+)$/.exec(url.pathname)
+  if (!m) return false
+  const user = m[1] === '-' ? sessionUser(req) : accounts.sessionUser(m[1])
+  if (!user) throw new HttpError(401, 'Accesso richiesto')
+  if (!jellyfin.allowed(req.method ?? '', m[2])) throw new HttpError(403, 'Richiesta non permessa')
+  const account = data.withUser(user.id, requireJellyfin, user.profile)
+  await jellyfin.proxy(req, res, account, user.token, m[2], url.search, req.method === 'POST' ? await readBody(req, 256 * 1024) : undefined)
+  return true
+}
+
 // --- catalog and guide -----------------------------------------------------------------------------
 
 const force = (url: URL) => url.searchParams.get('force') === '1'
@@ -441,6 +482,9 @@ const safeId = (s: string) => {
 }
 const safeExt = (s: string | null) => (s && /^[a-z0-9]{1,6}$/i.test(s) ? s : 'mp4')
 const intParam = (url: URL, name: string) => Math.max(0, Math.floor(Number(url.searchParams.get(name)) || 0))
+/** Where the film or the episode is: "movie" and "series" on the IPTV server, "jellyfin" on the user's Jellyfin. */
+const sourceOf = (p: string[], url: URL) => p[0] === 'jellyfin' ? jellyfin.sourceUrl(requireJellyfin(), safeId(p[1]))
+  : xtream.streamUrl(requireXtream(), kindOf(p[0]), safeId(p[1]), safeExt(url.searchParams.get('ext')))
 
 route('GET', '/api/play/live/:id', (req, res, p, url, user) => {
   play.live(req, res, user.token, requireXtream(), safeId(p[0]), intParam(url, 'audio'), url.searchParams.get('video') ?? '')
@@ -448,19 +492,24 @@ route('GET', '/api/play/live/:id', (req, res, p, url, user) => {
 
 route('GET', '/api/probe/:kind/:id', async (_req, res, p, url) => {
   try {
-    json(res, 200, await play.probe(requireXtream(), kindOf(p[0]), safeId(p[1]), safeExt(url.searchParams.get('ext'))))
+    json(res, 200, await play.probe(sourceOf(p, url)))
   } catch (e) {
     throw new HttpError(502, (e as Error).message)
   }
 })
 
+// Not for the IPTV server: it is one more connection, and some accounts have only one.
+route('GET', '/api/keyframe/jellyfin/:id', async (_req, res, p, url) => {
+  json(res, 200, { at: await play.keyframe(sourceOf(['jellyfin', p[0]], url), intParam(url, 'at')) })
+})
+
 route('GET', '/api/play/:kind/:id', (req, res, p, url, user) => {
-  play.vod(req, res, user.token, requireXtream(), kindOf(p[0]), safeId(p[1]), safeExt(url.searchParams.get('ext')),
+  play.vod(req, res, user.token, sourceOf(p, url),
     intParam(url, 'start'), intParam(url, 'audio'), url.searchParams.get('hevc') === '1', url.searchParams.get('video') === 'h264')
 })
 
 route('GET', '/api/hls/:kind/:id', async (_req, res, p, url, user) => {
-  await play.vodHls(res, user.token, url.pathname + url.search, requireXtream(), kindOf(p[0]), safeId(p[1]), safeExt(url.searchParams.get('ext')),
+  await play.vodHls(res, user.token, url.pathname + url.search, sourceOf(p, url),
     intParam(url, 'start'), intParam(url, 'audio'), url.searchParams.get('hevc') === '1', url.searchParams.get('video') === 'h264',
     url.searchParams.get('aac') === '1')
 })
@@ -470,7 +519,7 @@ route('GET', '/api/hls-seg/:name', (_req, res, p, _u, user) => {
 })
 
 route('GET', '/api/raw/:kind/:id', async (req, res, p, url, user) => {
-  await play.raw(req, res, user.token, requireXtream(), kindOf(p[0]), safeId(p[1]), safeExt(url.searchParams.get('ext')))
+  await play.raw(req, res, user.token, sourceOf(p, url))
 })
 
 route('GET', '/api/play/log', (_req, res, _p, _u, user) => {
@@ -538,6 +587,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   try {
     if (await handleXtream(req, res, url)) return
+    if (await handleJellyfin(req, res, url)) return
     if (path.startsWith('/api/')) {
       const user = sessionUser(req)
       if (!open.has(path) && !user) throw new HttpError(401, 'Accesso richiesto')

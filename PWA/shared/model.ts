@@ -72,6 +72,8 @@ export type VodInfo = {
   duration: string | null
   director: string | null
   cast: string | null
+  /** "4K", "FHD"…, when it is not in the name (Jellyfin). */
+  quality?: string
 }
 
 export type SeriesInfo = {
@@ -113,7 +115,11 @@ export type UserState = {
   tmdbKey?: string
   /** The IPTV account is set (its password never leaves the server). */
   xtream: { server: string; username: string } | null
+  /** The user's Jellyfin, whose requests go through /jellyfin/. null: never set, a native app that has its own hands it over; false: removed; absent on servers before 2.55. */
+  jellyfin?: Jellyfin | false | null
 }
+
+export type Jellyfin = { url: string; userId: string; username: string; serverName: string }
 
 /** One change sent by a client (POST /api/ops), applied with the native rules. */
 export type Op =

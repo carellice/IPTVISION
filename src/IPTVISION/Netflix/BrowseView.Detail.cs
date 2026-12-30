@@ -19,6 +19,8 @@ internal sealed partial class BrowseView
     private int _season;
     private object? _shown;
     private int _more = 9;
+    /// <summary>Quanti titoli simili mostra la scheda aperta.</summary>
+    private int _similar;
 
     private double ModalW => Math.Min(856, W - 48);
     private double Side => 48;
@@ -141,14 +143,20 @@ internal sealed partial class BrowseView
         title.MaxWidth = (ModalW - 2 * Side) * .8;
         var mark = Mark(art.Logo, title, (ModalW - 2 * Side) * .4, 150);
         mark.Margin = new Thickness(0, 0, 0, 24);
+        to.Children.Add(Art(pic, mark, left, [.. play, ListButton(item), .. item.OnJellyfin ? [] : OfList(item)]));
+        to.Children.Add(Info(meta, plot, facts));
+    }
+
+    /// <summary>Quello che si può fare solo coi titoli della lista IPTV: scaricarli e vedere la loro categoria.</summary>
+    private Tap[] OfList(ArtworkItem item)
+    {
         var folder = Nx.Round("folder", "Categoria", () => Vm.ShowToast(Vm.CategoryText(item)));
         folder.ToolTip = Vm.CategoryText(item);
         var key = item is Movie m ? m.Key : null;
         var saved = key != null && Vm.DownloadService.Get(key) != null;
         var download = Nx.Round(saved ? "check_circle" : "download", saved ? "Tra i download" : "Scarica", () => { if (saved) Vm.Go(Section.Downloads); else { Vm.Download(item); ShowModal(false); } });
         download.ToolTip = saved ? "Tra i download" : item is Series ? "Scarica tutti gli episodi" : "Scarica per guardare offline";
-        to.Children.Add(Art(pic, mark, left, [.. play, ListButton(item), download, folder]));
-        to.Children.Add(Info(meta, plot, facts));
+        return [download, folder];
     }
 
     private Grid Info(FrameworkElement meta, string? plot, (string, string?)[] facts, TextBlock? text = null)
@@ -204,7 +212,8 @@ internal sealed partial class BrowseView
     {
         var info = Vm.InfoOf(s);
         var eps = info?.Episodes ?? [];
-        var seasons = eps.Select(e => e.Season).Distinct().Order().ToList();
+        var seasons = eps.Select(e => e.Season).Distinct().OrderBy(TextHelpers.SeasonOrder).ToList();
+        var regular = seasons.Count(n => n != 0);
         var next = Vm.ResumeEpisode(s);
         if (_season < 0 && seasons.Count > 0) _season = next?.Season ?? seasons[0];
         var started = next != null && Vm.ResumeMs(next.Key) > 0;
@@ -212,7 +221,7 @@ internal sealed partial class BrowseView
             started ? LeftLine(Vm.ProgressOf(next!.Key), next.DisplayTitle) : null,
             [next == null ? null : Go($"{(started ? "Riprendi" : "Riproduci")} {next.Label}", () => Vm.PlayEpisode(next))],
             Nx.Meta(YearOf(Blank(info?.Year) ?? card?.Year ?? s.Data.Year) is { } y ? Nx.T(y, line: 20) : null,
-                seasons.Count > 0 ? Nx.T(seasons.Count == 1 ? $"{eps.Count} episodi" : $"{seasons.Count} stagioni", line: 20) : null, Star(s.Data.Rating), s.Quality is { } q ? Nx.Hd(q) : null),
+                seasons.Count > 0 ? Nx.T(regular <= 1 ? $"{eps.Count} episodi" : $"{regular} stagioni", line: 20) : null, Star(s.Data.Rating), s.Quality is { } q ? Nx.Hd(q) : null),
             Blank(info?.Plot) ?? Blank(s.Data.Plot) ?? card?.Overview,
             [("Cast", info?.Cast), ("Generi", Blank(info?.Genre) ?? Blank(s.Data.Genre) ?? (card != null ? string.Join(", ", card.Genres ?? []) : null))]);
 
@@ -220,7 +229,7 @@ internal sealed partial class BrowseView
         to.Children.Add(head);
         if (seasons.Count > 1)
         {
-            var menu = new DropMenu($"Stagione {_season}", seasons.Select(n => (n.ToString(), $"Stagione {n}", n == _season)).ToList(), n => { _season = int.Parse(n); ShowModal(false); }, season: true, maxHeight: DropHeight) { HorizontalAlignment = HorizontalAlignment.Right };
+            var menu = new DropMenu(TextHelpers.SeasonName(_season), seasons.Select(n => (n.ToString(), TextHelpers.SeasonName(n), n == _season)).ToList(), n => { _season = int.Parse(n); ShowModal(false); }, season: true, maxHeight: DropHeight) { HorizontalAlignment = HorizontalAlignment.Right };
             head.Children.Add(menu);
         }
         if (eps.Count == 0)
@@ -274,7 +283,7 @@ internal sealed partial class BrowseView
         };
         row.MouseEnter += (_, _) => Nx.Anim(play, OpacityProperty, null, 1, .2);
         row.MouseLeave += (_, _) => Nx.Anim(play, OpacityProperty, null, 0, .2);
-        row.MouseRightButtonUp += (_, e) => { e.Handled = true; ItemMenu?.Invoke(ep, row); };
+        row.MouseRightButtonUp += (_, e) => { e.Handled = true; if (!Jellyfin.Is(ep.Key)) ItemMenu?.Invoke(ep, row); };
         return row;
     }
 
@@ -282,6 +291,7 @@ internal sealed partial class BrowseView
     private void Similar(StackPanel to, ArtworkItem item)
     {
         var list = Vm.Similar(item);
+        _similar = list.Count;
         if (list.Count == 0) { to.Children.Add(new Border { Height = 32 }); return; }
         var h = Head3("Altri titoli simili");
         h.Margin = new Thickness(Side, 48, Side, 20);

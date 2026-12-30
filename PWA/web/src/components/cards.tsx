@@ -5,6 +5,7 @@ import { progressAt, timeRange } from '../../../shared/epg.ts'
 import {
   addBackHandler, app, bestVariant, choosePlaylists, ensureShortEpg, entryProgress, guideOf, inMyList, lastEpisode, openMovieEntry, openSeriesEntry, playChannel, playMovie, playSeries, toggleFavorite, toggleMyList, useApp, useAppValue,
 } from '../lib/app.ts'
+import { isJellyfin } from '../lib/jellyfin.ts'
 import { type Title, type Tmdb, img, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
 import { haptic } from './motion.ts'
 import { Icon, type IconName, useLongPress, useWide } from './ui.tsx'
@@ -87,14 +88,14 @@ export function ListMark({ on, size = 22 }: { on: boolean; size?: number }) {
   )
 }
 
-/** Holding the + (or right click) opens the playlists; a tap is "La mia lista". */
-export const usePlaylistPress = (item: Movie | Series) => useLongPress(() => { closePreview(); choosePlaylists(item) })
+/** Holding the + (or right click) opens the playlists; a tap is "La mia lista". Titles of Jellyfin are only in their own list. */
+export const usePlaylistPress = (item: Movie | Series) => useLongPress(isJellyfin(item.key) ? undefined : () => { closePreview(); choosePlaylists(item) })
 
 export function ListButton({ item }: { item: Movie | Series }) {
   const mine = inMyList(item)
   const title = mine ? 'Togli dalla mia lista' : 'Aggiungi alla mia lista'
   const press = usePlaylistPress(item)
-  return <button type="button" className="nx-round" title={title + ' (tieni premuto per le playlist)'} aria-label={title} {...press} onClick={(e) => { e.stopPropagation(); haptic(); toggleMyList(item) }}><ListMark on={mine} /></button>
+  return <button type="button" className="nx-round" title={isJellyfin(item.key) ? title : title + ' (tieni premuto per le playlist)'} aria-label={title} {...press} onClick={(e) => { e.stopPropagation(); haptic(); toggleMyList(item) }}><ListMark on={mine} /></button>
 }
 
 /** An image that disappears if it can't be loaded, leaving what is under it. */

@@ -266,6 +266,11 @@ public sealed partial class MainViewModel
         {
             switch (v)
             {
+                // Su Jellyfin la serie non è più a metà quando non lo è il suo episodio.
+                case Series { OnJellyfin: true } s:
+                    if (_positions.GetLastEpisode(s.SeriesId) is { } last) _positions.ForgetPosition($"e:{last.EpisodeId}");
+                    s.Progress = 0;
+                    break;
                 case Movie m:
                     _positions.ForgetPosition(m.Key);
                     if (m.Progress < 1) m.Progress = 0;
@@ -291,7 +296,10 @@ public sealed partial class MainViewModel
     // ---------- Continua a guardare: le serie ----------
 
     /// <summary>La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare".</summary>
-    private bool ToContinue(Series s) => _positions.GetLastEpisode(s.SeriesId) is { } last && !_positions.IsWatched($"e:{last.EpisodeId}");
+    private bool ToContinue(Series s) => s.OnJellyfin
+        // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
+        ? _positions.GetLastEpisode(s.SeriesId) is { } ep && _positions.GetResumeMs($"e:{ep.EpisodeId}") > 0
+        : _positions.GetLastEpisode(s.SeriesId) is { } last && !_positions.IsWatched($"e:{last.EpisodeId}");
 
     /// <summary>"Continua a guardare" segue la serie in riproduzione: l'episodio in corso o, quando è finito, il successivo.</summary>
     private void FollowSeries(bool over)
@@ -362,9 +370,10 @@ public sealed partial class MainViewModel
 
     // ---------- La mia lista ----------
 
-    /// <summary>Le chiavi di tutte le versioni dello stesso titolo: in lista ne basta una.</summary>
+    /// <summary>Le chiavi di tutte le versioni dello stesso titolo: in lista ne basta una. Un titolo di Jellyfin è solo se stesso.</summary>
     private List<string> MyListKeys(ArtworkItem item)
     {
+        if (item.OnJellyfin) return [OwnKey(item)!];
         var name = TextHelpers.VariantKey(item.ItemName);
         IEnumerable<string> keys = item switch
         {
@@ -468,6 +477,8 @@ public sealed partial class MainViewModel
     /// <summary>Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista".</summary>
     private void LeaveMyListIfFinished()
     {
+        // Un preferito di Jellyfin lo resta.
+        if (CurrentVodKey is not { } current || Services.Jellyfin.Is(current)) return;
         List<string> keys = [];
         if (CurrentMovie is { } m) keys = MyListKeys(m);
         else if (CurrentEpisode is { } ep && _seriesInfo.TryGetValue(ep.SeriesId, out var info)
@@ -496,7 +507,7 @@ public sealed partial class MainViewModel
         VisibleEpisodes = [];
         SeriesError = null;
         // Le altre versioni della serie si leggono adesso, così l'episodio parte subito senza aspettarle.
-        foreach (var o in _series.Where(x => x != s && !_versionInfo.ContainsKey(x.SeriesId) && TextHelpers.VariantKey(x.Name) == TextHelpers.VariantKey(s.Name)).ToList())
+        if (!s.OnJellyfin) foreach (var o in _series.Where(x => x != s && !_versionInfo.ContainsKey(x.SeriesId) && TextHelpers.VariantKey(x.Name) == TextHelpers.VariantKey(s.Name)).ToList())
             _ = PrefetchVersionAsync(o.SeriesId);
 
         var info = await GetSeriesInfoAsync(s, cts.Token);
@@ -506,8 +517,8 @@ public sealed partial class MainViewModel
         OpenSeriesPlot = info.Plot ?? s.Data.Plot;
         OpenSeriesMeta = TextHelpers.JoinMeta(info.Year ?? s.Data.Year, info.Genre ?? s.Data.Genre,
             info.Episodes.Count == 1 ? "1 episodio" : $"{info.Episodes.Count} episodi");
-        Seasons = info.Episodes.GroupBy(e => e.Season).OrderBy(g => g.Key)
-            .Select(g => new SeasonItem(g.Key, $"Stagione {g.Key}", g.Count())).ToList();
+        Seasons = info.Episodes.GroupBy(e => e.Season).OrderBy(g => TextHelpers.SeasonOrder(g.Key))
+            .Select(g => new SeasonItem(g.Key, TextHelpers.SeasonName(g.Key), g.Count())).ToList();
         if (info.Episodes.Count == 0) SeriesError = "Nessun episodio disponibile per questa serie.";
 
         // Si riapre sulla stagione dell'ultimo episodio visto.
@@ -524,12 +535,13 @@ public sealed partial class MainViewModel
 
     private async Task<SeriesInfo?> GetSeriesInfoAsync(Series s, CancellationToken ct)
     {
-        if (_seriesInfo.TryGetValue(s.SeriesId, out var cached)) return cached;
-        if (_client == null) return null;
+        // Da Jellyfin si rilegge ogni volta: con gli episodi arriva a che punto si è, anche sugli altri dispositivi.
+        if (_seriesInfo.TryGetValue(s.SeriesId, out var cached) && !s.OnJellyfin) return cached;
+        if (_client == null || s.OnJellyfin && Jellyfin == null) return null;
         IsSeriesLoading = true;
         try
         {
-            var info = await _client.GetSeriesInfoAsync(s.SeriesId, ct);
+            var info = s.OnJellyfin ? await Jellyfin!.SeriesInfo(s) : await _client.GetSeriesInfoAsync(s.SeriesId, ct);
             foreach (var e in info.Episodes)
             {
                 e.Progress = _positions.GetProgress(e.Key);
@@ -540,10 +552,10 @@ public sealed partial class MainViewModel
             _seriesInfo[s.SeriesId] = info;
             return info;
         }
-        catch (XtreamException ex)
+        catch (Exception ex) when (ex is XtreamException or JellyfinException)
         {
             SeriesError = ex.Message;
-            return null;
+            return cached;
         }
         catch (OperationCanceledException)
         {
@@ -580,7 +592,7 @@ public sealed partial class MainViewModel
     public void PlayMovie(Movie? m)
     {
         // Scaricato: si guarda dal file, anche senza connessione.
-        var url = m == null ? null : DownloadService.LocalFile(m.Key) ?? _client?.GetMovieUrl(m.StreamId, m.Extension);
+        var url = m == null ? null : m.OnJellyfin ? "" : DownloadService.LocalFile(m.Key) ?? _client?.GetMovieUrl(m.StreamId, m.Extension);
         if (m == null || url == null) return;
         if (m == CurrentMovie && Player.IsActive)
         {
@@ -594,9 +606,10 @@ public sealed partial class MainViewModel
         // Le altre versioni dello stesso film: la posizione è la più avanti tra tutte.
         var local = DownloadService.LocalFile(m.Key) != null;
         var key = TextHelpers.VariantKey(m.Name);
-        var versions = local || _client == null ? [m] : _movies.Where(v => v == m || TextHelpers.VariantKey(v.Name) == key).ToList();
+        var versions = local || _client == null || m.OnJellyfin ? [m] : _movies.Where(v => v == m || TextHelpers.VariantKey(v.Name) == key).ToList();
         var resume = versions.Max(v => _positions.GetResumeMs(v.Key));
-        PlayVersions(() => Task.FromResult(versions.Select(v => (v == m ? url : _client!.GetMovieUrl(v.StreamId, v.Extension), TextHelpers.QualityRank(v.Name))).ToList()),
+        if (m.OnJellyfin) PlayJellyfin(m.Key, resume, () => CurrentMovie == m);
+        else PlayVersions(() => Task.FromResult(versions.Select(v => (v == m ? url : _client!.GetMovieUrl(v.StreamId, v.Extension), TextHelpers.QualityRank(v.Name))).ToList()),
             resume, () => CurrentMovie == m);
 
         NowPlayingTitle = m.Name;
@@ -612,32 +625,25 @@ public sealed partial class MainViewModel
 
     private async Task LoadMovieInfoAsync(Movie m)
     {
-        if (_client == null) return;
-        try
-        {
-            var info = await _client.GetVodInfoAsync(m.StreamId, CancellationToken.None);
-            if (info == null || CurrentMovie != m) return;
-            NowPlayingMeta = TextHelpers.JoinMeta(info.Year ?? m.Data.Year, info.Genre, info.Duration,
-                m.Data.Rating > 0 ? $"★ {m.Data.Rating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}" : null);
-            NowPlayingPlot = info.Plot;
-        }
-        catch (XtreamException ex)
-        {
-            Log.Write("Info film non disponibili", ex);
-        }
+        var info = await MovieInfoAsync(m);
+        if (info == null || CurrentMovie != m) return;
+        NowPlayingMeta = TextHelpers.JoinMeta(info.Year ?? m.Data.Year, info.Genre, info.Duration,
+            m.Data.Rating > 0 ? $"★ {m.Data.Rating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}" : null);
+        NowPlayingPlot = info.Plot;
     }
 
     [RelayCommand]
     public void PlayEpisode(Episode? ep)
     {
-        var url = ep == null ? null : DownloadService.LocalFile(ep.Key) ?? _client?.GetEpisodeUrl(ep.Id, ep.Extension);
+        var jellyfin = ep != null && Services.Jellyfin.Is(ep.Key);
+        var url = ep == null ? null : jellyfin ? "" : DownloadService.LocalFile(ep.Key) ?? _client?.GetEpisodeUrl(ep.Id, ep.Extension);
         if (ep == null || url == null) return;
         if (ep == CurrentEpisode && Player.IsActive)
         {
             MediaStarted?.Invoke(ep);
             return;
         }
-        var series = _series.FirstOrDefault(s => s.SeriesId == ep.SeriesId) ?? (OpenSeries?.SeriesId == ep.SeriesId ? OpenSeries : null);
+        var series = jellyfin ? Jellyfin?.SeriesOf(ep.SeriesId) : _series.FirstOrDefault(s => s.SeriesId == ep.SeriesId) ?? (OpenSeries?.SeriesId == ep.SeriesId ? OpenSeries : null);
 
         EnterVod();
         CurrentEpisode = ep;
@@ -650,9 +656,10 @@ public sealed partial class MainViewModel
         }
 
         var resume = _positions.GetResumeMs(ep.Key);
-        var others = series == null || _client == null || DownloadService.LocalFile(ep.Key) != null ? []
+        var others = jellyfin || series == null || _client == null || DownloadService.LocalFile(ep.Key) != null ? []
             : _series.Where(s => s != series && TextHelpers.VariantKey(s.Name) == TextHelpers.VariantKey(series.Name)).ToList();
-        PlayVersions(async () =>
+        if (jellyfin) PlayJellyfin(ep.Key, resume, () => CurrentEpisode == ep);
+        else PlayVersions(async () =>
         {
             // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
             var more = await Task.WhenAll(others.Select(async o =>
@@ -736,6 +743,7 @@ public sealed partial class MainViewModel
     {
         if (!IsVod) return;
         SaveCurrentPosition();
+        Jellyfin?.Stopped();
         _positions.Save(force: true);
         CancelNextEpisode();
         if (CurrentMovie != null) CurrentMovie.IsPlaying = false;
@@ -758,6 +766,7 @@ public sealed partial class MainViewModel
         var len = Player.IsActive ? Player.Length : DurationMs;
         if (pos <= 0 || len <= 0) return;
         var over = _positions.Update(key, pos, len);
+        if (Services.Jellyfin.Is(key)) Jellyfin?.Progressed(key, pos, len, Player.State == PlaybackState.Paused);
         if (over) LeaveMyListIfFinished();
         FollowSeries(over);
         var progress = _positions.GetProgress(key);
@@ -861,7 +870,8 @@ public sealed partial class MainViewModel
         var i = list.IndexOf(ep);
         if (i < 0) i = list.FindIndex(e => e.Id == ep.Id);
         var j = i + offset;
-        return i >= 0 && j >= 0 && j < list.Count ? list[j] : null;
+        // Finita la serie non partono gli speciali.
+        return i >= 0 && j >= 0 && j < list.Count && !(offset > 0 && list[j].Season == 0 && ep.Season != 0) ? list[j] : null;
     }
 
     [RelayCommand]

@@ -100,7 +100,7 @@ internal sealed class TvCard : TvPage
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
     private static List<(string, string)> Facts(params (string Label, string? Text)[] f) => f.Where(x => Blank(x.Text) != null).Select(x => (x.Label, x.Text!)).ToList();
     private Side Similar(ArtworkItem i) { var l = Vm.Similar(i); return new Side([("Altri contenuti simili", $"{l.Count} titoli")], _ => l, o => V.Open((Title)o), "Nessun titolo simile nella lista."); }
-    private Act MyList(ArtworkItem i) => new(Vm.InMyList(i) ? "Rimuovi da La mia lista" : "Aggiungi a La mia lista", Vm.InMyList(i) ? "check" : "add", Run: () => Vm.ToggleMyList(i), Hold: () => V.Playlists(i));
+    private Act MyList(ArtworkItem i) => new(Vm.InMyList(i) ? "Rimuovi da La mia lista" : "Aggiungi a La mia lista", Vm.InMyList(i) ? "check" : "add", Run: () => Vm.ToggleMyList(i), Hold: i.OnJellyfin ? null : () => V.Playlists(i));
 
     private void Film(Movie m)
     {
@@ -123,11 +123,11 @@ internal sealed class TvCard : TvPage
     {
         var info = Vm.InfoOf(s);
         var eps = info?.Episodes ?? [];
-        var seasons = eps.GroupBy(e => e.Season).OrderBy(g => g.Key).Select(g => (g.Key, Eps: g.ToList())).ToList();
+        var seasons = eps.GroupBy(e => e.Season).OrderBy(g => TextHelpers.SeasonOrder(g.Key)).Select(g => (g.Key, Eps: g.ToList())).ToList();
         var next = Vm.ResumeEpisode(s);
         var (at, p) = next == null ? (0, 0) : (Vm.ResumeMs(next.Key), Vm.ProgressOf(next.Key));
         _acts = [next != null
-            ? new(at > 0 ? "Riprendi" : $"Riproduci Stagione {next.Season}: Ep. {next.Number}", "play_arrow", Run: () => Vm.PlayEpisode(next))
+            ? new(at > 0 ? "Riprendi" : $"Riproduci {TextHelpers.SeasonName(next.Season)}: Ep. {next.Number}", "play_arrow", Run: () => Vm.PlayEpisode(next))
             : new(Vm.IsSeriesLoading ? "Carico gli episodi…" : "Episodi non disponibili", "play_arrow")];
         if (at > 0) _acts.Add(new("Riproduci dall'inizio", "replay", Run: () => Vm.PlayFromStart(next!)));
         if (eps.Count > 0) _acts.Add(new("Episodi e altro", "playlist_play", "eps"));
@@ -138,13 +138,13 @@ internal sealed class TvCard : TvPage
         var group = Math.Max(0, seasons.FindIndex(x => x.Key == next?.Season));
         _sides = new()
         {
-            ["eps"] = new Side(seasons.Select(x => ($"Stagione {x.Key}", (string?)$"{x.Eps.Count} episodi")).ToList(), i => i < seasons.Count ? seasons[i].Eps : [], e => Vm.PlayEpisode((Episode)e), "Nessun episodio.",
+            ["eps"] = new Side(seasons.Select(x => (TextHelpers.SeasonName(x.Key), (string?)$"{x.Eps.Count} episodi")).ToList(), i => i < seasons.Count ? seasons[i].Eps : [], e => Vm.PlayEpisode((Episode)e), "Nessun episodio.",
                 group, seasons.Count == 0 ? 0 : Math.Max(0, seasons[group].Eps.FindIndex(e => e.Id == next?.Id))),
             ["more"] = Similar(s),
         };
         var plot = Blank(info?.Plot) ?? Blank(s.Data.Plot) ?? _card?.Overview;
         _facts = Facts(("Trama", plot), ("Cast", info?.Cast), ("Generi", info?.Genre ?? s.Data.Genre), ("Categoria", Vm.CategoryText(s)));
-        var count = seasons.Count > 1 ? $"{seasons.Count} stagioni" : eps.Count > 0 ? $"{eps.Count} episodi" : null;
+        var count = seasons.Count(x => x.Key != 0) is > 1 and var n ? $"{n} stagioni" : eps.Count > 0 ? $"{eps.Count} episodi" : null;
         Page(Tv.Dots("Serie", info?.Year ?? s.Data.Year ?? _card?.Year, count, Tv.Stars(s.Data.Rating)), null,
             next != null && (at > 0 || next != eps[0]) ? $"S{next.Season}: E{next.Number} \"{next.DisplayTitle}\"" : null, (at > 0 ? Blank(next?.Plot) : null) ?? plot, info?.Cast, Tv.Left(at, p) is { } left ? (p, left) : null);
     }

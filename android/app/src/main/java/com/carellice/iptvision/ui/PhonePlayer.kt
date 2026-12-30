@@ -260,14 +260,14 @@ private fun BlackPage(title: String, close: () -> Unit, content: @Composable () 
 
 @Composable
 private fun EpisodesPage(vm: AppViewModel, p: Playing.Ep, close: () -> Unit) {
-    val seasons = remember(p.episodes) { p.episodes.map { it.season }.distinct().sorted() }
+    val seasons = remember(p.episodes) { p.episodes.map { it.season }.distinct().sortedBy(TextHelpers::seasonOrder) }
     var season by remember { mutableIntStateOf(p.episode.season) }
     val list = p.episodes.filter { it.season == season }
     val state = rememberLazyListState(list.indexOfFirst { it.id == p.episode.id }.coerceAtLeast(0))
-    val tm = rememberTmdb(vm, com.carellice.iptvision.data.Tmdb.Kind.Tv, p.series.name, p.series.year)
+    val tm = rememberTmdb(vm, com.carellice.iptvision.data.Tmdb.Kind.Tv, p.series.name, p.series.year, vm.jellyfin?.cardOf(p.series.key))
     BlackPage(p.series.name, close) {
         if (seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = Side)) {
-            itemsIndexed(seasons) { _, n -> Pill("Stagione $n", n == season) { season = n } }
+            itemsIndexed(seasons) { _, n -> Pill(TextHelpers.seasonName(n), n == season) { season = n } }
         }
         LazyRow(Modifier.padding(top = 12.dp), state, PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(list, key = { _, e -> e.id }) { _, ep -> EpisodeCard(vm, p, ep, com.carellice.iptvision.data.Tmdb.img(tm?.backdrop, "w300"), close) }
@@ -287,7 +287,7 @@ private fun EpisodeCard(vm: AppViewModel, p: Playing.Ep, ep: Episode, scene: Str
         }
         Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             NxText("${ep.number}. ${ep.displayTitle}", 14, 600, lines = 2, modifier = Modifier.weight(1f))
-            DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(p.series, ep) }
+            if (p.series.jellyfin == null) DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(p.series, ep) }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nx.Line))
         NxText(ep.durationText.replace(" min", "m"), 11, color = C.Text2, modifier = Modifier.padding(top = 6.dp))

@@ -8,6 +8,8 @@ namespace IPTVISION.Services;
 /// <summary>
 /// Ricorda dove si è arrivati in film ed episodi, quali sono stati visti
 /// l'ultimo episodio aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
+/// I titoli di Jellyfin (<see cref="Jellyfin.Is"/>, serie con numero negativo) stanno in un archivio a parte e solo in memoria:
+/// il loro posto è su Jellyfin, e qui non si salvano né vanno al server di casa.
 /// </summary>
 public sealed class PositionStore
 {
@@ -33,16 +35,34 @@ public sealed class PositionStore
     /// <summary>Ogni modifica, nel formato delle operazioni del server di casa (POST /api/ops).</summary>
     public event Action<JsonObject>? Changed;
 
-    private readonly string _file;
+    /// <summary>Null per <see cref="Jellyfin"/>, che non si salva.</summary>
+    private readonly string? _file;
+    /// <summary>I titoli di Jellyfin.</summary>
+    public PositionStore? Jellyfin { get; }
     private FileModel _data;
     private bool _dirty;
     private DateTime _lastSave = DateTime.MinValue;
 
-    private PositionStore(string file, FileModel data)
+    private PositionStore(string? file, FileModel data)
     {
         _file = file;
         _data = data;
+        if (file != null) Jellyfin = new PositionStore(null, new FileModel());
     }
+
+    private PositionStore? Other(string key) => Services.Jellyfin.Is(key) ? Jellyfin : null;
+    private PositionStore? Other(int seriesId) => seriesId < 0 ? Jellyfin : null;
+
+    /// <summary>Solo per <see cref="Jellyfin"/>: a che punto è un titolo là.</summary>
+    public void Remember(string key, long positionMs, long durationMs, DateTimeOffset at, bool seen, bool favorite)
+    {
+        if (positionMs > 0) _data.Positions[key] = new Entry(positionMs, durationMs, at); else _data.Positions.Remove(key);
+        if (seen) _data.Watched.Add(key); else _data.Watched.Remove(key);
+        if (favorite) _data.MyList[key] = at; else _data.MyList.Remove(key);
+    }
+
+    /// <summary>Solo per <see cref="Jellyfin"/>: un altro server, o nessuno.</summary>
+    public void Clear() => _data = new FileModel();
 
     public static PositionStore Load()
     {
@@ -60,24 +80,26 @@ public sealed class PositionStore
     }
 
     /// <summary>Da dove riprendere (0 = dall'inizio). Non riprende i primi 30 s né gli ultimi 90 s.</summary>
-    public long GetResumeMs(string key) =>
+    public long GetResumeMs(string key) => Other(key) is { } o ? o.GetResumeMs(key) :
         _data.Positions.TryGetValue(key, out var e) && e.PositionMs > 30_000 && (e.DurationMs <= 0 || e.DurationMs - e.PositionMs > 90_000)
             ? e.PositionMs
             : 0;
 
     public double GetProgress(string key)
     {
+        if (Other(key) is { } o) return o.GetProgress(key);
         if (_data.Watched.Contains(key)) return 1;
         return _data.Positions.TryGetValue(key, out var e) && e.DurationMs > 0 ? Math.Clamp((double)e.PositionMs / e.DurationMs, 0, 0.99) : 0;
     }
 
-    public bool IsWatched(string key) => _data.Watched.Contains(key);
+    public bool IsWatched(string key) => Other(key)?.IsWatched(key) ?? _data.Watched.Contains(key);
 
-    public DateTimeOffset? GetUpdatedAt(string key) => _data.Positions.TryGetValue(key, out var e) ? e.UpdatedAt : null;
+    public DateTimeOffset? GetUpdatedAt(string key) => Other(key) is { } o ? o.GetUpdatedAt(key) : _data.Positions.TryGetValue(key, out var e) ? e.UpdatedAt : null;
 
     /// <summary>Aggiorna la posizione. Restituisce true se il contenuto risulta finito: dai titoli di coda in poi.</summary>
     public bool Update(string key, long positionMs, long durationMs)
     {
+        if (Other(key) is { } o) return o.Update(key, positionMs, durationMs);
         if (durationMs <= 0 || positionMs <= 0) return false;
         if (positionMs >= durationMs * 0.95 || durationMs - positionMs < Math.Max(90_000, TextHelpers.CreditsMs(durationMs)))
         {
@@ -94,14 +116,17 @@ public sealed class PositionStore
 
     public void MarkWatched(string key)
     {
+        if (Other(key) is { } o) { o.MarkWatched(key); return; }
         _data.Positions.Remove(key);
-        _dirty |= _data.Watched.Add(key);
+        // Jellyfin segna una visione ogni volta che glielo si dice: una basta.
+        if (_data.Watched.Add(key)) _dirty = true; else if (_file == null) return;
         Changed?.Invoke(new JsonObject { ["op"] = "watched", ["key"] = key });
     }
 
     /// <summary>Un episodio già visto torna da vedere, dall'inizio.</summary>
     public void Restart(string key, long durationMs)
     {
+        if (Other(key) is { } o) { o.Restart(key, durationMs); return; }
         _data.Positions[key] = new Entry(0, durationMs, DateTimeOffset.Now);
         _data.Watched.Remove(key);
         _dirty = true;
@@ -111,6 +136,7 @@ public sealed class PositionStore
     /// <param name="at">Solo se l'episodio non si apre adesso: la serie torna al momento in cui è uscito.</param>
     public void SetLastEpisode(int seriesId, string episodeId, DateTimeOffset? at = null)
     {
+        if (Other(seriesId) is { } o) { o.SetLastEpisode(seriesId, episodeId, at); return; }
         _data.LastEpisode[seriesId] = new LastEpisodeEntry(episodeId, at ?? DateTimeOffset.Now);
         _dirty = true;
         var op = new JsonObject { ["op"] = "lastEpisode", ["seriesId"] = seriesId, ["id"] = episodeId };
@@ -118,11 +144,12 @@ public sealed class PositionStore
         Changed?.Invoke(op);
     }
 
-    public LastEpisodeEntry? GetLastEpisode(int seriesId) => _data.LastEpisode.GetValueOrDefault(seriesId);
+    public LastEpisodeEntry? GetLastEpisode(int seriesId) => Other(seriesId) is { } o ? o.GetLastEpisode(seriesId) : _data.LastEpisode.GetValueOrDefault(seriesId);
 
     /// <summary>Toglie un film da "Continua a guardare": dimentica il punto raggiunto.</summary>
     public void ForgetPosition(string key)
     {
+        if (Other(key) is { } o) { o.ForgetPosition(key); return; }
         _dirty |= _data.Positions.Remove(key);
         Changed?.Invoke(new JsonObject { ["op"] = "forgetPosition", ["key"] = key });
     }
@@ -134,13 +161,14 @@ public sealed class PositionStore
         Changed?.Invoke(new JsonObject { ["op"] = "forgetSeries", ["seriesId"] = seriesId });
     }
 
-    public bool InMyList(string key) => _data.MyList.ContainsKey(key);
+    public bool InMyList(string key) => Other(key)?.InMyList(key) ?? _data.MyList.ContainsKey(key);
 
     /// <summary>Quando il titolo è entrato nella "Mia lista" (null se non c'è).</summary>
     public DateTimeOffset? MyListAddedAt(string key) => _data.MyList.TryGetValue(key, out var u) ? u : null;
 
     public void SetMyList(string key, bool on)
     {
+        if (Other(key) is { } o) { o.SetMyList(key, on); return; }
         var changed = on ? _data.MyList.TryAdd(key, DateTimeOffset.Now) : _data.MyList.Remove(key);
         if (!changed) return;
         _dirty = true;
@@ -219,7 +247,7 @@ public sealed class PositionStore
 
     public void Save(bool force = false)
     {
-        if (!_dirty) return;
+        if (!_dirty || _file == null) return;
         if (!force && DateTime.UtcNow - _lastSave < SaveEvery) return;
         try
         {

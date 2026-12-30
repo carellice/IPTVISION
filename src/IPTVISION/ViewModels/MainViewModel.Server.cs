@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         ServerAddress = _settings.HomeServer ?? "";
         // Le modifiche fatte qui partono, quelle degli altri dispositivi arrivano.
         _serverTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _serverTimer.Tick += (_, _) => { if (!_started) return; if (IsHomeServer) _ = FlushServerOpsAsync(); _ = SyncContinueAsync(); };
+        _serverTimer.Tick += (_, _) => { if (!_started) return; if (IsHomeServer) _ = FlushServerOpsAsync(); _ = SyncContinueAsync(); PullJellyfin(); };
         _serverTimer.Start();
     }
 
@@ -167,6 +167,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(HideAdult));
             ReapplyHidden();
         }
+        ApplyServerJellyfin(state);
     }
 
     /// <summary>
@@ -227,6 +228,7 @@ public sealed partial class MainViewModel
             _settings.Username = login.Username;
             _settings.ProtectedPassword = SettingsService.Protect(login.Token);
             _settings.HomeServer = url;
+            _jellyfinOffered = false;
             ApplyServerState(state);
             SettingsService.Save(_settings);
             NotifyServer();
@@ -286,6 +288,7 @@ public sealed partial class MainViewModel
             _settings.Lists.Add(l);
         }
         if ((string?)setup["tmdbKey"] is { Length: > 0 } key) ApplyTmdbKey(key);
+        if (JellyfinAccount.From(setup["jellyfin"]) is { } jellyfin) { _settings.Jellyfin = jellyfin; ApplyJellyfin(); }
         ApplySetupOptions(setup);
         done();
         await UseList(new SavedListItem(use.List, use.List.Alias, "", false));
@@ -345,9 +348,11 @@ public sealed partial class MainViewModel
         _settings.HomeServer = null;
         _settings.HomeRevision = -1;
         _settings.HomePlaylists = false;
+        _settings.HomeJellyfin = null;
         _settings.LastStreamId = null;
         LoginServer = _settings.Server ?? "";
         LoginUsername = _settings.Username ?? "";
+        ApplyJellyfin();
         NotifyServer();
     }
 

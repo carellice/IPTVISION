@@ -20,7 +20,7 @@ internal sealed class SettingsView : Grid
     private static readonly CultureInfo It = CultureInfo.GetCultureInfo("it-IT");
     private readonly MainViewModel _vm;
     private readonly DialogLayer _dialogs;
-    private readonly StackPanel _account = new(), _lists = new(), _server = new(), _devices = new(), _profiles = new(), _access = new(), _tmdb = new(), _update = new(), _buffer = new();
+    private readonly StackPanel _account = new(), _lists = new(), _server = new(), _devices = new(), _profiles = new(), _access = new(), _tmdb = new(), _jellyfin = new(), _update = new(), _buffer = new();
     private readonly Dictionary<string, Action> _switches = [];
 
     public SettingsView(MainViewModel vm, DialogLayer dialogs, IEnumerable<(string Key, string Text)> shortcuts)
@@ -31,13 +31,13 @@ internal sealed class SettingsView : Grid
         TextElement.SetFontSize(this, 16);
         var page = new StackPanel { MaxWidth = 760, Margin = new Thickness(24, 16, 24, 24) };
         page.Children.Add(Nx.T("Impostazioni", 24, FontWeights.Medium, line: 31));
-        page.Children.Add(Group("Account e server", _account, _lists, _server, _devices, _profiles, _access, _tmdb));
+        page.Children.Add(Group("Account e server", _account, _lists, _server, _devices, _profiles, _access, _tmdb, _jellyfin));
         page.Children.Add(Group("Opzioni", Options()));
         page.Children.Add(Group("App", App(shortcuts)));
         page.Children.Add(Nx.T("D Vision è solo un lettore e non contiene canali. Va usato con un servizio IPTV a cui si ha diritto di accedere.", 12, color: Nx.Text3, line: 24, clamp: 0, margin: new Thickness(0, 8, 0, 0)));
         Children.Add(new SmoothScroll { Content = page });
 
-        Account(); Server(); Profiles(); Tmdb(); Update(); Buffer();
+        Account(); Server(); Profiles(); Tmdb(); OwnJellyfin(); Update(); Buffer();
         vm.PropertyChanged += OnVm;
         // Aprendo la pagina: dispositivi e liste di adesso.
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = vm.LoadDevicesAsync(); };
@@ -48,10 +48,11 @@ internal sealed class SettingsView : Grid
         switch (e.PropertyName)
         {
             case nameof(MainViewModel.HasSavedLists): Account(); break;
-            case nameof(MainViewModel.IsHomeServer) or nameof(MainViewModel.ServerStatus): Server(); Profiles(); break;
+            case nameof(MainViewModel.IsHomeServer) or nameof(MainViewModel.ServerStatus): Server(); Profiles(); if (e.PropertyName == nameof(MainViewModel.IsHomeServer)) OwnJellyfin(); break;
             case nameof(MainViewModel.Devices): Devices(); break;
             case nameof(MainViewModel.Profiles) or nameof(MainViewModel.CurrentProfileId): Profiles(); break;
             case nameof(MainViewModel.HasOwnTmdb): Tmdb(); break;
+            case nameof(MainViewModel.Jellyfin): OwnJellyfin(); break;
             case nameof(MainViewModel.UpdateStatus) or nameof(MainViewModel.UpdateNotes) or nameof(MainViewModel.HasUpdate) or nameof(MainViewModel.IsDownloadingUpdate): Update(); break;
             case nameof(MainViewModel.NetworkCachingMs): Buffer(); break;
             case { } name when _switches.TryGetValue(name, out var look): look(); break;
@@ -279,6 +280,41 @@ internal sealed class SettingsView : Grid
         var left = new Grid { Children = { key } };
         left.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 520 });
         foreach (var e in new UIElement[] { left, error, Row(Nx.Action("Salva chiave", "check", true, Save)) }) _tmdb.Children.Add(e);
+    });
+
+    /// <summary>Il Jellyfin di chi usa il programma: collegato, compare la sua pagina; col server di casa su tutti i dispositivi dell'account.</summary>
+    private void OwnJellyfin() => Fill(_jellyfin, () =>
+    {
+        _jellyfin.Children.Add(Sub("Jellyfin"));
+        var error = DialogLayer.Error();
+        error.Margin = new Thickness(0, 6, 0, 0);
+        void Look() => (error.Text, error.Visibility) = (_vm.JellyfinError ?? "", _vm.JellyfinError == null ? Visibility.Collapsed : Visibility.Visible);
+        if (_vm.Jellyfin?.Account is { } a)
+        {
+            foreach (var e in new UIElement[] { Info("Server", a.ServerName), Info("Indirizzo", a.Url), Info("Utente", a.Username), error }) _jellyfin.Children.Add(e);
+            _jellyfin.Children.Add(Row(Nx.Action("Apri Jellyfin", "play_arrow", false, () => _vm.Go(ViewModels.Section.Jellyfin)), Nx.Action("Scollega", "logout", false, async () => { await _vm.DisconnectJellyfinAsync(); Look(); })));
+            return;
+        }
+        _jellyfin.Children.Add(Text("Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro" + (_vm.IsHomeServer ? ", qui e su tutti i dispositivi collegati al server di casa" : "") +
+            ". La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin."));
+        var (address, user, pass) = (new Field("Indirizzo", hint: "192.168.1.10:8096"), new Field("Nome utente di Jellyfin"), new Field("Password di Jellyfin", password: true));
+        var wait = Text("Collego…");
+        wait.Visibility = Visibility.Collapsed;
+        async void Connect()
+        {
+            if (_vm.IsJellyfinBusy) return;
+            (wait.Visibility, error.Visibility) = (Visibility.Visible, Visibility.Collapsed);
+            // Riuscito, il pannello si rifà da solo coi dati del server.
+            await _vm.ConnectJellyfinAsync(address.Text, user.Text, pass.Text);
+            wait.Visibility = Visibility.Collapsed;
+            Look();
+        }
+        pass.Done = Connect;
+        var fields = new Grid();
+        fields.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 520 });
+        foreach (var f in new[] { address, user, pass }) f.Margin = new Thickness(0, 6, 0, 0);
+        fields.Children.Add(Nx.Column(address, user, pass));
+        foreach (var e in new UIElement[] { fields, error, wait, Row(Nx.Action("Collega", "login", true, Connect)) }) _jellyfin.Children.Add(e);
     });
 
     // ---------- Opzioni ----------

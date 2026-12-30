@@ -32,6 +32,8 @@ public sealed class VodData
     public string? Year { get; set; }
     public double Rating { get; set; }
     public long Added { get; set; }
+    /// <summary>L'id su Jellyfin, per i titoli che vengono da lì (<see cref="Services.Jellyfin"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Jellyfin { get; init; }
 }
 
 /// <summary>Dati grezzi di una serie (get_series).</summary>
@@ -45,6 +47,8 @@ public sealed class SeriesData
     public double Rating { get; set; }
     public string? Plot { get; set; }
     public string? Genre { get; set; }
+    /// <summary>L'id su Jellyfin, per le serie che vengono da lì (<see cref="Services.Jellyfin"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Jellyfin { get; init; }
 }
 
 public sealed record Programme(DateTimeOffset Start, DateTimeOffset Stop, string Title, string? Description)
@@ -212,6 +216,10 @@ public sealed partial class SearchHit(object item, string kind, string title, st
 
 public static class TextHelpers
 {
+    /// <summary>La stagione 0 sono gli speciali, e stanno dopo tutte le altre.</summary>
+    public static string SeasonName(int n) => n == 0 ? "Speciali" : $"Stagione {n}";
+    public static int SeasonOrder(int n) => n == 0 ? int.MaxValue : n;
+
     /// <summary>Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo).</summary>
     public static long CreditsMs(long durationMs) => Math.Min(180_000, durationMs * 7 / 100);
 
@@ -438,6 +446,8 @@ public abstract partial class ArtworkItem : ObservableObject
     public bool HasProgress => Progress > 0 && Progress < 1;
 
     public abstract string ItemName { get; }
+    /// <summary>Viene da Jellyfin, non dalla lista IPTV.</summary>
+    public virtual bool OnJellyfin => false;
 
     /// <summary>
     /// Lo stesso titolo pubblicato più volte (per esempio in FHD e in 4K): nelle liste compare
@@ -484,8 +494,9 @@ public sealed class Movie : ArtworkItem
     public string SearchKey { get; }
     public string Initials { get; }
     public string Meta { get; }
-    public string Key => $"m:{StreamId}";
+    public string Key => Data.Jellyfin is { } id ? $"j:{id}" : $"m:{StreamId}";
     public override string ItemName => Name;
+    public override bool OnJellyfin => Data.Jellyfin != null;
     protected override string? ArtUrl => Data.Poster;
 }
 
@@ -506,8 +517,9 @@ public sealed class Series : ArtworkItem
     public string SearchKey { get; }
     public string Initials { get; }
     public string Meta { get; }
-    public string Key => $"s:{SeriesId}";
+    public string Key => Data.Jellyfin is { } id ? $"j:{id}" : $"s:{SeriesId}";
     public override string ItemName => Name;
+    public override bool OnJellyfin => Data.Jellyfin != null;
     protected override string? ArtUrl => Data.Cover;
 }
 
