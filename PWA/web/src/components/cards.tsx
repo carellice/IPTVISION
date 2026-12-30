@@ -321,6 +321,7 @@ function ChannelPreview({ p }: { p: Extract<Preview, { kind: 'channel' }> }) {
         <div className="ctl">
           <RoundButton play icon="play_arrow" title="Guarda" onClick={play} />
           <RoundButton icon={fav ? 'check' : 'add'} title={fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} onClick={() => toggleFavorite(ch)} />
+          <RoundButton icon="playlist_add" title="Aggiungi a una playlist" onClick={() => { closePreview(); choosePlaylists(ch) }} />
           <div style={{ flex: 1 }} />
           <RoundButton icon="keyboard_arrow_down" title="Guida del canale" onClick={info} />
         </div>

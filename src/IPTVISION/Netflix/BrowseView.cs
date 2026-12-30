@@ -436,6 +436,7 @@ internal sealed partial class BrowseView : Grid
         if (!i.OnJellyfin) b.Hold = () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, i); };
         return b;
     }
+    private Tap PlaylistButton(Channel c) => Nx.Round("playlist_add", "Aggiungi a una playlist", () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, c); });
     private Tap FavButton(Channel c) => Toggle(() => c.IsFavorite, "Aggiungi ai preferiti", "Togli dai preferiti", () => Vm.ToggleFavoriteCommand.Execute(c));
 
     private static Grid Controls(params FrameworkElement?[] left)
@@ -491,7 +492,7 @@ internal sealed partial class BrowseView : Grid
         return box = Nx.Column(pic, new Border
         {
             Padding = new Thickness(16),
-            Child = Nx.Column(Controls(Nx.Round("play_arrow", "Guarda", () => Play(ch, playlist), true), FavButton(ch), Nx.Round("keyboard_arrow_down", "Guida del canale", () => OpenChannel(ch, playlist, box))), text),
+            Child = Nx.Column(Controls(Nx.Round("play_arrow", "Guarda", () => Play(ch, playlist), true), FavButton(ch), PlaylistButton(ch), Nx.Round("keyboard_arrow_down", "Guida del canale", () => OpenChannel(ch, playlist, box))), text),
         });
 
         async Task Guide() { if (await Vm.EnsureGuideAsync(ch)) Fill(); }

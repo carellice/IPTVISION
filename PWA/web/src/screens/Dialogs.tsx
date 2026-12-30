@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { Movie, Series } from '../../../shared/model.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { ActionButton, AlertDialog, Artwork, Clickable, Dialog, Icon, IconButton, Pill, Spinner, TextButton, TextField, toast } from '../components/ui.tsx'
 import {
-  MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, deletePlaylist, editPlaylist, inPlaylist, nextQuizRound, openPick, quizResult, renamePlaylist, restartQuiz, togglePlaylist, useApp,
+  type Listed, MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, deletePlaylist, editPlaylist, inPlaylist, isChannel, nextQuizRound, openPick, playlistsFor, quizResult, renamePlaylist, restartQuiz, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { FormDialog } from './Profiles.tsx'
 
 // QuizDialog (ui/Quiz.kt) and the playlists (ui/Playlists.kt).
 
-/** In which playlists a title goes, and the card to rename or delete one of them. */
+/** In which playlists a title or a channel goes, and the card to rename or delete one of them. */
 export function PlaylistDialogs() {
   useApp()
   const { playlistFor: item, playlistEdit: id } = app
@@ -29,9 +28,9 @@ export function PlaylistDialogs() {
   )
 }
 
-function ChoosePlaylists({ item }: { item: Movie | Series }) {
+function ChoosePlaylists({ item }: { item: Listed }) {
   const [name, setName] = useState('')
-  const lists = Object.entries(app.playlists)
+  const lists = playlistsFor(item)
   const make = () => { addToPlaylist(name, item); setName('') }
   return (
     <>
@@ -52,7 +51,7 @@ function ChoosePlaylists({ item }: { item: Movie | Series }) {
           })}
         </div>
       )}
-      <TextField value={name} onChange={(v) => setName(v.slice(0, MAX_PLAYLIST_NAME))} label="Nuova playlist" placeholder="Per esempio: Marvel, Horror…" autoComplete="off" onDone={make} autoFocus={lists.length === 0} />
+      <TextField value={name} onChange={(v) => setName(v.slice(0, MAX_PLAYLIST_NAME))} label="Nuova playlist" placeholder={isChannel(item) ? 'Per esempio: Calcio, Notizie…' : 'Per esempio: Marvel, Horror…'} autoComplete="off" onDone={make} autoFocus={lists.length === 0} />
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <TextButton text="Fatto" color="var(--text2)" onClick={back} />
         <ActionButton text="Crea e aggiungi" icon="add" primary disabled={!name.trim()} onClick={make} />
@@ -74,7 +73,7 @@ function EditPlaylist({ id }: { id: string }) {
       <TextField value={name} onChange={(v) => setName(v.slice(0, MAX_PLAYLIST_NAME))} label="Nome" autoComplete="off" onDone={save} />
       <ActionButton text="Salva" primary onClick={save} style={{ width: '100%' }} />
       <TextButton text="Elimina playlist" color="var(--danger)" onClick={() => setRemoving(true)} />
-      <AlertDialog open={removing} title={`Eliminare ${p.name}?`} text="I film e le serie restano nel catalogo e nella tua lista: va via solo la playlist." confirm="Elimina" confirmColor="var(--danger)"
+      <AlertDialog open={removing} title={`Eliminare ${p.name}?`} text="Canali, film e serie restano al loro posto: va via solo la playlist." confirm="Elimina" confirmColor="var(--danger)"
         onDismiss={() => setRemoving(false)} onConfirm={() => { back(); deletePlaylist(id) }} />
     </>
   )

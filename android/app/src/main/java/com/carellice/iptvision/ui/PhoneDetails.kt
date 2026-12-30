@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -320,6 +321,7 @@ internal fun PhoneChannel(vm: AppViewModel, ch: Channel, playlist: List<Channel>
                 now?.description?.ifBlank { null }?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp), lineHeight = 1.4f) }
                 Row {
                     MarkAction("Preferiti", { ch.streamId in vm.favorites }) { vm.toggleFavorite(ch) }
+                    Action(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist") { vm.choosePlaylists(ch) }
                 }
                 Tabs(listOf("Guida TV", "Altri canali"), tab) { tab = it }
             }

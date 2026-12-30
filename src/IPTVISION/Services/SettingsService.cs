@@ -55,6 +55,8 @@ public sealed class AppSettings
     public int HomeRevision { get; set; } = -1;
     /// <summary>Il server di casa conserva le playlist: falso finché non si aggiorna, di notte da solo.</summary>
     public bool HomePlaylists { get; set; }
+    /// <summary>Come <see cref="HomePlaylists"/>, per le playlist con dentro anche canali ed episodi (server dalla 2.56).</summary>
+    public bool HomePlaylistAny { get; set; }
     /// <summary>L'account IPTV del PC prima di collegare il server di casa: torna quando lo si scollega.</summary>
     public string? OwnServer { get; set; }
     public string? OwnUsername { get; set; }

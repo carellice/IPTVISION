@@ -5,9 +5,9 @@ import { ChannelCard, ChannelLogo, DropMenu, LazyRow, Modal, Row, RoundButton, R
 import { AlertDialog, Artwork, Clickable, Empty, Icon, IconButton, Menu, MenuItem, ProgressLine, toast, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  app, categoryOf, channelsFor, closeCategory, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, pageScroll, playChannel, refreshAll, setGrid, setSort, sortOf, toggleFavorite, useApp,
+  app, categoryOf, channelPlaylists, channelsFor, choosePlaylists, closeCategory, editPlaylist, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, pageScroll, playChannel, refreshAll, setGrid, setSection, setSort, sortOf, toggleFavorite, useApp,
 } from '../lib/app.ts'
-import { ALL_ID, FAVORITES_ID, type Section, sortLabel, sortOptions } from '../lib/library.ts'
+import { ALL_ID, FAVORITES_ID, PLAYLIST_ID, type Section, sortLabel, sortOptions } from '../lib/library.ts'
 
 // Live channels in the look of the films: a big channel on top with what is on now, rows of cards for every
 // category, and the channel's card with its guide laid out like the episodes of a series.
@@ -59,6 +59,7 @@ function ViewToggle({ section }: { section: Section }) {
 // --- Canali live -----------------------------------------------------------------------------------
 
 type Info = { ch: Channel; playlist: Channel[] }
+type OnInfo = (ch: Channel, playlist: Channel[]) => void
 
 /** [open] and [section] come from the page "Categorie", which shows the same grid. */
 export function LiveSection({ section = 'Live', id }: { section?: Section; id?: string }) {
@@ -79,7 +80,7 @@ export function LiveSection({ section = 'Live', id }: { section?: Section; id?: 
 
 const menuItems = (current?: string) => {
   const lib = app.live!
-  return [{ id: FAVORITES_ID, name: 'Preferiti' }, { id: ALL_ID, name: 'Tutti i canali' }, ...lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => ({ id: c.id, name: c.name }))].map((i) => ({ ...i, on: i.id === current }))
+  return [{ id: FAVORITES_ID, name: 'Preferiti' }, ...channelPlaylists(), { id: ALL_ID, name: 'Tutti i canali' }, ...lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => ({ id: c.id, name: c.name }))].map((i) => ({ ...i, on: i.id === current }))
 }
 
 function RefreshButton() {
@@ -99,6 +100,7 @@ function LiveHome({ onInfo }: { onInfo: (ch: Channel, playlist: Channel[]) => vo
       <div className="nx-title"><h1 className="dup">Canali live</h1><DropMenu label="Categorie" items={menuItems()} onPick={(id) => openCategory('Live', id)} /><div style={{ flex: 1 }} /><RefreshButton /></div>
       {top ? <LiveHero ch={top} playlist={favs.includes(top) ? favs : channelsFor(top.categoryId ?? ALL_ID)} last={top === last} onInfo={onInfo} /> : <Empty text="Nessun canale." />}
       {favs.length > 0 && <Row id="Live:fav" title="I tuoi canali preferiti" onAll={() => openCategory('Live', FAVORITES_ID)}>{favs.map((c) => <ChannelCard key={c.streamId} ch={c} playlist={favs} onInfo={onInfo} />)}</Row>}
+      {channelPlaylists().map((p) => <PlaylistRow key={p.id} page="Live" {...p} onInfo={onInfo} />)}
       {lib.categories.filter((c) => lib.byCategory.get(c.id)?.length).map((c) => (
         <LazyRow key={c.id} deps={[lib, app.settings.sorts.Live]}>{() => {
           const list = channelsFor(c.id)
@@ -107,6 +109,14 @@ function LiveHome({ onInfo }: { onInfo: (ch: Channel, playlist: Channel[]) => vo
       ))}
     </div>
   )
+}
+
+/** The channels of a playlist: on "Canali live" and in "Il mio D Vision". */
+export function PlaylistRow({ page, id, name, onInfo }: { page: Section; id: string; name: string; onInfo: OnInfo }) {
+  const list = useMemo(() => channelsFor(id), [app.live, id, app.playlists, app.settings.sorts.Live])
+  if (list.length === 0) return null
+  const edit = <button type="button" className="nx-tool" title="Modifica playlist" aria-label={`Modifica playlist ${name}`} onClick={() => editPlaylist(id.slice(PLAYLIST_ID.length))}><Icon name="edit" size={18} /></button>
+  return <Row id={`${page}:${id}`} title={name} tool={edit} onAll={() => { if (page !== 'Live') setSection('Live'); openCategory('Live', id) }}>{list.map((c) => <ChannelCard key={c.streamId} ch={c} playlist={list} onInfo={onInfo} />)}</Row>
 }
 
 function LiveHero({ ch, playlist, last, onInfo }: Info & { last: boolean; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
@@ -134,7 +144,7 @@ function LiveHero({ ch, playlist, last, onInfo }: Info & { last: boolean; onInfo
 function ChannelGrid({ section, id, onInfo }: { section: Section; id: string; onInfo: (ch: Channel, playlist: Channel[]) => void }) {
   const wide = useWide()
   const lib = app.live!
-  const list = useMemo(() => channelsFor(id), [lib, id, app.favorites, app.settings.sorts.Live])
+  const list = useMemo(() => channelsFor(id), [lib, id, app.favorites, app.playlists, app.settings.sorts.Live])
   const touch = !wide || touchOnly()
   const start = Math.max(0, list.findIndex((c) => c.streamId === app.settings.lastStreamId))
   const name = menuItems().find((i) => i.id === id)?.name ?? ''
@@ -173,6 +183,7 @@ export function ChannelDetail({ ch, playlist, onClose }: Info & { onClose: () =>
         <div className="over"><div className="acts">
           <button type="button" className="go" onClick={() => playChannel(ch, playlist)}><Icon name="play_arrow" size={26} />Guarda</button>
           <RoundButton icon={fav ? 'check' : 'add'} title={fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} onClick={() => toggleFavorite(ch)} />
+          <RoundButton icon="playlist_add" title="Aggiungi a una playlist" onClick={() => choosePlaylists(ch)} />
         </div></div>
       </div>
       <div className="nx-info">
@@ -222,7 +233,8 @@ export function ChannelRow({ ch, playlist, current }: { ch: Channel; playlist: C
           <div className="ellipsis" style={{ color: 'var(--text3)', fontSize: 13 }}>{`Alle ${timeRange(next).split(' ')[0]}: ${next.title}`}</div>
         ) : null}
       </div>
-      <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <div style={{ display: 'flex' }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <IconButton icon="playlist_add" title="Aggiungi a una playlist" color="var(--text3)" onClick={() => choosePlaylists(ch)} />
         <IconButton icon={fav ? 'star' : 'star_border'} title="Preferito" color={fav ? 'var(--star)' : 'var(--text3)'} onClick={() => toggleFavorite(ch)} />
       </div>
     </Clickable>

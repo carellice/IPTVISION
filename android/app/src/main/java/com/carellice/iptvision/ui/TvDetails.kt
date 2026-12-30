@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -172,6 +173,7 @@ private fun TvChannel(vm: AppViewModel, front: Front, ch: Channel, playlist: Lis
             Act("Guida TV", Icons.Outlined.CalendarMonth, "guide"),
             Act("Altri canali", Icons.Outlined.VideoLibrary, "more"),
             Act(if (fav) "Rimuovi dai preferiti" else "Aggiungi ai preferiti", null, mark = fav) { vm.toggleFavorite(ch) },
+            Act("Aggiungi a una playlist", Icons.AutoMirrored.Outlined.PlaylistAdd) { vm.choosePlaylists(ch) },
         ),
         sides = mapOf(
             "guide" to Side(listOf("Guida TV" to null), pitch = 98.dp, empty = "La guida di questo canale non è disponibile.", items = { guide }) { if (it == now) vm.playChannel(ch, playlist) },

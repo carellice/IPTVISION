@@ -384,7 +384,7 @@ public sealed partial class MainViewModel
         return keys.Distinct().ToList();
     }
 
-    private static string? OwnKey(ArtworkItem item) => item switch { Movie m => m.Key, Series s => s.Key, _ => null };
+    private static string? OwnKey(object item) => item switch { Movie m => m.Key, Series s => s.Key, Channel c => ChannelKeys(c).First(), _ => null };
 
     public bool InMyList(ArtworkItem item) => MyListKeys(item).Any(_positions.InMyList);
 
@@ -404,10 +404,16 @@ public sealed partial class MainViewModel
 
     // ---------- Playlist: fatte dall'utente, a parte dalla "Mia lista" ----------
 
+    /// <summary>Un canale si riconosce da una qualsiasi delle sue qualità.</summary>
+    private static IEnumerable<string> ChannelKeys(Channel c) => c.Alternates.Prepend(c.StreamId).Select(id => PositionStore.ChannelPrefix + id);
+
+    private List<string> PlaylistKeys(object item) => item is Channel c ? ChannelKeys(c).ToList() : MyListKeys((ArtworkItem)item);
+
     /// <summary>Si possono fare playlist? Un server di casa di prima non le conserverebbe: in quel caso lo dice.</summary>
-    public bool CanUsePlaylists()
+    /// <param name="any">Con dentro anche canali o episodi, non solo film e serie.</param>
+    public bool CanUsePlaylists(bool any = false)
     {
-        if (_settings.HomeServer == null || _settings.HomePlaylists) return true;
+        if (_settings.HomeServer == null || (any ? _settings.HomePlaylistAny : _settings.HomePlaylists)) return true;
         ShowToast("Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte.");
         _ = PullServerAsync();
         return false;
@@ -416,21 +422,25 @@ public sealed partial class MainViewModel
     /// <summary>Id e nome delle playlist, nell'ordine in cui sono state fatte.</summary>
     public IReadOnlyList<(string Id, string Name)> Playlists => _positions.Playlists.Select(p => (p.Key, p.Value.Name)).ToList();
 
-    public bool InPlaylist(string id, ArtworkItem item) => _positions.GetPlaylist(id) is { } p && MyListKeys(item).Any(p.Items.ContainsKey);
+    /// <summary>Le playlist da proporre: per un canale quelle di canali, per un titolo le altre, quelle vuote per tutti e due.</summary>
+    public IReadOnlyList<(string Id, string Name)> PlaylistsFor(object item) => _positions.Playlists
+        .Where(p => p.Value.Items.Count == 0 || p.Value.Items.Keys.Any(k => k.StartsWith(PositionStore.ChannelPrefix) == item is Channel)).Select(p => (p.Key, p.Value.Name)).ToList();
 
-    /// <summary>Mette il film o la serie nella playlist, o lo toglie (tutte le versioni).</summary>
-    public void TogglePlaylist(string id, ArtworkItem item)
+    public bool InPlaylist(string id, object item) => _positions.GetPlaylist(id) is { } p && PlaylistKeys(item).Any(p.Items.ContainsKey);
+
+    /// <summary>Mette il titolo o il canale nella playlist, o lo toglie (tutte le versioni).</summary>
+    public void TogglePlaylist(string id, object item)
     {
         if (OwnKey(item) is not { } own) return;
-        if (InPlaylist(id, item)) foreach (var k in MyListKeys(item)) _positions.SetPlaylistItem(id, k, false);
+        if (InPlaylist(id, item)) foreach (var k in PlaylistKeys(item)) _positions.SetPlaylistItem(id, k, false);
         else _positions.SetPlaylistItem(id, own, true);
         AfterPlaylistChanged();
     }
 
     private string? PlaylistNamed(string name) => Playlists.FirstOrDefault(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)).Id;
 
-    /// <summary>Crea la playlist con dentro il titolo; se ce n'è già una con quel nome, il titolo va lì.</summary>
-    public void AddToPlaylist(string rawName, ArtworkItem item)
+    /// <summary>Crea la playlist con dentro il titolo o il canale; se ce n'è già una con quel nome, va lì.</summary>
+    public void AddToPlaylist(string rawName, object item)
     {
         var name = rawName.Trim();
         if (name.Length == 0) { ShowToast("Scrivi un nome"); return; }
@@ -454,7 +464,13 @@ public sealed partial class MainViewModel
 
     public void DeletePlaylist(string id) { _positions.DeletePlaylist(id); AfterPlaylistChanged(); }
 
-    private void AfterPlaylistChanged() { _positions.Save(force: true); NotifyBrowse(); }
+    private void AfterPlaylistChanged()
+    {
+        _positions.Save(force: true);
+        // Le playlist di canali sono anche loro categorie.
+        if (Mode == LibraryMode.Live) { RebuildCategories(); ApplyFilter(); }
+        NotifyBrowse();
+    }
 
     /// <summary>La serie aperta nel dettaglio è nella "Mia lista".</summary>
     public bool OpenSeriesInMyList => OpenSeries != null && InMyList(OpenSeries);

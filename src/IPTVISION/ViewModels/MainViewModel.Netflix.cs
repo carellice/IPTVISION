@@ -172,7 +172,14 @@ public sealed partial class MainViewModel
         return MyListTitles().Where(t => !taken.Contains(Key(t))).ToList();
     }
 
-    /// <summary>Le categorie con almeno un titolo o canale.</summary>
+    /// <summary>I canali di una playlist, nell'ordine in cui sono stati aggiunti.</summary>
+    public IReadOnlyList<Channel> PlaylistChannels(string id) => _positions.GetPlaylist(id)?.Items is not { Count: > 0 } items ? [] :
+        _all.Select(c => (Channel: c, At: ChannelKeys(c).Where(items.ContainsKey).Select(k => (DateTimeOffset?)items[k]).Min())).Where(x => x.At != null).OrderBy(x => x.At).Select(x => x.Channel).ToList();
+
+    /// <summary>Le playlist con almeno un canale, come categorie dei canali.</summary>
+    private IEnumerable<Category> ChannelPlaylists() => Playlists.Where(p => PlaylistChannels(p.Id).Count > 0).Select(p => new Category(CategoryItem.PlaylistPrefix + p.Id, p.Name));
+
+    /// <summary>Le categorie con almeno un titolo o canale; per i canali prima le playlist.</summary>
     public IReadOnlyList<Category> CategoriesOf(LibraryMode mode)
     {
         var (cats, ids) = mode switch
@@ -182,7 +189,8 @@ public sealed partial class MainViewModel
             _ => (_liveCats, _all.SelectMany(c => c.Categories)),
         };
         var used = ids.ToHashSet();
-        return cats.Where(c => used.Contains(c.Id)).ToList();
+        var own = cats.Where(c => used.Contains(c.Id));
+        return (mode == LibraryMode.Live ? ChannelPlaylists().Concat(own) : own).ToList();
     }
 
     /// <summary>La categoria aperta come titoli, con l'ordinamento scelto.</summary>
@@ -204,7 +212,8 @@ public sealed partial class MainViewModel
     // ---------- Canali ----------
 
     public IReadOnlyList<Channel> FavoriteChannels() => _all.Where(c => c.IsFavorite).ToList();
-    public IReadOnlyList<Channel> ChannelsOf(string? category) => category is null or CategoryItem.AllId ? _all : _all.Where(c => c.Categories.Contains(category)).ToList();
+    public IReadOnlyList<Channel> ChannelsOf(string? category) => category is null or CategoryItem.AllId ? _all
+        : category.StartsWith(CategoryItem.PlaylistPrefix) ? PlaylistChannels(category[CategoryItem.PlaylistPrefix.Length..]) : _all.Where(c => c.Categories.Contains(category)).ToList();
     public bool IsLast(Channel c) => _settings.LastStreamId == c.StreamId;
 
     /// <summary>In cima ai canali: l'ultimo visto, poi un preferito, poi il primo con un programma in onda.</summary>

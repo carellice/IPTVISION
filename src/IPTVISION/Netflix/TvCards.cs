@@ -160,6 +160,7 @@ internal sealed class TvCard : TvPage
             new("Guida TV", "calendar", "guide"),
             new("Altri canali", "video_library", "more"),
             new(ch.IsFavorite ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti", ch.IsFavorite ? "check" : "add", Run: () => { Vm.ToggleFavoriteCommand.Execute(ch); Build(); }),
+            new("Aggiungi a una playlist", "playlist_add", Run: () => V.Playlists(ch)),
         ];
         _sides = new()
         {

@@ -376,10 +376,12 @@ private fun LiveShelves(vm: AppViewModel, front: Front, active: Boolean, away: B
     val sort = vm.sortOf(Section.Live)
     val favs = remember(lib, vm.favorites, sort) { if (lib == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
     val top = remember(lib, favs) { lib?.items?.firstOrNull { it.streamId == vm.settings.lastStreamId } ?: favs.firstOrNull() ?: lib?.items?.firstOrNull { vm.epg.nowNext(it).first != null } ?: lib?.items?.firstOrNull() }
-    val shelves = remember(lib, favs, sort) {
+    val lists = rememberChannelLists(vm)
+    val shelves = remember(lib, favs, lists, sort) {
         buildList {
             if (lib == null) return@buildList
             if (favs.isNotEmpty()) add(Shelf("fav", "I tuoi canali preferiti") { favs })
+            lists.forEach { (id, name, l) -> add(Shelf(id, name) { l }) }
             add(Shelf("all", "Tutti i canali", { vm.openCategory(Section.Live, ALL_ID) }) { vm.channelsFor(ALL_ID).take(40) })
             lib.categories.filter { !lib.byCategory[it.id].isNullOrEmpty() }.forEach { c -> add(Shelf(c.id, c.name, { vm.openCategory(Section.Live, c.id) }) { vm.channelsFor(c.id).take(40) }) }
         }
@@ -394,12 +396,14 @@ private fun MyShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boo
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
     val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) }.filter { it.second.isNotEmpty() } }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
-    val shelves = remember(cont, mine, playlists, favs) {
+    val channels = rememberChannelLists(vm)
+    val shelves = remember(cont, mine, playlists, favs, channels) {
         // Chi sta in una playlist si vede solo lì: in fondo restano gli altri.
         val rest = mine.outside(playlists)
         listOfNotNull(Shelf("cont", "Continua a guardare") { cont }.takeIf { cont.isNotEmpty() }) +
             playlists.map { (p, l) -> Shelf("pl:" + p.id, p.name) { l } } +
-            listOfNotNull(Shelf("mine", if (playlists.isEmpty()) "La mia lista" else "Altri titoli della mia lista") { rest }.takeIf { rest.isNotEmpty() }, Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() })
+            listOfNotNull(Shelf("mine", if (playlists.isEmpty()) "La mia lista" else "Altri titoli della mia lista") { rest }.takeIf { rest.isNotEmpty() }, Shelf("fav", "I tuoi canali preferiti") { favs }.takeIf { favs.isNotEmpty() }) +
+            channels.map { (id, name, l) -> Shelf("ch$id", name) { l } }
     }
     val loading = vm.movies == null && vm.series == null && vm.live == null
     if (shelves.isEmpty() && !loading) {
@@ -721,8 +725,8 @@ private fun TvTitleGrid(vm: AppViewModel, front: Front, film: Boolean, id: Strin
 @Composable
 private fun TvChannelGrid(vm: AppViewModel, front: Front, id: String, active: Boolean, away: Boolean) {
     val lib = vm.live
-    val list = remember(lib, id, vm.favorites, vm.sortOf(Section.Live)) { if (lib == null) emptyList() else vm.channelsFor(id) }
-    val name = when (id) { FAVORITES_ID -> "Preferiti"; ALL_ID -> "Tutti i canali"; else -> lib?.categories?.firstOrNull { it.id == id }?.name ?: "" }
+    val list = remember(lib, id, vm.favorites, vm.positionsVersion, vm.sortOf(Section.Live)) { if (lib == null) emptyList() else vm.channelsFor(id) }
+    val name = vm.channelListName(id)
     if (lib == null) { SideEffect { if (active) front.pad = Pad({ false }, {}) }; if (vm.error != null) Empty(vm.error!!) else Loading("Caricamento canali…"); return }
     GridPage(vm, front, "grid|live|$id", Section.Live, name, list, active, away, 4, 126.dp, 176.dp, { vm.playChannel(it, list) }, { vm.push(Screen.ChannelDetail(it, list)) },
         onCategories = if (vm.section == Section.Live) ({ vm.categoryKind = Section.Live; vm.closeCategory(Section.Categories); TvMemory.forget(Section.Categories.name); vm.section = Section.Categories }) else null) { ChannelCell(vm, it as Channel, 126.dp) }
@@ -733,7 +737,7 @@ private fun TvChannelGrid(vm: AppViewModel, front: Front, id: String, active: Bo
 private fun TvCategories(vm: AppViewModel, front: Front, active: Boolean, away: Boolean) {
     val kind = vm.categoryKind
     val lib = when (kind) { Section.Live -> vm.live; Section.Movies -> vm.movies; else -> vm.series }
-    val tiles = remember(lib, kind) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
+    val tiles = remember(lib, kind, vm.positionsVersion) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
     val page = "${Section.Categories.name}|$kind"
     var version by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") version

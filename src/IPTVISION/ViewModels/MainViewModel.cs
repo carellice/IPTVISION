@@ -445,6 +445,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         switch (Mode)
         {
             case LibraryMode.Live:
+                // La playlist aperta è stata eliminata, o è rimasta senza canali.
+                if (_modeCategory.GetValueOrDefault(Mode) is { } open && open.StartsWith(CategoryItem.PlaylistPrefix) && ChannelsOf(open).Count == 0) _modeCategory[Mode] = null;
                 if (_all.Count > 0 && _settings.SingleChannelList)
                 {
                     // Elenco unico: si parte da "Tutti", già aperto.
@@ -453,6 +455,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (_all.Count > 0)
                 {
                     Categories.Add(new CategoryItem(CategoryItem.FavoritesId, "Preferiti") { Count = _all.Count(c => c.IsFavorite) });
+                    foreach (var p in ChannelPlaylists()) Categories.Add(new CategoryItem(p.Id, p.Name) { Count = ChannelsOf(p.Id).Count });
                     Categories.Add(new CategoryItem(CategoryItem.AllId, "Tutti") { Count = _all.Count });
                     AddCategories(_liveCats, _all.SelectMany(c => c.Categories));
                 }
@@ -631,7 +634,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 VisibleChannels = cat == null ? []
                     : SortChannels(cat.IsFavorites ? _all.Where(c => c.IsFavorite).ToList()
                         : cat.Id == CategoryItem.AllId ? _all
-                        : _all.Where(c => c.Categories.Contains(cat.Id)).ToList());
+                        : ChannelsOf(cat.Id).ToList());
                 // Elenco unico: i preferiti restano in cima, nell'ordine scelto.
                 if (cat?.Id == CategoryItem.AllId && _settings.SingleChannelList)
                     VisibleChannels = [.. VisibleChannels.Where(c => c.IsFavorite), .. VisibleChannels.Where(c => !c.IsFavorite)];

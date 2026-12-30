@@ -162,6 +162,7 @@ import com.carellice.iptvision.CONTINUE_ID
 import com.carellice.iptvision.FAVORITES_ID
 import com.carellice.iptvision.Library
 import com.carellice.iptvision.MYLIST_ID
+import com.carellice.iptvision.PLAYLIST_ID
 import com.carellice.iptvision.Screen
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Channel
@@ -886,6 +887,7 @@ private fun SubPage(vm: AppViewModel, title: String, content: @Composable () -> 
 private fun LivePage(vm: AppViewModel) {
     val lib = vm.live
     val favs = remember(lib, vm.favorites, vm.sortOf(Section.Live)) { if (lib == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
+    val lists = rememberChannelLists(vm)
     val cats = remember(lib) { lib?.categories.orEmpty().filter { !lib?.byCategory?.get(it.id).isNullOrEmpty() } }
     val top = remember(lib, favs) { lib?.items?.firstOrNull { it.streamId == vm.settings.lastStreamId } ?: favs.firstOrNull() ?: lib?.items?.firstOrNull { vm.epg.nowNext(it).first != null } ?: lib?.items?.firstOrNull() }
     NxPage(
@@ -899,13 +901,20 @@ private fun LivePage(vm: AppViewModel) {
         if (lib == null) { if (vm.error != null) item { Empty(vm.error!!) } else items(3) { SkeletonRow() }; return@NxPage }
         if (top != null) item("hero") { ChannelHero(vm, top, if (top in favs) favs else vm.channelsFor(top.categoryId ?: ALL_ID)) }
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
+        lists.forEach { (id, name, l) -> item(id) { ChannelsRow(vm, name, l, id) } }
         items(cats, key = { it.id }) { c -> ChannelsRow(vm, c.name, remember(lib, c.id, vm.sortOf(Section.Live), vm.favorites) { vm.channelsFor(c.id) }, c.id) }
     }
 }
 
+/** Le playlist con dei canali: id come categoria, nome e canali. */
+@Composable
+internal fun rememberChannelLists(vm: AppViewModel): List<Triple<String, String, List<Channel>>> = remember(vm.live, vm.positionsVersion, vm.sortOf(Section.Live)) {
+    vm.channelPlaylists().map { (id, name) -> Triple(id, name, vm.channelsFor(id)) }.filter { it.third.isNotEmpty() }
+}
+
 @Composable
 private fun ChannelsRow(vm: AppViewModel, title: String, list: List<Channel>, id: String) =
-    NxRow(title, { vm.section = Section.Live; vm.openCategory(Section.Live, id) }) { items(list.take(40), key = { it.streamId }) { ChannelCard(vm, it, list) } }
+    NxRow(title, { vm.section = Section.Live; vm.openCategory(Section.Live, id) }, if (id.startsWith(PLAYLIST_ID)) ({ vm.playlistEdit = id.removePrefix(PLAYLIST_ID) }) else null) { items(list.take(40), key = { it.streamId }) { ChannelCard(vm, it, list) } }
 
 private fun now() = System.currentTimeMillis() / 1000
 
@@ -981,14 +990,14 @@ private fun ChannelsPage(vm: AppViewModel, section: Section, id: String) {
     val lib = vm.live
     if (lib == null) { if (vm.error != null) Empty(vm.error!!) else Loading("Caricamento canali…"); return }
     val locked = section == Section.Live && vm.settings.singleChannelList && id == ALL_ID
-    val list = remember(lib, id, vm.favorites, vm.sortOf(Section.Live)) { vm.channelsFor(id) }
-    val name = if (locked) "Canali live" else when (id) { FAVORITES_ID -> "Preferiti"; ALL_ID -> "Tutti i canali"; else -> lib.categories.firstOrNull { it.id == id }?.name ?: "" }
+    val list = remember(lib, id, vm.favorites, vm.positionsVersion, vm.sortOf(Section.Live)) { vm.channelsFor(id) }
+    val name = if (locked) "Canali live" else vm.channelListName(id)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SubHead(name, if (locked) null else ({ vm.closeCategory(section) })) {
             if (locked) NxIcon(Icons.Default.Refresh, "Aggiorna la playlist", 22.dp) { vm.refreshAll() }
             SortButton(vm, Section.Live, compact = true)
         }
-        val cats = remember(lib) { listOf(FAVORITES_ID to "Preferiti", ALL_ID to "Tutti i canali") + vm.categoriesOf(Section.Live).map { it.id to it.name } }
+        val cats = remember(lib, vm.positionsVersion) { listOf(FAVORITES_ID to "Preferiti") + vm.channelPlaylists() + (ALL_ID to "Tutti i canali") + vm.categoriesOf(Section.Live).map { it.id to it.name } }
         Box(Modifier.padding(start = edge, top = 4.dp, bottom = 8.dp)) {
             DropChip("Tutte le categorie", cats) { if (section == Section.Categories) vm.openFromCategories(Section.Live, it) else vm.openCategory(section, it) }
         }
@@ -1005,7 +1014,7 @@ private fun ChannelsPage(vm: AppViewModel, section: Section, id: String) {
 
 /** Le voci della pagina "Categorie", su ogni schermo. */
 internal fun categoryTiles(vm: AppViewModel, kind: Section): List<Pair<String, String>> =
-    (if (kind == Section.Live) listOf(FAVORITES_ID to "Preferiti") else emptyList()) +
+    (if (kind == Section.Live) listOf(FAVORITES_ID to "Preferiti") + vm.channelPlaylists() else emptyList()) +
         (ALL_ID to when (kind) { Section.Live -> "Tutti i canali"; Section.Movies -> "Tutti i film"; else -> "Tutte le serie" }) +
         // I canali restano nell'ordine della lista, che di solito mette prima quelli del proprio Paese.
         vm.categoriesOf(kind).let { l -> if (kind == Section.Live) l else l.sortedWith(compareBy(byName) { it.name }) }.map { it.id to it.name }
@@ -1020,7 +1029,7 @@ internal val categoryKinds = listOf(Section.Movies to "Film", Section.Series to 
 private fun CategoriesPage(vm: AppViewModel) {
     val kind = vm.categoryKind
     val lib = when (kind) { Section.Live -> vm.live; Section.Movies -> vm.movies; else -> vm.series }
-    val tiles = remember(lib) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
+    val tiles = remember(lib, vm.positionsVersion) { if (lib == null) emptyList() else categoryTiles(vm, kind) }
     val cols = if (wide) (LocalConfiguration.current.screenWidthDp / 230).coerceAtLeast(3) else 2
     key(kind) {
         NxPage(vm, title = { HeadTitle("Categorie") }, chips = {
@@ -1136,6 +1145,7 @@ private fun MyPage(vm: AppViewModel) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
     val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) } }
+    val channels = rememberChannelLists(vm)
     val rest = remember(mine, playlists) { mine.outside(playlists) }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }
     var menu by remember { mutableStateOf<Title?>(null) }
@@ -1169,10 +1179,11 @@ private fun MyPage(vm: AppViewModel) {
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
         // Con le playlist "La mia lista" è il titolo sopra di loro, e in fondo restano i titoli che non stanno in nessuna.
         if (playlists.isNotEmpty()) item("group") { NxText("La mia lista", 25, 700, modifier = Modifier.padding(start = edge, end = edge, top = 28.dp)) }
+        channels.forEach { (id, name, l) -> item("ch$id") { ChannelsRow(vm, name, l, id) } }
         playlists.forEach { (p, l) ->
-            item("pl:" + p.id) {
+            if (l.isNotEmpty() || !p.hasChannels) item("pl:" + p.id) {
                 NxRow(p.name, onEdit = { vm.playlistEdit = p.id }) {
-                    if (l.isEmpty()) item { NxText("Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.", 14, color = C.Text2, lines = 2) }
+                    if (l.isEmpty()) item { NxText("Ancora vuota: tieni premuto + su un film o una serie, o usa il pulsante playlist di un canale.", 14, color = C.Text2, lines = 2) }
                     items(l, key = { it.key }) { t -> PosterCard(vm, t, Modifier.animateItem().width(posterW), onLong = { vm.choosePlaylists(t) }) }
                 }
             }

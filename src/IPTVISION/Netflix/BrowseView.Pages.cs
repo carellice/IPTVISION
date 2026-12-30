@@ -447,8 +447,10 @@ internal sealed partial class BrowseView
         {
             void Edit() => PlaylistDialogs.Edit(Vm, _dialogs, id);
             var titles = Vm.PlaylistTitles(id);
+            var channels = Vm.PlaylistChannels(id);
             if (titles.Count > 0) blocks.Add(RowOf("pl" + id, name, titles, t => new TitleCard(this, t, CardW, onRemove: () => _dialogs.Alert($"Rimuovere da {name}?", t.Name, "Rimuovi", Nx.Danger, () => Vm.TogglePlaylist(id, t.Item))), edit: Edit));
-            else blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.")]);
+            if (channels.Count > 0) blocks.Add(ChannelRowOf(CategoryItem.PlaylistPrefix + id, name, channels, Edit));
+            if (titles.Count + channels.Count == 0) blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie, o usa il pulsante playlist di un canale.")]);
         }
         if (rest.Count > 0 || lists.Count == 0) blocks.Add(Heading(lists.Count > 0 ? "Altri titoli" : "La mia lista"));
         if (rest.Count > 0) blocks.AddRange(Grid("mine", rest, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
@@ -532,6 +534,10 @@ internal sealed partial class BrowseView
 
     private Tap RefreshButton() { var b = Nx.Round("refresh", "Aggiorna la playlist", () => Vm.RefreshCommand.Execute(null)); b.ToolTip = "Aggiorna la playlist (Ctrl+R)"; return b; }
 
+    /// <summary>Una playlist di canali: la riga si rifà quando cambiano i canali che contiene.</summary>
+    private Block ChannelRowOf(string id, string title, IReadOnlyList<Channel> list, Action? edit = null) => new($"{id}|{title}|{string.Join(',', list.Select(c => c.StreamId))}|{Vm.TopChannel()?.StreamId}", RowView.HeightFor(Math.Round(CardW * .5625)), () =>
+        new RowView(this, Vm.Section + ":" + id, title, list.Take(40).Select(c => (CardBase)new ChannelCard(this, c, CardW, list)).ToList(), () => Vm.OpenCategoryPage(LibraryMode.Live, id), edit));
+
     private List<Block> LiveHome()
     {
         if (!Vm.HasChannels) return Vm.IsBusy || Vm.IsRefreshing ? [TitleBar("live0", "Canali live", null), Skeleton(0), Skeleton(1), Skeleton(2)] : [TitleBar("live0", "Canali live", null), Note("Questo account non ha canali in diretta.")];
@@ -549,7 +555,8 @@ internal sealed partial class BrowseView
             return new RowView(this, "Live:" + id, title, l.Take(40).Select(c => (CardBase)new ChannelCard(this, c, CardW, l)).ToList(), () => Vm.OpenCategoryPage(LibraryMode.Live, category));
         });
         if (favs.Count > 0) blocks.Add(Line("fav", "I tuoi canali preferiti", CategoryItem.FavoritesId, string.Join(',', favs.Select(f => f.StreamId)), () => favs));
-        foreach (var c in Vm.CategoriesOf(LibraryMode.Live)) blocks.Add(Line(c.Id, c.Name, c.Id, ver.ToString(), () => Vm.ChannelsOf(c.Id)));
+        foreach (var c in Vm.CategoriesOf(LibraryMode.Live))
+            blocks.Add(c.Id.StartsWith(CategoryItem.PlaylistPrefix) ? ChannelRowOf(c.Id, c.Name, Vm.ChannelsOf(c.Id), () => PlaylistDialogs.Edit(Vm, _dialogs, c.Id[CategoryItem.PlaylistPrefix.Length..])) : Line(c.Id, c.Name, c.Id, ver.ToString(), () => Vm.ChannelsOf(c.Id)));
         return blocks;
     }
 
@@ -623,10 +630,11 @@ internal sealed partial class BrowseView
         Star();
         var fav = new Tap(() => { Vm.ToggleFavoriteCommand.Execute(ch); Star(); }, "Preferito") { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Hover = Nx.Glass, HorizontalAlignment = HorizontalAlignment.Right, Child = star };
         var text = Nx.Column(name, now, ch.NowTitle != null ? new Grid { Width = 420, Height = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0), Children = { Nx.Line(ch.NowProgress, 3) } } : null);
-        text.Margin = new Thickness(84, 0, 52, 0);
+        var lists = new Tap(() => PlaylistDialogs.Choose(Vm, _dialogs, ch), "Aggiungi a una playlist") { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Hover = Nx.Glass, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 44, 0), ToolTip = "Aggiungi a una playlist", Child = new Glyph("playlist_add", 22, Nx.Text3) { HorizontalAlignment = HorizontalAlignment.Center } };
+        text.Margin = new Thickness(84, 0, 96, 0);
         text.VerticalAlignment = VerticalAlignment.Center;
         box.HorizontalAlignment = HorizontalAlignment.Left;
-        var row = new Tap(() => Play(ch, playlist), ch.Name) { Height = 75, Margin = new Thickness(Pad, 0, Pad, 4), Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Hover = Nx.SurfaceHover, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { box, text, fav } } };
+        var row = new Tap(() => Play(ch, playlist), ch.Name) { Height = 75, Margin = new Thickness(Pad, 0, Pad, 4), Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Hover = Nx.SurfaceHover, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { box, text, fav, lists } } };
         row.MouseRightButtonUp += (_, e) =>
         {
             e.Handled = true;
@@ -639,7 +647,7 @@ internal sealed partial class BrowseView
 
     public static readonly (LibraryMode Mode, string Name)[] Kinds = [(LibraryMode.Movies, "Film"), (LibraryMode.Series, "Serie"), (LibraryMode.Live, "Canali")];
 
-    /// <summary>Le voci della pagina "Categorie": tutto, i preferiti per i canali, poi le categorie della lista.</summary>
+    /// <summary>Le voci della pagina "Categorie": tutto, i preferiti e le playlist per i canali, poi le categorie della lista.</summary>
     public static List<Category> CategoryTiles(MainViewModel vm, LibraryMode mode)
     {
         var l = new List<Category> { new(CategoryItem.AllId, mode switch { LibraryMode.Movies => "Tutti i film", LibraryMode.Series => "Tutte le serie", _ => "Tutti i canali" }) };

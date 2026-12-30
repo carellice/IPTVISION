@@ -105,6 +105,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
         get() = p.getBoolean("homePlaylists", false)
         set(v) = p.edit().putBoolean("homePlaylists", v).apply()
 
+    /** Il server di casa accetta nelle playlist anche canali ed episodi (dalla 2.56). */
+    var homePlaylistAny: Boolean
+        get() = p.getBoolean("homePlaylistAny", false)
+        set(v) = p.edit().putBoolean("homePlaylistAny", v).apply()
+
     // ---------- Jellyfin ----------
 
     private fun account(name: String) = try { p.getString(name, null)?.let { JellyfinAccount.from(JSONObject(it)) } } catch (_: org.json.JSONException) { null }
@@ -131,7 +136,7 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     fun restoreOwnAccount() {
         p.edit().putString("server", p.getString("own_server", null)).putString("username", p.getString("own_username", null))
             .putString("password", p.getString("own_password", null)).remove("own_server").remove("own_username").remove("own_password")
-            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").remove("homePlaylists").remove("homeJellyfin").apply()
+            .remove("lastStreamId").remove("lastCategoryId").remove("homeServer").remove("homeRevision").remove("homePlaylists").remove("homePlaylistAny").remove("homeJellyfin").apply()
     }
 
     // ---------- Liste IPTV salvate ----------
@@ -176,7 +181,13 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
 }
 
 /** Una playlist fatta dall'utente. [at]: quando è nata, l'ordine in cui si mostrano; [items]: come la "Mia lista". */
-data class Playlist(val id: String, val name: String, val at: Long, val items: Map<String, Long>)
+data class Playlist(val id: String, val name: String, val at: Long, val items: Map<String, Long>) {
+    /** Ci sono dei canali ("c:{id}"), che si sfogliano dai canali come una categoria. */
+    val hasChannels get() = items.keys.any(::isChannelKey)
+    val hasTitles get() = items.keys.any { !isChannelKey(it) }
+
+    companion object { fun isChannelKey(key: String) = key.startsWith("c:") }
+}
 
 /**
  * Ricorda dove si è arrivati in film ed episodi, quali sono stati visti, l'ultimo episodio

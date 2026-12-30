@@ -7,13 +7,14 @@ namespace IPTVISION.Services;
 
 /// <summary>
 /// Ricorda dove si è arrivati in film ed episodi, quali sono stati visti
-/// l'ultimo episodio aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie.
+/// l'ultimo episodio aperto di ogni serie, la "Mia lista" e le playlist. Chiavi: "m:{id}" film, "e:{id}" episodi, "s:{id}" serie, "c:{id}" canali (solo nelle playlist).
 /// I titoli di Jellyfin (<see cref="Jellyfin.Is"/>, serie con numero negativo) stanno in un archivio a parte e solo in memoria:
 /// il loro posto è su Jellyfin, e qui non si salvano né vanno al server di casa.
 /// </summary>
 public sealed class PositionStore
 {
     private const int MaxEntries = 600;
+    public const string ChannelPrefix = "c:";
     private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(15);
 
     public sealed record Entry(long PositionMs, long DurationMs, DateTimeOffset UpdatedAt);

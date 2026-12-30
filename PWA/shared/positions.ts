@@ -39,4 +39,8 @@ export function positionOp(key: string, p: number, d: number): Op | null {
   return { op: 'position', key, p: Math.round(p), d: Math.round(d) }
 }
 
+/** The playlist "Da rivedere": films, series and episodes marked by hand. The same id in every app, whatever it is renamed to. */
+export const AGAIN_ID = 'p-rivedere'
+export const AGAIN_NAME = 'Da rivedere'
+
 export const MAX_POSITIONS = 600

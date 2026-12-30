@@ -123,7 +123,7 @@ public sealed partial class MainViewModel
         var token = SettingsService.Unprotect(_settings.ProtectedPassword) ?? "";
         try
         {
-            if (await ServerApi.StateAsync(url, token, force || !_settings.HomePlaylists ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
+            if (await ServerApi.StateAsync(url, token, force || !_settings.HomePlaylists || !_settings.HomePlaylistAny ? null : _settings.HomeRevision) is { } state) ApplyServerState(state);
             ServerStatus = null;
             _ = CheckNewEpisodesAsync();
         }
@@ -139,6 +139,7 @@ public sealed partial class MainViewModel
         if (_pendingOps.Count > 0) return; // prima partono le nostre
         _settings.HomeRevision = (int?)state["revision"] ?? -1;
         _settings.HomePlaylists = state["playlists"] != null;
+        _settings.HomePlaylistAny = (bool?)state["playlistAny"] == true;
         // Nomi e immagini cambiati da un altro dispositivo.
         if (state["profiles"] != null) ShowProfiles(state);
         _settings.Favorites = (state["favorites"] as JsonArray)?.Select(n => (int?)n ?? 0).ToHashSet() ?? [];
@@ -148,11 +149,8 @@ public sealed partial class MainViewModel
         foreach (var c in _all) c.IsFavorite = _settings.Favorites.Contains(c.StreamId);
         foreach (var m in _movies) m.Progress = _positions.GetProgress(m.Key);
         foreach (var s in _series) s.Progress = ToContinue(s) ? 0.5 : 0;
-        if (Mode == LibraryMode.Live)
-        {
-            if (Categories.FirstOrDefault(c => c.IsFavorites) is { } fav) fav.Count = _all.Count(c => c.IsFavorite);
-            if (SelectedCategory?.IsFavorites == true) ApplyFilter();
-        }
+        // Preferiti e playlist di canali.
+        if (Mode == LibraryMode.Live) { RebuildCategories(); ApplyFilter(); }
         else RefreshContinueCount();
         // Chiave TMDB dell'account: il server non l'ha mai avuta, allora diventa quella di questo PC.
         if (state["tmdbKey"] is JsonValue k && k.TryGetValue<string>(out var key))
@@ -347,7 +345,7 @@ public sealed partial class MainViewModel
         _settings.OwnServer = _settings.OwnUsername = _settings.OwnProtectedPassword = null;
         _settings.HomeServer = null;
         _settings.HomeRevision = -1;
-        _settings.HomePlaylists = false;
+        _settings.HomePlaylists = _settings.HomePlaylistAny = false;
         _settings.HomeJellyfin = null;
         _settings.LastStreamId = null;
         LoginServer = _settings.Server ?? "";

@@ -137,8 +137,11 @@ internal sealed class TvShelves : TvPage
         if (!Vm.HasChannels) { loading = Vm.IsRefreshing || Vm.IsBusy; if (!loading) empty = "Nessun canale su questo account."; return; }
         var favs = Vm.FavoriteChannels();
         if (favs.Count > 0) _shelves.Add(new Shelf("fav", "I tuoi canali preferiti", () => favs));
+        var cats = Vm.CategoriesOf(LibraryMode.Live).ToLookup(c => c.Id.StartsWith(CategoryItem.PlaylistPrefix));
+        foreach (var c in cats[true]) Category(c);
         _shelves.Add(new Shelf("all", "Tutti i canali", () => Vm.ChannelsOf(null).Take(40).ToList(), () => V.OpenCategory(LibraryMode.Live, CategoryItem.AllId)));
-        foreach (var c in Vm.CategoriesOf(LibraryMode.Live)) _shelves.Add(new Shelf(c.Id, c.Name, () => Vm.ChannelsOf(c.Id).Take(40).ToList(), () => V.OpenCategory(LibraryMode.Live, c.Id)));
+        foreach (var c in cats[false]) Category(c);
+        void Category(Category c) => _shelves.Add(new Shelf(c.Id, c.Name, () => Vm.ChannelsOf(c.Id).Take(40).ToList(), () => V.OpenCategory(LibraryMode.Live, c.Id)));
     }
 
     private void Mine(ref bool loading, ref string? empty)
@@ -146,9 +149,14 @@ internal sealed class TvShelves : TvPage
         var (cont, rest, favs) = (Vm.ContinueTitles(), Vm.UnlistedTitles(), Vm.FavoriteChannels());
         _shelves = [];
         if (cont.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => cont));
-        foreach (var (id, name) in Vm.Playlists) if (Vm.PlaylistTitles(id) is { Count: > 0 } l) _shelves.Add(new Shelf("pl" + id, name, () => l));
+        var divided = false;
+        foreach (var (id, name) in Vm.Playlists)
+        {
+            if (Vm.PlaylistTitles(id) is { Count: > 0 } l) { _shelves.Add(new Shelf("pl" + id, name, () => l)); divided = true; }
+            if (Vm.PlaylistChannels(id) is { Count: > 0 } ch) _shelves.Add(new Shelf(CategoryItem.PlaylistPrefix + id, name, () => ch));
+        }
         // Chi sta in una playlist si vede solo lì: in fondo restano gli altri.
-        if (rest.Count > 0) _shelves.Add(new Shelf("mine", _shelves.Exists(s => s.Id.StartsWith("pl")) ? "Altri titoli della mia lista" : "La mia lista", () => rest));
+        if (rest.Count > 0) _shelves.Add(new Shelf("mine", divided ? "Altri titoli della mia lista" : "La mia lista", () => rest));
         if (favs.Count > 0) _shelves.Add(new Shelf("fav", "I tuoi canali preferiti", () => favs));
         if (_shelves.Count > 0) return;
         loading = !Vm.HasChannels && !Vm.HasMovies && !Vm.HasSeries && (Vm.IsRefreshing || Vm.MoviesLoading);

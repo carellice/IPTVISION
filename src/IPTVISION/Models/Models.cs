@@ -168,6 +168,8 @@ public sealed partial class CategoryItem : ObservableObject
     public const string FavoritesId = "__fav";
     public const string ContinueId = "__continue";
     public const string MyListId = "__mylist";
+    /// <summary>Una playlist di canali si sfoglia come una categoria: questo e il suo id.</summary>
+    public const string PlaylistPrefix = "pl:";
 
     public CategoryItem(string id, string name) { Id = id; Name = name; }
 

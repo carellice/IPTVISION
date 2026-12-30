@@ -108,6 +108,8 @@ export type UserState = {
   myList: Record<string, number>
   /** Playlists made by the user, by id: same keys as "La mia lista". Absent on servers before 2.52. */
   playlists?: Record<string, Playlist>
+  /** Playlists take channels ("c:{id}") and episodes too. Absent on servers before 2.56. */
+  playlistAny?: boolean
   hideAdult: boolean
   /** Profiles of the account, with the names and pictures chosen on any device. */
   profiles?: { id: number; name: string; hasPin: boolean; pinLength?: number; avatar?: string }[]

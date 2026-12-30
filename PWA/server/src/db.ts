@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Op, UserState } from '../../shared/model.ts'
-import { MAX_POSITIONS } from '../../shared/positions.ts'
+import { AGAIN_ID, MAX_POSITIONS } from '../../shared/positions.ts'
 
 // Data of one account. Every account has its own SQLite file under data/users/<id>/, picked per
 // request with withUser(): the functions below never take a user id, they just read and write
@@ -255,6 +255,7 @@ export function state(): UserState {
     lastEpisode,
     myList,
     playlists,
+    playlistAny: true,
     // Acceso finché il profilo non lo spegne.
     hideAdult: getProfileMeta('hideAdult') !== '0',
     // Never set: absent, so a device with its own key sends it; removed: "" and every device drops it.
@@ -266,6 +267,9 @@ export function state(): UserState {
 }
 
 const validKey = (k: unknown): k is string => typeof k === 'string' && /^[mes]:[\w.-]{1,64}$/.test(k)
+/** What goes in a playlist: films, series, channels ("c:") and, only in "Da rivedere", episodes. */
+const validItem = (id: string, k: unknown): k is string =>
+  validKey(k) ? id === AGAIN_ID || !k.startsWith('e:') : typeof k === 'string' && /^c:\d{1,12}$/.test(k)
 const validId = (id: unknown): id is string => typeof id === 'string' && /^p[\w-]{1,40}$/.test(id)
 const playlistName = (n: unknown) => (typeof n === 'string' ? n.trim().slice(0, 40) : '')
 const validInt = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
@@ -275,7 +279,8 @@ export function applyOps(ops: Op[]) {
   if (!Array.isArray(ops) || ops.length === 0) return
   transaction(() => {
     const now = Date.now()
-    for (const o of ops.slice(0, 500)) {
+    // Marking a long series as watched is one change per episode.
+    for (const o of ops.slice(0, 5000)) {
       switch (o?.op) {
         case 'position':
           if (!validKey(o.key) || !validInt(o.p) || !validInt(o.d)) break
@@ -318,7 +323,7 @@ export function applyOps(ops: Op[]) {
           pdb.prepare('DELETE FROM playlist_items WHERE id = ?').run(o.id)
           break
         case 'playlistItem':
-          if (!validId(o.id) || !validKey(o.key) || o.key.startsWith('e:')) break
+          if (!validId(o.id) || !validItem(o.id, o.key)) break
           // Deleted meanwhile from another device: it does not come back.
           if (!o.on) pdb.prepare('DELETE FROM playlist_items WHERE id = ? AND key = ?').run(o.id, o.key)
           else if (pdb.prepare('SELECT 1 FROM playlists WHERE id = ?').get(o.id)) pdb.prepare('INSERT OR IGNORE INTO playlist_items (id, key, u) VALUES (?, ?, ?)').run(o.id, o.key, now)
@@ -393,7 +398,7 @@ export function importNative(input: {
           pdb.prepare('INSERT INTO playlists (id, name, u) VALUES (?, ?, ?)').run(id, name, validInt(l.u) ? l.u : Date.now())
         }
         for (const [k, u] of Object.entries((l.items ?? {}) as Record<string, unknown>)) {
-          if (validKey(k) && !k.startsWith('e:')) pdb.prepare('INSERT OR IGNORE INTO playlist_items (id, key, u) VALUES (?, ?, ?)').run(to.id, k, validInt(u) ? u : Date.now())
+          if (validItem(to.id, k)) pdb.prepare('INSERT OR IGNORE INTO playlist_items (id, key, u) VALUES (?, ?, ?)').run(to.id, k, validInt(u) ? u : Date.now())
         }
       }
     }

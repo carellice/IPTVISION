@@ -114,6 +114,8 @@ const val ALL_ID = "__all"
 const val FAVORITES_ID = "__fav"
 const val CONTINUE_ID = "__continue"
 const val MYLIST_ID = "__mylist"
+/** Una playlist di canali si sfoglia come una categoria: questo e il suo id. */
+const val PLAYLIST_ID = "pl:"
 
 /** Film e serie salvati da più di così si riscaricano, in sottofondo, quando si entra nell'app. */
 private const val LIST_MAX_AGE = 3600_000L
@@ -874,9 +876,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Liste ----------
     fun channelsFor(categoryId: String): List<Channel> {
         val l = live ?: return emptyList()
-        val list = when (categoryId) {
-            ALL_ID -> l.items
-            FAVORITES_ID -> l.items.filter { it.streamId in favorites }
+        val list = when {
+            categoryId == ALL_ID -> l.items
+            categoryId == FAVORITES_ID -> l.items.filter { it.streamId in favorites }
+            categoryId.startsWith(PLAYLIST_ID) -> channelsIn(positions.playlists().firstOrNull { PLAYLIST_ID + it.id == categoryId })
             else -> l.byCategory[categoryId] ?: emptyList()
         }
         val sorted = when (sortOf(Section.Live)) {
@@ -889,6 +892,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!settings.singleChannelList || categoryId != ALL_ID) return sorted
         val (pinned, rest) = sorted.partition { c -> c.streamId in favorites || c.alternates.any { it in favorites } }
         return pinned + rest
+    }
+
+    /** I canali di una playlist, nell'ordine in cui sono stati aggiunti. */
+    private fun channelsIn(p: Playlist?): List<Channel> {
+        if (p == null) return emptyList()
+        return live?.items.orEmpty().mapNotNull { c -> channelKeys(c).mapNotNull(p.items::get).minOrNull()?.let { c to it } }.sortedBy { it.second }.map { it.first }
+    }
+
+    /** Le playlist di canali come categorie dei canali: id e nome. */
+    fun channelPlaylists(): List<Pair<String, String>> = playlists().filter { it.hasChannels }.map { PLAYLIST_ID + it.id to it.name }
+
+    /** Il nome di una categoria dei canali, dei preferiti o di una playlist. */
+    fun channelListName(id: String): String = when (id) {
+        FAVORITES_ID -> "Preferiti"
+        ALL_ID -> "Tutti i canali"
+        else -> channelPlaylists().firstOrNull { it.first == id }?.second ?: live?.categories?.firstOrNull { it.id == id }?.name ?: ""
     }
 
     private fun yearValue(y: String?) = y?.toIntOrNull() ?: 0
@@ -1022,6 +1041,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun movieKeys(m: Movie) = if (m.jellyfin != null) listOf(m.key) else ((movies?.items?.filter { it.variantKey == m.variantKey } ?: emptyList()).map { it.key } + m.key).distinct()
     private fun seriesKeys(s: Series) = if (s.jellyfin != null) listOf(s.key) else ((series?.items?.filter { it.variantKey == s.variantKey } ?: emptyList()).map { it.key } + s.key).distinct()
 
+    /** Un canale si riconosce da una qualsiasi delle sue qualità. */
+    private fun channelKeys(c: Channel) = (listOf(c.streamId) + c.alternates).map { "c:$it" }
+
     /** Cambia subito al tocco: ridisegna solo il + e la spunta. Le liste si rifanno dopo, con [positionsVersion]. */
     private var myListVersion by mutableIntStateOf(0)
     private var myListJob: Job? = null
@@ -1054,8 +1076,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Playlist: fatte dall'utente, a parte dalla "Mia lista" ----------
 
-    /** Il titolo da mettere nelle playlist: [keys] di tutte le versioni, [key] quella che si aggiunge. */
-    class PlaylistPick(val name: String, val keys: List<String>, val key: String)
+    /** Il titolo o il canale da mettere nelle playlist: [keys] di tutte le versioni, [key] quella che si aggiunge. */
+    class PlaylistPick(val name: String, val keys: List<String>, val key: String) { val isChannel get() = Playlist.isChannelKey(key) }
 
     /** Le finestre aperte: in quali playlist va un titolo, e la playlist (id) da rinominare o eliminare. */
     var playlistPick by mutableStateOf<PlaylistPick?>(null)
@@ -1063,13 +1085,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun choosePlaylists(m: Movie) = choosePlaylists(PlaylistPick(m.name, movieKeys(m), m.key))
     fun choosePlaylists(s: Series) = choosePlaylists(PlaylistPick(s.name, seriesKeys(s), s.key))
+    fun choosePlaylists(c: Channel) = choosePlaylists(PlaylistPick(c.name, channelKeys(c), "c:${c.streamId}"))
     private fun choosePlaylists(p: PlaylistPick) {
         // I titoli di Jellyfin hanno solo i loro preferiti.
         if (isJellyfin(p.key)) return
-        if (settings.homeServer == null || settings.homePlaylists) { playlistPick = p; return }
+        if (settings.homeServer == null || (if (p.isChannel) settings.homePlaylistAny else settings.homePlaylists)) { playlistPick = p; return }
         notice = "Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte."
         pullServer()
     }
+
+    /** Le playlist da proporre: per un canale quelle di canali, per un titolo le altre, quelle vuote per tutti e due. */
+    fun playlistsFor(t: PlaylistPick): List<Playlist> = playlists().filter { it.items.isEmpty() || if (t.isChannel) it.hasChannels else it.hasTitles }
 
     fun playlists(): List<Playlist> {
         myListVersion; positionsVersion // letti per ridisegnare chi chiama
@@ -1340,7 +1366,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val token = settings.password ?: return
         viewModelScope.launch {
             try {
-                ServerApi.state(url, token, if (force || !settings.homePlaylists) null else settings.homeRevision)?.let(::applyServerState)
+                ServerApi.state(url, token, if (force || !settings.homePlaylists || !settings.homePlaylistAny) null else settings.homeRevision)?.let(::applyServerState)
                 serverSyncedAt = System.currentTimeMillis()
                 serverError = null
                 checkNewEpisodes()
@@ -1357,6 +1383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (synchronized(pendingOps) { pendingOps.isNotEmpty() }) return // prima partono le nostre
         settings.homeRevision = o.optInt("revision", -1)
         settings.homePlaylists = o.has("playlists")
+        settings.homePlaylistAny = o.optBoolean("playlistAny")
         // Nomi e immagini cambiati da un altro dispositivo.
         if (o.has("profiles")) profiles = Profiles.from(o).list
         val favs = o.optJSONArray("favorites")

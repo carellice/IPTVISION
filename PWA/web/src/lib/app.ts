@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Jellyfin, Movie, Op, Playlist, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
-import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, MAX_POSITIONS } from '../../../shared/positions.ts'
+import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, AGAIN_ID, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
 import { ApiError, api } from './api.ts'
 import {
-  ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
+  ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, PLAYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
   groupChannels, joinedCategories, library, search as searchLib, sortChannels, sortMovies, sortSeries, toChannels, toMovies, toSeries,
 } from './library.ts'
 import * as jf from './jellyfin.ts'
@@ -116,8 +116,8 @@ export const app = {
   myList: {} as Record<string, number>,
   /** Playlists made by the user, by id, in the order they were made. */
   playlists: {} as Record<string, Playlist>,
-  /** The dialog that puts this title in the playlists is open. */
-  playlistFor: null as Movie | Series | null,
+  /** The dialog that puts this title or channel in the playlists is open. */
+  playlistFor: null as Listed | null,
   /** The dialog to rename or delete this playlist is open. */
   playlistEdit: null as string | null,
   pos: { positions: {}, watched: new Set(), lastEpisode: {} } as Positions,
@@ -232,6 +232,8 @@ function syncHistory() {
 window.addEventListener('popstate', () => {
   if (ignorePops > 0) { ignorePops--; return }
   pushed = Math.max(0, pushed - 1)
+  // The playlists are over everything, the card of a channel too.
+  if (app.playlistEdit || app.playlistFor) { back(); return }
   for (let i = backHandlers.length - 1; i >= 0; i--) {
     if (backHandlers[i]()) { history.pushState({ iptv: ++pushed }, ''); return }
   }
@@ -886,7 +888,11 @@ const seriesKey = (s: Series) => `s:${s.seriesId}`
 const movieKeys = (m: Movie) => [...new Set([...(app.movies?.items.filter((x) => x.name === m.name).map((x) => x.key) ?? []), m.key])]
 const seriesKeys = (s: Series) => [...new Set([...(app.series?.items.filter((x) => x.name === s.name).map(seriesKey) ?? []), seriesKey(s)])]
 
-const versionKeys = (item: Movie | Series) => ('streamId' in item ? movieKeys(item) : seriesKeys(item))
+/** What goes in a playlist. */
+export type Listed = Movie | Series | Channel
+export const isChannel = (item: Listed): item is Channel => 'epgId' in item
+const channelKeys = (c: Channel) => [c.streamId, ...(c.alternates ?? [])].map((id) => `c:${id}`)
+const versionKeys = (item: Listed) => (isChannel(item) ? channelKeys(item) : 'streamId' in item ? movieKeys(item) : seriesKeys(item))
 
 /** For a title of Jellyfin "La mia lista" is its favorites, on its own page. */
 export const inMyList = (item: Movie | Series) => (jf.isJellyfin(item.key) ? jf.jf.favorites.has(item.key) : versionKeys(item).some((k) => k in app.myList))
@@ -936,17 +942,26 @@ function leaveMyListIfFinished() {
 
 export const MAX_PLAYLIST_NAME = 40
 
-export function choosePlaylists(item: Movie | Series) { app.playlistFor = item; emit() }
+export function choosePlaylists(item: Listed) { app.playlistFor = item; emit() }
 export function editPlaylist(id: string) { app.playlistEdit = id; emit() }
 
 const playlistNamed = (name: string) => Object.keys(app.playlists).find((id) => app.playlists[id].name.toLowerCase() === name.toLowerCase())
 
-export const inPlaylist = (id: string, item: Movie | Series) => versionKeys(item).some((k) => k in app.playlists[id].items)
+const hasChannels = (p: Playlist) => Object.keys(p.items).some((k) => k.startsWith('c:'))
 
-export function togglePlaylist(id: string, item: Movie | Series) {
+/** The playlists to offer for this item: those of channels for a channel, the others for a title, the empty ones for both. */
+export const playlistsFor = (item: Listed) => Object.entries(app.playlists).filter(([id, p]) =>
+  (Object.keys(p.items).length === 0 ? id !== AGAIN_ID || !isChannel(item) : isChannel(item) ? hasChannels(p) : Object.keys(p.items).some((k) => !k.startsWith('c:'))))
+
+/** The playlists of channels, as categories of the channels. */
+export const channelPlaylists = () => Object.entries(app.playlists).filter(([, p]) => hasChannels(p)).map(([id, p]) => ({ id: PLAYLIST_ID + id, name: p.name }))
+
+export const inPlaylist = (id: string, item: Listed) => versionKeys(item).some((k) => k in app.playlists[id].items)
+
+export function togglePlaylist(id: string, item: Listed) {
   const on = !inPlaylist(id, item)
   const items = { ...app.playlists[id].items }
-  for (const key of on ? [item.key] : versionKeys(item).filter((k) => k in items)) {
+  for (const key of on ? [isChannel(item) ? `c:${item.streamId}` : item.key] : versionKeys(item).filter((k) => k in items)) {
     if (on) items[key] = Date.now()
     else delete items[key]
     queue({ op: 'playlistItem', id, key, on }, true)
@@ -956,7 +971,7 @@ export function togglePlaylist(id: string, item: Movie | Series) {
 }
 
 /** Makes the playlist with this title in it; if there is already one with this name, the title goes there. */
-export function addToPlaylist(rawName: string, item: Movie | Series) {
+export function addToPlaylist(rawName: string, item: Listed) {
   const name = rawName.trim().slice(0, MAX_PLAYLIST_NAME)
   if (!name) return
   let id = playlistNamed(name)
@@ -984,6 +999,12 @@ export function deletePlaylist(id: string) {
   app.playlists = rest
   queue({ op: 'playlistDelete', id }, true)
   emit()
+}
+
+/** The channels of a playlist, in the order they were added. */
+export function channelsIn(keys: Record<string, number>): Channel[] {
+  const at = (c: Channel) => Math.min(...channelKeys(c).map((k) => keys[k] ?? Infinity))
+  return (app.live?.items ?? []).filter((c) => at(c) < Infinity).sort((a, b) => at(a) - at(b))
 }
 
 export const moviesIn = (keys: Record<string, number>) => groupVariants((app.movies?.items ?? []).filter((m) => m.key in keys), (m) => m.name)
@@ -1027,7 +1048,8 @@ function forgetJellyfin(key: string) {
 export function channelsFor(categoryId: string): Channel[] {
   const l = app.live
   if (!l) return []
-  const list = categoryId === ALL_ID ? l.items : categoryId === FAVORITES_ID ? l.items.filter((c) => app.favorites.has(c.streamId)) : l.byCategory.get(categoryId) ?? []
+  const list = categoryId === ALL_ID ? l.items : categoryId === FAVORITES_ID ? l.items.filter((c) => app.favorites.has(c.streamId))
+    : categoryId.startsWith(PLAYLIST_ID) ? channelsIn(app.playlists[categoryId.slice(PLAYLIST_ID.length)]?.items ?? {}) : l.byCategory.get(categoryId) ?? []
   const sorted = sortChannels(list, sortOf('Live'))
   if (categoryId !== ALL_ID || !app.settings.singleChannelList) return sorted
   // Single list: favorites stay on top, in the chosen order.

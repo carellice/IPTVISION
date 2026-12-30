@@ -33,7 +33,7 @@ import com.carellice.iptvision.data.Playlist
 
 private const val MaxName = 40
 
-/** Si aprono tenendo premuto il + di "La mia lista": in quali playlist va il titolo, e quella da rinominare o eliminare. */
+/** Si aprono tenendo premuto il + di "La mia lista": in quali playlist va il titolo o il canale, e quella da rinominare o eliminare. */
 @Composable
 fun PlaylistDialogs(vm: AppViewModel) {
     vm.playlistPick?.let { t -> FormDialog("Aggiungi a una playlist", { vm.playlistPick = null }) { Choose(vm, t) } }
@@ -44,7 +44,7 @@ fun PlaylistDialogs(vm: AppViewModel) {
 @Composable
 private fun Choose(vm: AppViewModel, t: AppViewModel.PlaylistPick) {
     var name by remember { mutableStateOf("") }
-    val lists = vm.playlists()
+    val lists = vm.playlistsFor(t)
     val none = remember { lists.isEmpty() }
     val make = { vm.addToPlaylist(name, t); name = "" }
     Column(Modifier.ignoreStrayOk(), Arrangement.spacedBy(12.dp)) {
@@ -65,7 +65,7 @@ private fun Choose(vm: AppViewModel, t: AppViewModel.PlaylistPick) {
                 }
             }
         }
-        Field(name, { name = it.take(MaxName) }, "Nuova playlist", "Per esempio: Marvel, Horror…", KeyboardType.Text, done = make, autoFocus = none)
+        Field(name, { name = it.take(MaxName) }, "Nuova playlist", if (t.isChannel) "Per esempio: Calcio, Notizie…" else "Per esempio: Marvel, Horror…", KeyboardType.Text, done = make, autoFocus = none)
         ActionButton("Crea e aggiungi", Icons.Default.Add, primary = true, modifier = Modifier.fillMaxWidth()) { make() }
         ActionButton("Fatto", null, modifier = Modifier.fillMaxWidth()) { vm.playlistPick = null }
     }
@@ -81,7 +81,7 @@ private fun Edit(vm: AppViewModel, p: Playlist) {
     ActionButton("Salva", null, primary = true, modifier = Modifier.fillMaxWidth().initialFocus(true, vm.isTv)) { save() }
     ActionButton("Elimina playlist", null, modifier = Modifier.fillMaxWidth()) { removing = true }
     if (removing) FormDialog("Eliminare ${p.name}?", { removing = false }) {
-        Text("I film e le serie restano nel catalogo e nella tua lista: va via solo la playlist.", color = C.Text2, fontSize = 14.sp)
+        Text("Canali, film e serie restano al loro posto: va via solo la playlist.", color = C.Text2, fontSize = 14.sp)
         ActionButton("Elimina", null, primary = true, modifier = Modifier.fillMaxWidth()) { close(); vm.deletePlaylist(p.id) }
         ActionButton("Annulla", null, modifier = Modifier.fillMaxWidth().initialFocus(true, vm.isTv)) { removing = false }
     }

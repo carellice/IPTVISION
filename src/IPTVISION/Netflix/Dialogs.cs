@@ -313,21 +313,23 @@ internal static class ProfileDialogs
     }
 }
 
-/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista"), e quella da rinominare o eliminare.</summary>
+/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista") o un canale, e quella da rinominare o eliminare.</summary>
 internal static class PlaylistDialogs
 {
     private const int MaxName = 40;
 
-    public static void Choose(MainViewModel vm, DialogLayer dialogs, ArtworkItem item)
+    /// <param name="item">Un film, una serie o un canale.</param>
+    public static void Choose(MainViewModel vm, DialogLayer dialogs, object item)
     {
-        if (item.OnJellyfin || !vm.CanUsePlaylists()) return;
+        var channel = item as Channel;
+        if (item is ArtworkItem { OnJellyfin: true } || !vm.CanUsePlaylists(any: channel != null)) return;
         var list = new StackPanel();
-        var name = new Field("Nuova playlist", hint: "Per esempio: Marvel, Horror…");
+        var name = new Field("Nuova playlist", hint: channel != null ? "Per esempio: Calcio, Notizie…" : "Per esempio: Marvel, Horror…");
         ((TextBox)name.Box).MaxLength = MaxName;
         void Fill()
         {
             list.Children.Clear();
-            foreach (var (id, label) in vm.Playlists)
+            foreach (var (id, label) in vm.PlaylistsFor(item))
             {
                 Glyph Mark() => vm.InPlaylist(id, item) ? new Glyph("check_circle", 22, Nx.Accent) : new Glyph("add", 22, Nx.Text2);
                 var mark = new Border { Child = Mark(), Margin = new Thickness(0, 0, 12, 0) };
@@ -344,7 +346,7 @@ internal static class PlaylistDialogs
         void Make() { vm.AddToPlaylist(name.Text, item); name.Text = ""; Fill(); }
         Fill();
         name.Done = Make;
-        dialogs.Form("Aggiungi a una playlist", 12, null, vm.Playlists.Count == 0 ? name.Box : null, Nx.T(item.ItemName, 14, color: Nx.Text2, line: 20, clamp: 2),
+        dialogs.Form("Aggiungi a una playlist", 12, null, vm.PlaylistsFor(item).Count == 0 ? name.Box : null, Nx.T(channel?.Name ?? ((ArtworkItem)item).ItemName, 14, color: Nx.Text2, line: 20, clamp: 2),
             new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = list }, name, Nx.Action("Crea e aggiungi", "add", true, Make), Nx.TextButton("Fatto", Nx.Text2, dialogs.Close));
     }
 
@@ -362,6 +364,6 @@ internal static class PlaylistDialogs
         }
         name.Done = Save;
         dialogs.Form("Modifica playlist", 12, null, name.Box, name, Nx.Action("Salva", null, true, Save),
-            Nx.TextButton("Elimina playlist", Nx.Danger, () => dialogs.Alert($"Eliminare {old}?", "I film e le serie restano nel catalogo e nella tua lista: va via solo la playlist.", "Elimina", Nx.Danger, () => { vm.DeletePlaylist(id); then?.Invoke(); })));
+            Nx.TextButton("Elimina playlist", Nx.Danger, () => dialogs.Alert($"Eliminare {old}?", "Canali, film e serie restano al loro posto: va via solo la playlist.", "Elimina", Nx.Danger, () => { vm.DeletePlaylist(id); then?.Invoke(); })));
     }
 }

@@ -1,16 +1,16 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Movie, Series } from '../../../shared/model.ts'
+import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { groupVariants, variantKey } from '../../../shared/text.ts'
-import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, usePlaylistPress, watchedAt } from '../components/cards.tsx'
+import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, useBack, usePlaylistPress, watchedAt } from '../components/cards.tsx'
 import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
 import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  type CategoryKind, app, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, seriesIn, setCategoryKind, toggleMyList, togglePlaylist, useApp,
+  type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, seriesIn, setCategoryKind, toggleMyList, togglePlaylist, useApp,
 } from '../lib/app.ts'
-import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, type Section } from '../lib/library.ts'
+import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, PLAYLIST_ID, type Section } from '../lib/library.ts'
 import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
-import { LiveSection, SortButton } from './Browse.tsx'
+import { ChannelDetail, LiveSection, PlaylistRow, SortButton } from './Browse.tsx'
 
 // Home, Serie, Film, Nuovi e popolari and Il mio D Vision: a big title on top and rows of cards under it.
 // Rows: continue watching, my list, the TMDB charts found in the catalog, then every category of the provider.
@@ -279,7 +279,7 @@ export function CategoriesSection() {
   }
   const kind = app.categoryKind
   const lib = kind === 'Live' ? app.live : kind === 'Movies' ? app.movies : app.series
-  const tiles = [...(kind === 'Live' ? [{ id: FAVORITES_ID, name: 'Preferiti' }] : []), { id: ALL_ID, name: kinds.find(([k]) => k === kind)![2] }, ...(kind === 'Live' ? lib?.categories ?? [] : byName(lib?.categories ?? []))]
+  const tiles = [...(kind === 'Live' ? [{ id: FAVORITES_ID, name: 'Preferiti' }, ...channelPlaylists()] : []), { id: ALL_ID, name: kinds.find(([k]) => k === kind)![2] }, ...(kind === 'Live' ? lib?.categories ?? [] : byName(lib?.categories ?? []))]
   return (
     <Page key={kind} section="Categories" ready={lib != null}>
       {wide && <div className="nx-title"><h1>Categorie</h1><div className="nx-chips"><KindChips /></div></div>}
@@ -314,9 +314,11 @@ export function NewSection() {
 export function MyListSection() {
   useApp()
   const [remove, setRemove] = useState<Removing | null>(null)
+  const [info, setInfo] = useState<{ ch: Channel; playlist: Channel[] } | null>(null)
+  useBack(info != null, () => setInfo(null))
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
   const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
-  const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items) })), [app.movies, app.series, app.playlists])
+  const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items), channels: channelsIn(p.items).length > 0 })), [app.live, app.movies, app.series, app.playlists])
   const rest = useMemo(() => outside(mine, lists), [mine, lists])
   if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
   const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>
@@ -326,15 +328,17 @@ export function MyListSection() {
         : <section className="nx-row"><header><h2>Continua a guardare</h2></header>{nothing('history', 'Riprendi da dove hai lasciato.')}</section>}
       {/* With playlists "La mia lista" is the title above them, and the titles in none of them close the page. */}
       {lists.length > 0 && <h2 className="nx-group">La mia lista</h2>}
-      {lists.map(({ id, name, titles }) => {
+      {lists.map(({ id, name, titles, channels }) => {
         const edit = <button type="button" className="nx-tool" title="Modifica playlist" aria-label={`Modifica playlist ${name}`} onClick={() => editPlaylist(id)}><Icon name="edit" size={18} /></button>
-        return titles.length ? <Row key={id} id={`MyList:${id}`} title={name} tool={edit}>{titles.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, playlist: id })} />)}</Row>
-          : <section key={id} className="nx-row"><header><h2>{name}</h2>{edit}</header><div style={{ margin: '0 var(--pad)', color: 'var(--text2)' }}>Ancora vuota: tieni premuto + su un film o una serie per aggiungerli qui.</div></section>
+        const row = channels && <PlaylistRow key={PLAYLIST_ID + id} page="MyList" id={PLAYLIST_ID + id} name={name} onInfo={(ch, playlist) => setInfo({ ch, playlist })} />
+        if (titles.length) return [<Row key={id} id={`MyList:${id}`} title={name} tool={edit}>{titles.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, playlist: id })} />)}</Row>, row]
+        return row || <section key={id} className="nx-row"><header><h2>{name}</h2>{edit}</header><div style={{ margin: '0 var(--pad)', color: 'var(--text2)' }}>Ancora vuota: tieni premuto + su un film o una serie, o usa il pulsante playlist di un canale.</div></section>
       })}
       {(rest.length > 0 || lists.length === 0) && <section className="nx-row"><header><h2>{lists.length ? 'Altri titoli' : 'La mia lista'}</h2></header>
         {rest.length ? <div className="nx-grid">{rest.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</div> : nothing('add', 'Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist.')}
       </section>}
       <RemoveDialog r={remove} close={() => setRemove(null)} />
+      {info && <ChannelDetail {...info} onClose={() => setInfo(null)} />}
     </Page>
   )
 }

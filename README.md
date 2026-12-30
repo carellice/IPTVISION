@@ -58,6 +58,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 - La lista canali è salvata sul PC: anche se il server è lento all'avvio, la visione parte subito.
 - Se un canale è pubblicato in più qualità ("Rai 1 FHD", "Rai 1 HD", "Rai 1 4K"...) compare una volta sola, "Rai 1". Se il flusso si blocca e parte la riconnessione, D Vision passa da solo a un'altra qualità dello stesso canale.
 - Con **Un canale per tutte le qualità** (Impostazioni → TV in diretta, accesa di base) la qualità si sceglie anche a mano nel player, dal menu di audio e sottotitoli. Spenta, ogni qualità ("Rai 1 FHD", "Rai 1 HD"...) resta un canale a sé.
+- **Playlist di canali**: oltre ai preferiti, il pulsante **Playlist** nella scheda di un canale (nel browser e su Windows anche nella sua anteprima e nell'elenco) lo mette in una o più playlist col nome che vuoi: canali di tutti i giorni, Calcio, Notizie… Ognuna ha la sua riga in **Canali live** e in **Il mio D Vision**, si apre dalle **Categorie** come una categoria qualsiasi, e da lì i canali si scorrono nel player. Con il server di casa sono le stesse su ogni dispositivo.
 
 ### 🎬 Film e serie TV
 - Locandine, categorie, anno e voto.

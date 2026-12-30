@@ -343,7 +343,7 @@ internal sealed partial class BrowseView
         var playlist = _playlist?.Contains(ch) == true ? _playlist : Vm.ChannelsOf(ch.CategoryId);
         void Play() => Vm.PlayChannel(ch, playlist);
         var h = Math.Round(ModalW * .5625);
-        to.Children.Add(Art([new Border { Background = Nx.ChannelBg(ModalW, h) }, ChannelCard.Logo(ch, new Thickness(ModalW * .28, h * .14, ModalW * .28, h * .32), 72)], null, null, Go("Guarda", Play), FavButton(ch)));
+        to.Children.Add(Art([new Border { Background = Nx.ChannelBg(ModalW, h) }, ChannelCard.Logo(ch, new Thickness(ModalW * .28, h * .14, ModalW * .28, h * .32), 72)], null, null, Go("Guarda", Play), FavButton(ch), PlaylistButton(ch)));
         var rest = new StackPanel();
         to.Children.Add(rest);
         Fill();
