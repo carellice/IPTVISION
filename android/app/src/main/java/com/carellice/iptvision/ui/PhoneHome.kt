@@ -147,9 +147,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import com.carellice.iptvision.ALL_ID
@@ -451,13 +455,23 @@ internal fun DropChip(label: String, items: List<Pair<String, String>>, onPick: 
             }
         }
     }
+    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     Box {
         Chip(label, arrow = true) { open = true }
-        // Sul tablet l'elenco si apre sotto il filtro, sul telefono copre la pagina.
-        if (open && wide) Popup(offset = IntOffset(0, with(LocalDensity.current) { 54.dp.roundToPx() }), properties = PopupProperties(focusable = true), onDismissRequest = { open = false }) { panel(Modifier.heightIn(max = 460.dp)) }
+        if (open) Popup(remember(gap) { UnderAnchor(gap) }, { open = false }, PopupProperties(focusable = true)) { panel(Modifier.heightIn(max = 460.dp)) }
     }
-    if (open && !wide) Popup(Alignment.TopCenter, properties = PopupProperties(focusable = true), onDismissRequest = { open = false }) {
-        Box(Modifier.fillMaxSize().tap(plain = true) { open = false }) { panel(Modifier.padding(start = 16.dp, top = 24.dp, bottom = 72.dp)) }
+}
+
+/** L'elenco si apre sotto il suo pulsante; se lì non ci sta, sopra. Resta sempre dentro lo schermo. */
+private class UnderAnchor(private val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val under = anchorBounds.bottom + gap
+        val over = anchorBounds.top - gap - popupContentSize.height
+        val y = if (under + popupContentSize.height <= windowSize.height || over < 0) under else over
+        return IntOffset(
+            anchorBounds.left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+            y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+        )
     }
 }
 
