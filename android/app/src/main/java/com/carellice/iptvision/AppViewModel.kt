@@ -1088,14 +1088,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun choosePlaylists(c: Channel) = choosePlaylists(PlaylistPick(c.name, channelKeys(c), "c:${c.streamId}"))
     private fun choosePlaylists(p: PlaylistPick) {
         // I titoli di Jellyfin hanno solo i loro preferiti.
-        if (isJellyfin(p.key)) return
-        if (settings.homeServer == null || (if (p.isChannel) settings.homePlaylistAny else settings.homePlaylists)) { playlistPick = p; return }
+        if (!isJellyfin(p.key) && canUsePlaylists(any = p.isChannel)) playlistPick = p
+    }
+
+    /** Un server di casa di prima non le conserverebbe: in quel caso lo dice. [any]: con dentro anche canali o episodi. */
+    private fun canUsePlaylists(any: Boolean): Boolean {
+        if (settings.homeServer == null || (if (any) settings.homePlaylistAny else settings.homePlaylists)) return true
         notice = "Per le playlist serve la versione nuova del server di casa: si aggiorna da solo di notte."
         pullServer()
+        return false
     }
 
     /** Le playlist da proporre: per un canale quelle di canali, per un titolo le altre, quelle vuote per tutti e due. */
-    fun playlistsFor(t: PlaylistPick): List<Playlist> = playlists().filter { it.items.isEmpty() || if (t.isChannel) it.hasChannels else it.hasTitles }
+    fun playlistsFor(t: PlaylistPick): List<Playlist> = playlists().filter { if (it.items.isEmpty()) !t.isChannel || it.id != Playlist.AGAIN else if (t.isChannel) it.hasChannels else it.hasTitles }
 
     fun playlists(): List<Playlist> {
         myListVersion; positionsVersion // letti per ridisegnare chi chiama
@@ -1129,16 +1134,100 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(id: String) { positions.deletePlaylist(id); myListChanged() }
 
-    /** Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista". */
+    // ---------- Segnati a mano: visto, da vedere, da rivedere ----------
+
+    enum class Mark { Seen, ToSee, Again }
+
+    /** Quello da segnare: un film, una serie, o un suo episodio. */
+    class MarkPick private constructor(val movie: Movie?, val series: Series?, val episode: Episode?) {
+        constructor(m: Movie) : this(m, null, null)
+        constructor(s: Series, ep: Episode? = null) : this(null, s, ep)
+        val name get() = movie?.name ?: series!!.name
+        val onJellyfin get() = (movie?.jellyfin ?: series?.jellyfin) != null
+    }
+
+    /** La finestra "Segna come" è aperta per questo. */
+    var markPick by mutableStateOf<MarkPick?>(null)
+
+    /** Gli episodi della serie aperta nella scheda: nessuno finché non arrivano. */
+    private fun cardEpisodes(s: Series) = seriesInfo?.episodes.orEmpty().filter { it.seriesId == s.seriesId }
+    /** Le sue chiavi in "Da rivedere". */
+    private fun againKeys(t: MarkPick) = t.episode?.let { listOf(it.key) } ?: t.movie?.let(::movieKeys) ?: seriesKeys(t.series!!)
+    /** Quello che si vede con questo: il film in tutte le versioni, o gli episodi. */
+    private fun watchKeys(t: MarkPick) = t.episode?.let { listOf(it.key) } ?: t.movie?.let(::movieKeys) ?: cardEpisodes(t.series!!).map { it.key }
+    private fun inMyList(t: MarkPick) = t.movie?.let(::inMyList) ?: inMyList(t.series!!)
+
+    private fun isSeen(t: MarkPick): Boolean {
+        if (t.movie != null || t.episode != null) return watchKeys(t).any(positions::isWatched)
+        val all = cardEpisodes(t.series!!)
+        return all.isNotEmpty() && all.filter { it.season != 0 }.ifEmpty { all }.all { positions.isWatched(it.key) }
+    }
+
+    fun isAgain(key: String): Boolean = playlists().firstOrNull { it.id == Playlist.AGAIN }?.items?.containsKey(key) == true
+
+    /** Un episodio è da vedere quando la sua serie è nella "Mia lista". */
+    fun markOf(t: MarkPick): Mark? {
+        val (seen, listed) = isSeen(t) to inMyList(t) // legge anche le versioni, per ridisegnare chi chiama
+        return when {
+            againKeys(t).any(::isAgain) -> Mark.Again
+            // Un preferito di Jellyfin lo resta anche dopo averlo visto.
+            seen && (t.episode != null || t.onJellyfin) -> Mark.Seen
+            listed -> Mark.ToSee
+            seen -> Mark.Seen
+            else -> null
+        }
+    }
+
+    private fun setAgain(t: MarkPick, on: Boolean) {
+        if (!on) { againKeys(t).forEach { positions.setPlaylistItem(Playlist.AGAIN, it, false) }; return }
+        if (positions.playlists().none { it.id == Playlist.AGAIN }) positions.setPlaylist(Playlist.AGAIN, "Da rivedere")
+        positions.setPlaylistItem(Playlist.AGAIN, t.episode?.key ?: t.movie?.key ?: t.series!!.key, true)
+    }
+
+    private fun setSeen(t: MarkPick, on: Boolean) {
+        val keys = watchKeys(t)
+        val s = t.series
+        if (s == null || t.episode != null) keys.forEach { if (!on) positions.unwatch(it) else if (!positions.isWatched(it)) positions.markWatched(it) }
+        else positions.setWatched(s.key, keys, on)
+        if (s == null) return
+        // "Continua a guardare" va dietro: all'episodio successivo, fuori se non ce ne sono, e torna quando ne esce uno.
+        val all = cardEpisodes(s)
+        val last = positions.lastEpisode(s.seriesId)
+        if (t.episode == null) {
+            if (!on) { if (last != null) positions.forgetSeries(s.seriesId) }
+            else (all.lastOrNull { it.season != 0 } ?: all.lastOrNull())?.let { positions.setLastEpisode(s.seriesId, it.id) }
+        } else if (on && last?.first == t.episode.id)
+            all.dropWhile { it.id != last.first }.drop(1).firstOrNull { !positions.isWatched(it.key) }?.let { positions.setLastEpisode(s.seriesId, it.id, at = last.second) }
+    }
+
+    /** Segna il titolo o l'episodio, o toglie il segno se ce l'ha già. Un titolo iniziato e messo "Da vedere" tiene il punto. */
+    fun toggleMark(t: MarkPick, to: Mark) {
+        val was = markOf(t)
+        val on = was != to
+        if (to == Mark.Seen && watchKeys(t).isEmpty()) { notice = if (seriesInfoLoading) "Carico gli episodi: riprova tra un attimo." else "Episodi non disponibili."; return }
+        if (to == Mark.Again && on && !canUsePlaylists(any = true)) return
+        if (was == Mark.Again || to == Mark.Again) setAgain(t, on && to == Mark.Again)
+        if (to == Mark.Seen) setSeen(t, on)
+        else if (to == Mark.ToSee && on && (t.episode != null || isSeen(t))) setSeen(t, false)
+        // Finito o da rivedere esce dalla "Mia lista"; la serie di un episodio e un preferito di Jellyfin ci restano.
+        val listed = if (to == Mark.ToSee) on else inMyList(t) && (!on || t.episode != null || t.onJellyfin)
+        if (listed != inMyList(t)) t.movie?.let(::toggleMyList) ?: toggleMyList(t.series!!)
+        if (t.onJellyfin) jellyfin?.refresh(again = true)
+        positionsVersion++
+        myListChanged()
+    }
+
+    /** Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista" e da "Da rivedere". */
     private fun leaveMyListIfFinished(p: Playing?) {
         // Un preferito di Jellyfin lo resta.
         if (p?.onJellyfin == true) return
         when (p) {
-            is Playing.Film -> movieKeys(p.movie).forEach { positions.setMyList(it, false) }
+            is Playing.Film -> { movieKeys(p.movie).forEach { positions.setMyList(it, false) }; setAgain(MarkPick(p.movie), false) }
             is Playing.Ep -> {
+                setAgain(MarkPick(p.series, p.episode), false)
                 // Solo con tutti gli episodi della serie: dai download arrivano solo quelli scaricati.
                 val last = seriesInfo?.episodes?.maxWithOrNull(compareBy({ it.season }, { it.number }))
-                if (last?.id == p.episode.id && nextEpisode() == null) seriesKeys(p.series).forEach { positions.setMyList(it, false) }
+                if (last?.id == p.episode.id && nextEpisode() == null) { seriesKeys(p.series).forEach { positions.setMyList(it, false) }; setAgain(MarkPick(p.series), false) }
             }
             else -> {}
         }
@@ -1946,13 +2035,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** L'episodio da cui riprendere: l'ultimo aperto se non finito, altrimenti il successivo. */
+    /**
+     * L'episodio da cui riprendere: l'ultimo aperto se non finito, altrimenti il primo da vedere dopo, o il successivo.
+     * Se non se n'è aperto nessuno, il primo da vedere: qualcuno può essere segnato come visto a mano.
+     */
     fun resumeEpisode(eps: List<Episode>, seriesId: Int): Episode? {
-        if (eps.isEmpty()) return null
-        val last = positions.lastEpisode(seriesId)?.first ?: return eps.first()
+        val last = positions.lastEpisode(seriesId)?.first
         val i = eps.indexOfFirst { it.id == last }
-        if (i < 0) return eps.first()
-        return if (positions.isWatched(eps[i].key)) eps.getOrNull(i + 1) ?: eps[i] else eps[i]
+        if (i >= 0 && !positions.isWatched(eps[i].key)) return eps[i]
+        return eps.drop(i + 1).firstOrNull { !positions.isWatched(it.key) } ?: eps.getOrNull(i + 1) ?: eps.getOrNull(i)
     }
 
     fun playEpisode(s: Series, ep: Episode, episodes: List<Episode>, fromStart: Boolean = false) {
@@ -2010,7 +2101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val finished = delta > 0 && nextEpisodeSoon
         playEpisode(p.series, ep, p.episodes, fromStart = delta > 0)
         // Chi salta i titoli di coda ha visto l'episodio; dopo playEpisode, che ne salva la posizione.
-        if (finished) { positions.markWatched(p.episode.key); positionsVersion++ }
+        if (finished) { positions.markWatched(p.episode.key); setAgain(MarkPick(p.series, p.episode), false); positionsVersion++ }
     }
 
     private fun onPlaybackEnded() {

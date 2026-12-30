@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { mkdtempSync, readdirSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { episodeAfter, positionOp } from '../../shared/positions.ts'
+import { episodeAfter, episodeToResume, positionOp } from '../../shared/positions.ts'
 
 let failed = false
 const assert = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) failed = true }
@@ -22,6 +22,12 @@ assert(episodeAfter(eps, '1', new Set(['e:1']))?.id === '2', 'the next episode')
 assert(episodeAfter(eps, '1', new Set(['e:1', 'e:2']))?.id === '3', 'the ones already watched are skipped')
 assert(episodeAfter(eps, '3', new Set(['e:3'])) === null, 'nothing after the last one')
 assert(episodeAfter(eps, '9', new Set()) === null, 'an episode no longer in the list brings nothing back')
+
+const resume = (last, ...seen) => episodeToResume(eps, last, new Set(seen))?.id
+assert(resume(undefined) === '1' && resume(undefined, 'e:1', 'e:2') === '3', 'never opened: from the first one not marked as watched')
+assert(resume('2') === '2' && resume('1', 'e:1', 'e:2') === '3', 'the last one opened, or the next to watch')
+assert(resume('1', 'e:1', 'e:2', 'e:3') === '2' && resume('3', 'e:3') === '3' && resume(undefined, 'e:1', 'e:2', 'e:3') === '1', 'all watched: there is always one to play')
+assert(episodeToResume([], undefined, new Set()) === null, 'no episodes')
 
 let movies = [1]
 const provider = createServer((req, res) => {

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Channel, Movie, Series } from '../../../shared/model.ts'
+import { AGAIN_ID } from '../../../shared/positions.ts'
 import { groupVariants, variantKey } from '../../../shared/text.ts'
 import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, useBack, usePlaylistPress, watchedAt } from '../components/cards.tsx'
 import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
@@ -318,7 +319,9 @@ export function MyListSection() {
   useBack(info != null, () => setInfo(null))
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
   const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
-  const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items), channels: channelsIn(p.items).length > 0 })), [app.live, app.movies, app.series, app.playlists])
+  const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items), channels: channelsIn(p.items).length > 0 }))
+    // Nothing to rewatch, or only episodes: they are on the page of their series.
+    .filter((l) => l.id !== AGAIN_ID || l.titles.length > 0 || l.channels), [app.live, app.movies, app.series, app.playlists])
   const rest = useMemo(() => outside(mine, lists), [mine, lists])
   if (!app.movies && !app.series) return <Page section="MyList" ready={false}><RowSkeleton /><RowSkeleton /></Page>
   const nothing = (icon: 'history' | 'add', text: string) => <div style={{ margin: '0 var(--pad)', height: 180, borderRadius: 12, background: 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--soft)', padding: 20, textAlign: 'center' }}><Icon name={icon} size={52} color="var(--accent)" />{text}</div>

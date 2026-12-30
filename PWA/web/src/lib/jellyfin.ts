@@ -307,6 +307,16 @@ export function markWatched(key: string) {
   send('POST', `/UserPlayedItems/${guid(key)}?userId=${enc(app.jellyfin?.userId ?? '')}`).catch(() => { /* the end of the playback says it too */ })
 }
 
+/** Watched or not, said by hand: a series ([key]) with all its episodes, a film or an episode alone. */
+export function setPlayed(key: string, on: boolean, keys: string[]) {
+  for (const k of keys) {
+    delete jf.pos.positions[k]
+    if (on) jf.pos.watched.add(k)
+    else jf.pos.watched.delete(k)
+  }
+  return send(on ? 'POST' : 'DELETE', `/UserPlayedItems/${guid(key)}?userId=${enc(app.jellyfin?.userId ?? '')}`).then(() => refreshJellyfin(true))
+}
+
 /** Out of "Continua a guardare": not started any more. The next episode of a series followed is chosen by Jellyfin. */
 export function forget(key: string) {
   delete jf.pos.positions[key]

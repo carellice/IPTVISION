@@ -186,7 +186,11 @@ data class Playlist(val id: String, val name: String, val at: Long, val items: M
     val hasChannels get() = items.keys.any(::isChannelKey)
     val hasTitles get() = items.keys.any { !isChannelKey(it) }
 
-    companion object { fun isChannelKey(key: String) = key.startsWith("c:") }
+    companion object {
+        /** "Da rivedere": film, serie ed episodi segnati a mano. Lo stesso id in ogni app, anche se le si cambia nome. */
+        const val AGAIN = "p-rivedere"
+        fun isChannelKey(key: String) = key.startsWith("c:")
+    }
 }
 
 /**
@@ -300,6 +304,27 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
         onChange?.invoke(JSONObject().put("op", "watched").put("key", key))
     }
 
+    /** Non più visto, e da capo. Al server di casa vanno due operazioni che conoscono anche quelli di prima. */
+    @Synchronized
+    fun unwatch(key: String) {
+        other(key)?.let { it.unwatch(key); return }
+        val seen = watched.remove(key)
+        if (positions.remove(key) == null && !seen) return
+        dirty = true
+        onChange?.invoke(JSONObject().put("op", "position").put("key", key).put("p", 0).put("d", 0))
+        onChange?.invoke(JSONObject().put("op", "forgetPosition").put("key", key))
+    }
+
+    /** Tutti gli episodi [keys] di una serie, visti o da vedere: a Jellyfin basta dirlo della serie. */
+    @Synchronized
+    fun setWatched(series: String, keys: List<String>, on: Boolean) {
+        other(series)?.let { it.setWatched(series, keys, on); return }
+        if (file != null) { keys.forEach { if (!on) unwatch(it) else if (it !in watched) markWatched(it) }; return }
+        positions -= keys.toSet()
+        if (on) watched += keys else watched -= keys.toSet()
+        onChange?.invoke(JSONObject().put("op", if (on) "watched" else "forgetPosition").put("key", series))
+    }
+
     /** Un episodio già visto torna da vedere, dall'inizio. */
     @Synchronized
     fun restart(key: String, durationMs: Long) {
@@ -336,6 +361,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
     /** Toglie una serie da "Continua a guardare". Gli episodi restano segnati come visti. */
     @Synchronized
     fun forgetSeries(seriesId: Int) {
+        other(seriesId)?.let { it.forgetSeries(seriesId); return }
         if (lastEpisode.remove(seriesId) != null) dirty = true
         onChange?.invoke(JSONObject().put("op", "forgetSeries").put("seriesId", seriesId))
     }

@@ -436,6 +436,17 @@ internal sealed partial class BrowseView : Grid
         if (!i.OnJellyfin) b.Hold = () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, i); };
         return b;
     }
+    /// <summary>Visto, da vedere o da rivedere: mostra lo stato e lo fa scegliere.</summary>
+    private Tap MarkButton(ArtworkItem i)
+    {
+        var now = Vm.MarkOf(i);
+        var on = now is MainViewModel.Mark.Seen or MainViewModel.Mark.Again;
+        var title = now == MainViewModel.Mark.Seen ? "Segnato come visto" : now == MainViewModel.Mark.Again ? "Segnato da rivedere" : "Segna come visto, da vedere o da rivedere";
+        var b = Nx.Round(PlaylistDialogs.MarkIcon(now), title, () => PlaylistDialogs.ChooseMark(Vm, _dialogs, i));
+        b.ToolTip = title;
+        if (on) b.Child = new Glyph(PlaylistDialogs.MarkIcon(now), 22, Nx.Accent) { HorizontalAlignment = HorizontalAlignment.Center };
+        return b;
+    }
     private Tap PlaylistButton(Channel c) => Nx.Round("playlist_add", "Aggiungi a una playlist", () => { ClosePreview(); PlaylistDialogs.Choose(Vm, _dialogs, c); });
     private Tap FavButton(Channel c) => Toggle(() => c.IsFavorite, "Aggiungi ai preferiti", "Togli dai preferiti", () => Vm.ToggleFavoriteCommand.Execute(c));
 

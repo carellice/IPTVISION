@@ -143,7 +143,7 @@ internal sealed partial class BrowseView
         title.MaxWidth = (ModalW - 2 * Side) * .8;
         var mark = Mark(art.Logo, title, (ModalW - 2 * Side) * .4, 150);
         mark.Margin = new Thickness(0, 0, 0, 24);
-        to.Children.Add(Art(pic, mark, left, [.. play, ListButton(item), .. item.OnJellyfin ? [] : OfList(item)]));
+        to.Children.Add(Art(pic, mark, left, [.. play, ListButton(item), MarkButton(item), .. item.OnJellyfin ? [] : OfList(item)]));
         to.Children.Add(Info(meta, plot, facts));
     }
 
@@ -237,6 +237,7 @@ internal sealed partial class BrowseView
             var text = Nx.T(Vm.IsSeriesLoading ? "Carico gli episodi…" : Vm.SeriesError ?? "Nessun episodio.", color: Nx.Text2, clamp: 0, margin: new Thickness(Side, 0, Side, 16));
             to.Children.Add(text);
         }
+        else to.Children.Add(Nx.T("Tasto destro su un episodio, o tienilo premuto, per segnarlo come visto, da vedere o da rivedere.", 13, color: Nx.Text3, clamp: 0, margin: new Thickness(Side, 0, Side, 12)));
         var scene = Tmdb.Img(card?.Backdrop, "w342") ?? s.Data.Cover;
         foreach (var e in eps.Where(e => e.Season == _season)) to.Children.Add(EpisodeRow(e, scene, e == next));
         Similar(to, s);
@@ -268,7 +269,7 @@ internal sealed partial class BrowseView
         var name = Nx.T(ep.DisplayTitle, 16, FontWeights.Medium);
         name.Margin = new Thickness(0, 0, 16, 0);
         top.Children.Add(name);
-        var time = Nx.Row(6, p >= 1 ? new Glyph("check_circle", 18, Nx.Accent) : null, Nx.T(ep.DurationText.Replace(" ", "")));
+        var time = Nx.Row(6, Vm.IsAgain(ep.Key) ? new Glyph("event_repeat", 18, Nx.Accent) : p >= 1 ? new Glyph("check_circle", 18, Nx.Accent) : null, Nx.T(ep.DurationText.Replace(" ", "")));
         SetColumn(time, 1);
         top.Children.Add(time);
         var text = Nx.Column(top, Blank(ep.Plot) == null ? null : Nx.T(ep.Plot, 14, color: Nx.Plot, line: 20, clamp: 3, margin: new Thickness(0, 6, 0, 0)));
@@ -283,7 +284,7 @@ internal sealed partial class BrowseView
         };
         row.MouseEnter += (_, _) => Nx.Anim(play, OpacityProperty, null, 1, .2);
         row.MouseLeave += (_, _) => Nx.Anim(play, OpacityProperty, null, 0, .2);
-        row.MouseRightButtonUp += (_, e) => { e.Handled = true; if (!Jellyfin.Is(ep.Key)) ItemMenu?.Invoke(ep, row); };
+        row.Hold = () => ItemMenu?.Invoke(ep, row);
         return row;
     }
 

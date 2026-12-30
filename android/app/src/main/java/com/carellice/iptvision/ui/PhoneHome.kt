@@ -1144,7 +1144,8 @@ private fun TipRow(vm: AppViewModel, t: Title) {
 private fun MyPage(vm: AppViewModel) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
-    val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) } }
+    // "Da rivedere" senza titoli, o coi soli episodi (si vedono nella loro serie), non ha niente da mostrare.
+    val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) }.filter { (p, l) -> p.id != Playlist.AGAIN || l.isNotEmpty() || p.hasChannels } }
     val channels = rememberChannelLists(vm)
     val rest = remember(mine, playlists) { mine.outside(playlists) }
     val favs = remember(vm.live, vm.favorites) { if (vm.live == null) emptyList() else vm.channelsFor(FAVORITES_ID) }

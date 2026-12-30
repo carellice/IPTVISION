@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         PlayerHost.Children.Add(_player);
         _tvPlayer = new TvPlayer(vm, _player, LeavePlayer);
         PlayerHost.Children.Add(_tvPlayer);
-        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings, Playlists = i => PlaylistDialogs.Choose(vm, _dialogs, i) };
+        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings, Playlists = i => PlaylistDialogs.Choose(vm, _dialogs, i), Marks = i => PlaylistDialogs.ChooseMark(vm, _dialogs, i) };
         _tvGate = new TvGate(vm);
         _avatars = new AvatarView(vm);
         foreach (var (view, z) in new (UIElement, int)[] { (_tv, 50), (_tvGate, 61) })
@@ -575,10 +575,17 @@ public partial class MainWindow : Window
     private void ShowItemMenu(object item, UIElement target)
     {
         if (item is not Episode ep) return;
-        var existing = _vm.DownloadService.Get(ep.Key);
-        var mi = new MenuItem { Header = existing == null ? "Scarica per guardare offline" : existing.IsDone ? "Scaricato · mostra i download" : "Tra i download · mostra" };
-        mi.Click += (_, _) => { if (existing == null) _vm.Download(ep); else _vm.Go(Section.Downloads); };
-        new ContextMenu { PlacementTarget = target, Items = { mi } }.IsOpen = true;
+        var mark = new MenuItem { Header = "Segna come…" };
+        mark.Click += (_, _) => PlaylistDialogs.ChooseMark(_vm, _dialogs, ep);
+        var menu = new ContextMenu { PlacementTarget = target, Items = { mark } };
+        if (!Jellyfin.Is(ep.Key))
+        {
+            var existing = _vm.DownloadService.Get(ep.Key);
+            var mi = new MenuItem { Header = existing == null ? "Scarica per guardare offline" : existing.IsDone ? "Scaricato · mostra i download" : "Tra i download · mostra" };
+            mi.Click += (_, _) => { if (existing == null) _vm.Download(ep); else _vm.Go(Section.Downloads); };
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
     }
 
     // ---------- Cosa guardo? ----------

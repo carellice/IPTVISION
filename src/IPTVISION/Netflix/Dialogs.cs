@@ -313,7 +313,7 @@ internal static class ProfileDialogs
     }
 }
 
-/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista") o un canale, e quella da rinominare o eliminare.</summary>
+/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista") o un canale, quella da rinominare o eliminare, e "Segna come".</summary>
 internal static class PlaylistDialogs
 {
     private const int MaxName = 40;
@@ -348,6 +348,48 @@ internal static class PlaylistDialogs
         name.Done = Make;
         dialogs.Form("Aggiungi a una playlist", 12, null, vm.PlaylistsFor(item).Count == 0 ? name.Box : null, Nx.T(channel?.Name ?? ((ArtworkItem)item).ItemName, 14, color: Nx.Text2, line: 20, clamp: 2),
             new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = list }, name, Nx.Action("Crea e aggiungi", "add", true, Make), Nx.TextButton("Fatto", Nx.Text2, dialogs.Close));
+    }
+
+    /// <summary>L'icona dello stato di un titolo; "Da vedere" si vede già dalla spunta di "La mia lista".</summary>
+    public static string MarkIcon(MainViewModel.Mark m) => m switch { MainViewModel.Mark.Seen => "check_circle", MainViewModel.Mark.Again => "event_repeat", _ => "checklist" };
+
+    /// <summary>Visto, da vedere o da rivedere.</summary>
+    /// <param name="item">Un film, una serie o un episodio.</param>
+    public static void ChooseMark(MainViewModel vm, DialogLayer dialogs, ArtworkItem item)
+    {
+        var ep = item as Episode;
+        var jellyfin = ep != null ? Jellyfin.Is(ep.Key) : item.OnJellyfin;
+        var list = new StackPanel();
+        List<(MainViewModel.Mark Mark, string Icon, string Label, string About)> all =
+        [
+            (MainViewModel.Mark.Seen, "check_circle", "Visto", ep != null ? "Come se lo avessi guardato fino alla fine" : item is Movie ? "Esce da La mia lista e da Continua a guardare" : "Tutti gli episodi, fino all'ultimo uscito"),
+            (MainViewModel.Mark.ToSee, "bookmark", "Da vedere", ep != null ? "Da capo, con la serie in La mia lista" : "Va in La mia lista"),
+        ];
+        // Jellyfin non ha "Da rivedere".
+        if (!jellyfin) all.Add((MainViewModel.Mark.Again, "event_repeat", "Da rivedere", ep != null ? "Resta segnato nell'elenco degli episodi" : "Ha la sua riga in Il mio D Vision"));
+        List<Action> draw = [];
+        Tap? first = null;
+        foreach (var (mark, icon, label, about) in all)
+        {
+            var pic = new Border { Margin = new Thickness(0, 0, 14, 0) };
+            var text = Nx.T(label, 15, FontWeights.Medium);
+            var lines = Nx.Column(text, Nx.T(about, 12, color: Nx.Text2));
+            lines.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(pic, Dock.Left);
+            var row = new Tap(() => { vm.ToggleMark(item, mark); draw.ForEach(d => d()); }, label) { MinHeight = 56, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 6, 14, 6), Normal = Nx.Surface, Hover = Nx.SurfaceHover, Child = new DockPanel { Children = { pic, lines } } };
+            draw.Add(() =>
+            {
+                var on = vm.MarkOf(item) == mark;
+                pic.Child = new Glyph(icon, 24, on ? Nx.Accent : Nx.Text2);
+                text.Foreground = on ? Nx.Accent : Nx.Text;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(row, on ? "Attivo" : "Non attivo");
+            });
+            first ??= row;
+            list.Children.Add(row);
+        }
+        draw.ForEach(d => d());
+        dialogs.Form("Segna come", 12, null, first, Nx.T(ep != null ? $"{ep.Label} · {ep.DisplayTitle}" : item.ItemName, 14, color: Nx.Text2, line: 20, clamp: 2), list,
+            ep == null && !jellyfin ? Nx.Action("Scegli una playlist", "playlist_add", false, () => { dialogs.Close(); Choose(vm, dialogs, item); }) : null, Nx.TextButton("Fatto", Nx.Text2, dialogs.Close));
     }
 
     /// <param name="then">Dopo aver salvato o eliminato: si torna alla scelta da cui si era partiti.</param>

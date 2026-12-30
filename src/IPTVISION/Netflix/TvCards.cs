@@ -17,8 +17,8 @@ internal sealed class TvCard : TvPage
     /// <summary>Un comando della colonna: apre una pagina (Page) o fa qualcosa; Hold con OK tenuto premuto o col tasto Menu.</summary>
     private sealed record Act(string Label, string Icon, string? Page = null, Action? Run = null, Action? Hold = null);
 
-    /// <summary>Una pagina con la lista a destra. Groups: le voci a sinistra (stagioni), ognuna col suo elenco.</summary>
-    private sealed record Side(IReadOnlyList<(string Label, string? Sub)> Groups, Func<int, IReadOnlyList<object>> Items, Action<object> Open, string Empty, int Group = 0, int At = 0, double Pitch = 142);
+    /// <summary>Una pagina con la lista a destra. Groups: le voci a sinistra (stagioni), ognuna col suo elenco; Hold come nei comandi.</summary>
+    private sealed record Side(IReadOnlyList<(string Label, string? Sub)> Groups, Func<int, IReadOnlyList<object>> Items, Action<object> Open, string Empty, int Group = 0, int At = 0, double Pitch = 142, Action<object>? Hold = null);
 
     private readonly object _o;
     private readonly IReadOnlyList<Channel> _playlist;
@@ -102,6 +102,12 @@ internal sealed class TvCard : TvPage
     private Side Similar(ArtworkItem i) { var l = Vm.Similar(i); return new Side([("Altri contenuti simili", $"{l.Count} titoli")], _ => l, o => V.Open((Title)o), "Nessun titolo simile nella lista."); }
     private Act MyList(ArtworkItem i) => new(Vm.InMyList(i) ? "Rimuovi da La mia lista" : "Aggiungi a La mia lista", Vm.InMyList(i) ? "check" : "add", Run: () => Vm.ToggleMyList(i), Hold: i.OnJellyfin ? null : () => V.Playlists(i));
 
+    private Act State(ArtworkItem i)
+    {
+        var now = Vm.MarkOf(i);
+        return new(now switch { MainViewModel.Mark.Seen => "Segnato come visto", MainViewModel.Mark.Again => "Segnato da rivedere", _ => "Segna come…" }, PlaylistDialogs.MarkIcon(now), Run: () => V.Marks(i));
+    }
+
     private void Film(Movie m)
     {
         var (at, p) = (Vm.ResumeMs(m.Key), Vm.ProgressOf(m.Key));
@@ -109,6 +115,7 @@ internal sealed class TvCard : TvPage
         if (at > 0) _acts.Add(new("Riproduci dall'inizio", "replay", Run: () => Vm.PlayFromStart(m)));
         _acts.Add(new("Altri contenuti simili", "video_library", "more"));
         _acts.Add(MyList(m));
+        _acts.Add(State(m));
         if (Vm.InContinue(m)) _acts.Add(new("Rimuovi da Continua a guardare", "close", Run: () => Vm.RemoveFromContinue(m)));
         _acts.Add(new("Crediti artistici e altre info", "info", "info"));
         _sides = new() { ["more"] = Similar(m) };
@@ -133,13 +140,14 @@ internal sealed class TvCard : TvPage
         if (eps.Count > 0) _acts.Add(new("Episodi e altro", "playlist_play", "eps"));
         _acts.Add(new("Altri contenuti simili", "video_library", "more"));
         _acts.Add(MyList(s));
+        _acts.Add(State(s));
         if (Vm.InContinue(s)) _acts.Add(new("Rimuovi da Continua a guardare", "close", Run: () => Vm.RemoveFromContinue(s)));
         _acts.Add(new("Crediti artistici e altre info", "info", "info"));
         var group = Math.Max(0, seasons.FindIndex(x => x.Key == next?.Season));
         _sides = new()
         {
             ["eps"] = new Side(seasons.Select(x => (TextHelpers.SeasonName(x.Key), (string?)$"{x.Eps.Count} episodi")).ToList(), i => i < seasons.Count ? seasons[i].Eps : [], e => Vm.PlayEpisode((Episode)e), "Nessun episodio.",
-                group, seasons.Count == 0 ? 0 : Math.Max(0, seasons[group].Eps.FindIndex(e => e.Id == next?.Id))),
+                group, seasons.Count == 0 ? 0 : Math.Max(0, seasons[group].Eps.FindIndex(e => e.Id == next?.Id)), Hold: e => V.Marks((Episode)e)),
             ["more"] = Similar(s),
         };
         var plot = Blank(info?.Plot) ?? Blank(s.Data.Plot) ?? _card?.Overview;
@@ -228,6 +236,12 @@ internal sealed class TvCard : TvPage
         var width = Tv.W - 400;
         _list = new TvGrid(items, _row, 1, guide ? width : 231, guide ? s.Pitch - 8 : 130, s.Pitch, o => Cell(o, width), i => { var same = _right && i == _row; (_row, _right) = (i, true); Sync(); if (same) Ok(); }) { Width = width + 4, Height = Tv.H - 64 };
         _body.Children.Add(_list.At(guide ? 376 : 388, 64));
+        if (s.Hold != null)
+        {
+            var hint = Tv.T("Tieni premuto OK per segnare l'episodio", 12, color: Nx.Text2);
+            (hint.Width, hint.TextAlignment) = (Tv.W - 430, TextAlignment.Right);
+            _body.Children.Add(hint.At(388, 41));
+        }
     }
 
     private void InfoPage()
@@ -261,7 +275,8 @@ internal sealed class TvCard : TvPage
                 var label = Tv.T($"S{e.Season}: E{e.Number}", 13, 700);
                 (label.VerticalAlignment, label.Margin) = (VerticalAlignment.Bottom, new Thickness(8));
                 pic.Children.Add(label);
-                if (Vm.ProgressOf(e.Key) is >= 1) pic.Children.Add(new Glyph("check", 17, Nx.Accent) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(7) });
+                if (Vm.IsAgain(e.Key)) pic.Children.Add(new Glyph("event_repeat", 17, Nx.Accent) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(7) });
+                else if (Vm.ProgressOf(e.Key) is >= 1) pic.Children.Add(new Glyph("check", 17, Nx.Accent) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(7) });
                 else if (Vm.ProgressOf(e.Key) is > 0 and var seen) pic.Children.Add(Nx.Line(seen));
                 Text(e.DisplayTitle, null, e.Plot, e.DurationSecs > 0 ? $"({Tv.Minutes(e.DurationSecs / 60.0)})" : null);
                 break;
@@ -362,26 +377,34 @@ internal sealed class TvCard : TvPage
         {
             var a = _acts[_at];
             if (a.Page is { } p) Go(p);
-            else if (a.Hold != null && (Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space))) RunOrHold(a);
-            else a.Run?.Invoke();
+            else RunOrHold(a.Run, a.Hold);
             return;
         }
-        if (_right && _list != null) _sides[_open].Open(_sides[_open].Items(_group)[_row]);
+        if (_right && _list != null)
+        {
+            var (s, o) = (_sides[_open], _sides[_open].Items(_group)[_row]);
+            RunOrHold(() => s.Open(o), s.Hold == null ? null : () => s.Hold(o));
+        }
         else { _right = true; Sync(); }
     }
 
-    public override void Hold() { if (_open == null) _acts[_at].Hold?.Invoke(); }
+    public override void Hold()
+    {
+        if (_open == null) _acts[_at].Hold?.Invoke();
+        else if (_open != "info" && _right && _list != null) _sides[_open].Hold?.Invoke(_sides[_open].Items(_group)[_row]);
+    }
 
     /// <summary>I tasti agiscono quando si premono: qui si aspetta di sapere se OK viene lasciato o tenuto giù.</summary>
-    private static async void RunOrHold(Act a)
+    private static async void RunOrHold(Action? run, Action? hold)
     {
+        if (hold == null || !(Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space))) { run?.Invoke(); return; }
         for (var ms = 0; ms < 500; ms += 25)
         {
             await Task.Delay(25);
             if (Keyboard.IsKeyDown(Key.Enter) || Keyboard.IsKeyDown(Key.Space)) continue;
-            a.Run?.Invoke();
+            run?.Invoke();
             return;
         }
-        a.Hold!();
+        hold();
     }
 }

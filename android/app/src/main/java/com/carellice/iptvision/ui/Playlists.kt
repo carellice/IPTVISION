@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -24,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,12 +38,52 @@ import com.carellice.iptvision.data.Playlist
 
 private const val MaxName = 40
 
-/** Si aprono tenendo premuto il + di "La mia lista": in quali playlist va il titolo o il canale, e quella da rinominare o eliminare. */
+/** In quali playlist va il titolo o il canale, quella da rinominare o eliminare, e "Segna come". */
 @Composable
 fun PlaylistDialogs(vm: AppViewModel) {
+    vm.markPick?.let { t -> FormDialog("Segna come", { vm.markPick = null }) { ChooseMark(vm, t) } }
     vm.playlistPick?.let { t -> FormDialog("Aggiungi a una playlist", { vm.playlistPick = null }) { Choose(vm, t) } }
     // Eliminata nel frattempo da un altro dispositivo: la finestra si chiude da sé.
     vm.playlistEdit?.let { id -> vm.playlists().firstOrNull { it.id == id } }?.let { p -> FormDialog("Modifica playlist", { vm.playlistEdit = null }) { Edit(vm, p) } }
+}
+
+/** L'icona dello stato di un titolo; "Da vedere" si vede già dalla spunta di "La mia lista". */
+internal fun markIcon(m: AppViewModel.Mark?) = when (m) {
+    AppViewModel.Mark.Seen -> Icons.Default.CheckCircle
+    AppViewModel.Mark.Again -> Icons.Default.EventRepeat
+    else -> Icons.Default.Checklist
+}
+
+@Composable
+private fun ChooseMark(vm: AppViewModel, t: AppViewModel.MarkPick) {
+    val now = vm.markOf(t)
+    val ep = t.episode
+    Column(Modifier.ignoreStrayOk(), Arrangement.spacedBy(8.dp)) {
+        Text(if (ep == null) t.name else "${t.name} · ${ep.label} ${ep.displayTitle}", color = C.Text2, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        AppViewModel.Mark.entries.forEachIndexed { i, m ->
+            // Jellyfin non ha "Da rivedere".
+            if (m == AppViewModel.Mark.Again && t.onJellyfin) return@forEachIndexed
+            val on = now == m
+            val (label, about) = when (m) {
+                AppViewModel.Mark.Seen -> "Visto" to if (ep != null) "Come se lo avessi guardato fino alla fine" else if (t.movie != null) "Esce da La mia lista e da Continua a guardare" else "Tutti gli episodi, fino all'ultimo uscito"
+                AppViewModel.Mark.ToSee -> "Da vedere" to if (ep != null) "Da capo, con la serie in La mia lista" else "Va in La mia lista"
+                AppViewModel.Mark.Again -> "Da rivedere" to if (ep != null) "Resta segnato nell'elenco degli episodi" else "Ha la sua riga in Il mio D Vision"
+            }
+            Row(
+                Modifier.fillMaxWidth().initialFocus(i == 0, vm.isTv).tvClickable(focusScale = 1.02f) { vm.toggleMark(t, m) }
+                    .semantics { stateDescription = if (on) "Attivo" else "Non attivo" }.padding(horizontal = 14.dp, vertical = 11.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Icon(if (m == AppViewModel.Mark.ToSee) Icons.Default.Bookmark else markIcon(m), null, tint = if (on) C.Accent else C.Text2, modifier = Modifier.size(24.dp))
+                Column {
+                    Text(label, color = if (on) C.Accent else C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(about, color = C.Text2, fontSize = 12.sp)
+                }
+            }
+        }
+        if (ep == null && !t.onJellyfin) ActionButton("Scegli una playlist", Icons.AutoMirrored.Filled.PlaylistAdd, modifier = Modifier.fillMaxWidth()) { vm.markPick = null; t.movie?.let(vm::choosePlaylists) ?: vm.choosePlaylists(t.series!!) }
+        ActionButton("Fatto", null, primary = true, modifier = Modifier.fillMaxWidth()) { vm.markPick = null }
+    }
 }
 
 @Composable

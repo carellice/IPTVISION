@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -81,8 +82,8 @@ import com.carellice.iptvision.data.Tmdb
 /** Un comando della colonna a sinistra: apre una pagina ([page]) o fa qualcosa; [hold] con OK tenuto premuto. */
 private class Act(val label: String, val icon: ImageVector?, val page: String? = null, val mark: Boolean? = null, val hold: (() -> Unit)? = null, val run: () -> Unit = {})
 
-/** Una pagina con la lista a destra. [groups]: le voci a sinistra (stagioni), ognuna col suo elenco. */
-private class Side(val groups: List<Pair<String, String?>>, val start: Pair<Int, Int> = 0 to 0, val pitch: Dp = 142.dp, val empty: String, val items: (Int) -> List<Any>, val open: (Any) -> Unit)
+/** Una pagina con la lista a destra. [groups]: le voci a sinistra (stagioni), ognuna col suo elenco; [hold] con OK tenuto premuto. */
+private class Side(val groups: List<Pair<String, String?>>, val start: Pair<Int, Int> = 0 to 0, val pitch: Dp = 142.dp, val empty: String, val hold: ((Any) -> Unit)? = null, val items: (Int) -> List<Any>, val open: (Any) -> Unit)
 
 @Composable
 internal fun TvCard(vm: AppViewModel, front: Front, s: Screen, active: Boolean) = when (s) {
@@ -110,6 +111,7 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) } else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
             vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(m) }.takeIf { m.jellyfin == null }) { vm.toggleMyList(m) } },
+            stateAct(vm, AppViewModel.MarkPick(m)),
             if (at > 0) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeMovieFromContinue(Entry(m, vm.movies?.items?.filter { it.variantKey == m.variantKey } ?: listOf(m))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
@@ -143,13 +145,14 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
             vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(s) }.takeIf { s.jellyfin == null }) { vm.toggleMyList(s) } },
+            stateAct(vm, AppViewModel.MarkPick(s)),
             if (vm.toContinue(s)) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
             Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
         sides = mapOf(
             "eps" to Side(seasons.map { (n, l) -> TextHelpers.seasonName(n) to "${l.size} episodi" },
                 seasons.indexOfFirst { it.first == next?.season }.coerceAtLeast(0).let { i -> i to (seasons.getOrNull(i)?.second?.indexOfFirst { it.id == next?.id } ?: 0).coerceAtLeast(0) },
-                empty = "Nessun episodio.", items = { seasons.getOrNull(it)?.second.orEmpty() }) { vm.playEpisode(s, it as Episode, eps) },
+                empty = "Nessun episodio.", hold = { vm.markPick = AppViewModel.MarkPick(s, it as Episode) }, items = { seasons.getOrNull(it)?.second.orEmpty() }) { vm.playEpisode(s, it as Episode, eps) },
             "more" to similarSide(vm, more),
         ),
         facts = listOf("Trama" to (info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)),
@@ -181,6 +184,11 @@ private fun TvChannel(vm: AppViewModel, front: Front, ch: Channel, playlist: Lis
         ),
         facts = emptyList(),
     )
+}
+
+/** Visto, da vedere o da rivedere: dice lo stato e lo fa scegliere. */
+private fun stateAct(vm: AppViewModel, t: AppViewModel.MarkPick) = vm.markOf(t).let { now ->
+    Act(when (now) { AppViewModel.Mark.Seen -> "Segnato come visto"; AppViewModel.Mark.Again -> "Segnato da rivedere"; else -> "Segna come…" }, markIcon(now)) { vm.markPick = t }
 }
 
 private fun similarSide(vm: AppViewModel, l: List<Title>) = Side(listOf("Altri contenuti simili" to "${l.size} titoli"), empty = "Nessun titolo simile nella lista.", items = { l }) { vm.openTitle(it as Title) }
@@ -286,6 +294,7 @@ private fun SidePage(vm: AppViewModel, front: Front, on: Boolean, side: Side, tm
                 }
             },
             ok = { if (there) side.open(items[i]) else right = true },
+            hold = side.hold?.takeIf { there }?.let { h -> { h(items[i]) } },
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -300,6 +309,7 @@ private fun SidePage(vm: AppViewModel, front: Front, on: Boolean, side: Side, tm
             }
         }
         NxText(side.groups.getOrNull(g)?.first ?: "", 16, 600, modifier = Modifier.offset(388.dp, 38.dp))
+        if (side.hold != null && items.isNotEmpty()) Box(Modifier.offset(388.dp, 41.dp).width(530.dp), Alignment.CenterEnd) { NxText("Tieni premuto OK per segnare l'episodio", 12, color = C.Text2) }
         if (items.isEmpty()) NxText(side.empty, 14, color = C.Text2, modifier = Modifier.offset(388.dp, 76.dp))
         else key(g) { SideList(items, i, there, side.pitch) { SideCell(vm, it, tm) } }
     }
@@ -343,7 +353,8 @@ private fun SideCell(vm: AppViewModel, o: Any, tm: Tmdb.Card?) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0xB3000000))))
                     NxText("S${o.season}: E${o.number}", 13, 700, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
                     val p = vm.positions.progress(o.key)
-                    if (p >= 1f) Icon(Icons.Default.CheckCircle, "Visto", tint = C.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(17.dp))
+                    if (vm.isAgain(o.key)) Icon(Icons.Default.EventRepeat, "Da rivedere", tint = C.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(17.dp))
+                    else if (p >= 1f) Icon(Icons.Default.CheckCircle, "Visto", tint = C.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(17.dp))
                     else if (p > 0f) ProgressLine(p, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
                 }
                 else -> Artwork(Tmdb.img(card?.backdrop, "w300") ?: t?.poster, t?.name ?: "", Modifier.fillMaxSize(), fontSize = 14)

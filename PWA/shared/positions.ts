@@ -31,6 +31,17 @@ export function episodeAfter(episodes: Episode[], id: string, watched: Set<strin
   return i < 0 ? null : episodes.slice(i + 1).find((e) => !watched.has(`e:${e.id}`)) ?? null
 }
 
+/**
+ * The episode to resume from: the last opened if not finished, else the first one still to watch after it, else the next one.
+ * With none opened, the first still to watch: some may be marked as watched by hand.
+ */
+export function episodeToResume(episodes: Episode[], last: string | undefined, watched: Set<string>): Episode | null {
+  const i = episodes.findIndex((e) => e.id === last)
+  const over = (e: Episode) => watched.has(`e:${e.id}`)
+  if (i >= 0 && !over(episodes[i])) return episodes[i]
+  return episodes.slice(i + 1).find((e) => !over(e)) ?? episodes[i + 1] ?? episodes[i] ?? null
+}
+
 /** The rule of PositionStore.update: what a reached position becomes (null = nothing to record). Over from the closing credits on. */
 export function positionOp(key: string, p: number, d: number): Op | null {
   if (d <= 0 || p <= 0) return null

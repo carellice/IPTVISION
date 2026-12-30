@@ -281,13 +281,18 @@ public sealed partial class MainViewModel
 
     public SeriesInfo? InfoOf(Series s) => _seriesInfo.GetValueOrDefault(s.SeriesId);
 
-    /// <summary>L'episodio da cui riprendere: l'ultimo aperto se non finito, altrimenti il successivo.</summary>
+    /// <summary>
+    /// L'episodio da cui riprendere: l'ultimo aperto se non finito, altrimenti il primo da vedere dopo, o il successivo.
+    /// Se non se n'è aperto nessuno, il primo da vedere: qualcuno può essere segnato come visto a mano.
+    /// </summary>
     public Episode? ResumeEpisode(Series s)
     {
         if (InfoOf(s)?.Episodes is not { Count: > 0 } eps) return null;
         var i = _positions.GetLastEpisode(s.SeriesId) is { } last ? eps.FindIndex(e => e.Id == last.EpisodeId) : -1;
-        if (i < 0) return eps[0];
-        return _positions.IsWatched(eps[i].Key) && EpisodeOffset(eps[i], +1) is { } next ? next : eps[i];
+        if (i >= 0 && !_positions.IsWatched(eps[i].Key)) return eps[i];
+        // Finita la serie non partono gli speciali.
+        var rest = eps.Skip(i + 1).Where(e => i < 0 || e.Season != 0 || eps[i].Season == 0).ToList();
+        return rest.Find(e => !_positions.IsWatched(e.Key)) ?? rest.FirstOrDefault() ?? eps[i];
     }
 
     public long ResumeMs(string key) => _positions.GetResumeMs(key);

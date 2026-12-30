@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.FileDownload
@@ -130,8 +131,16 @@ private fun Facts(vararg facts: Pair<String, String?>) = Column(Modifier.padding
 }
 
 @Composable
-private fun Action(icon: ImageVector, text: String, onClick: () -> Unit) = Column(Modifier.width(96.dp).tap(onClick = onClick).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(icon, null, tint = C.Text, modifier = Modifier.size(28.dp)); VSpace(5.dp); NxText(text, 11, color = C.Text2)
+private fun Action(icon: ImageVector, text: String, tint: Color = C.Text, onClick: () -> Unit) = Column(Modifier.width(96.dp).tap(onClick = onClick).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Icon(icon, null, tint = tint, modifier = Modifier.size(28.dp)); VSpace(5.dp); NxText(text, 11, color = C.Text2)
+}
+
+/** Visto, da vedere o da rivedere: mostra lo stato e lo fa scegliere. */
+@Composable
+private fun StateAction(vm: AppViewModel, t: AppViewModel.MarkPick) {
+    val now = vm.markOf(t)
+    val text = when (now) { AppViewModel.Mark.Seen -> "Visto"; AppViewModel.Mark.Again -> "Da rivedere"; else -> "Segna come" }
+    Action(markIcon(now), text, if (now == AppViewModel.Mark.Seen || now == AppViewModel.Mark.Again) C.Accent else C.Text) { vm.markPick = t }
 }
 
 /** + e spunta. Legge lo stato qui dentro ([on]): al tocco si ridisegna solo il segno, non la scheda. */
@@ -190,6 +199,7 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
                 Facts("Con" to info?.cast, "Regia di" to info?.director)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(m) }, { vm.choosePlaylists(m) }) { vm.toggleMyList(m) }
+                    StateAction(vm, AppViewModel.MarkPick(m))
                     if (resume > 0) Action(Icons.Default.Replay, "Dall'inizio") { vm.playMovie(m, fromStart = true) }
                     if (!jellyfin) Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(m) }
                 }
@@ -248,9 +258,11 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 Facts("Con" to info?.cast)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(s) }, { vm.choosePlaylists(s) }) { vm.toggleMyList(s) }
-                    if (!jellyfin) Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
+                    StateAction(vm, AppViewModel.MarkPick(s))
                     val missing = if (jellyfin) emptyList() else shown.filter { vm.downloads.get(it.key) == null }
                     if (missing.isNotEmpty()) Action(Icons.Outlined.FileDownload, "Scarica stagione") { missing.forEach { vm.downloadEpisode(s, it) } }
+                    // Per ultima: sui telefoni stretti si stringe lei, che ha il nome più corto.
+                    if (!jellyfin) Action(Icons.Outlined.Folder, "Categoria") { vm.notice = "Categoria: " + vm.categoryOf(s) }
                 }
                 Tabs(listOf("Episodi", "Altri contenuti simili", "Dettagli"), tab) { tab = it }
             }
@@ -258,9 +270,10 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
         when (tab) {
             0 -> {
                 item("season") {
-                    Box(Modifier.padding(start = 10.dp, bottom = 12.dp)) {
+                    Row(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         if (seasons.size > 1) DropChip(TextHelpers.seasonName(season), seasons.map { "$it" to TextHelpers.seasonName(it) }) { season = it.toInt() }
-                        else NxText(s.name, 16, 600, C.Text2)
+                        else NxText(s.name, 16, 600, C.Text2, modifier = Modifier.weight(1f, fill = false))
+                        if (episodes.isNotEmpty()) NxText("Tieni premuto un episodio per segnarlo", 12, color = C.Text3, lines = 2)
                     }
                 }
                 if (info == null || episodes.isEmpty()) item {
@@ -277,7 +290,8 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
 @Composable
 private fun EpisodeItem(vm: AppViewModel, s: Series, ep: Episode, all: List<Episode>, tm: Tmdb.Card?) {
     val p = vm.positions.progress(ep.key)
-    Column(Modifier.tap { vm.playEpisode(s, ep, all) }.padding(start = 10.dp, end = 4.dp, bottom = 20.dp)) {
+    val again = vm.isAgain(ep.key)
+    Column(Modifier.tap(onLong = { vm.markPick = AppViewModel.MarkPick(s, ep) }) { vm.playEpisode(s, ep, all) }.padding(start = 10.dp, end = 4.dp, bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(if (wide) 190.dp else 130.dp).clip(RoundedCornerShape(4.dp)), Alignment.Center) {
                 Artwork(ep.image ?: Tmdb.img(tm?.backdrop, "w300") ?: s.cover, ep.label, Modifier.fillMaxWidth().aspectRatio(16f / 9f), fontSize = 14)
@@ -288,7 +302,8 @@ private fun EpisodeItem(vm: AppViewModel, s: Series, ep: Episode, all: List<Epis
                 NxText("${ep.number}. ${ep.displayTitle}", 15, 600, lines = 2)
                 Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     NxText(minutes(ep), 12, color = C.Text2)
-                    if (p >= 1f) Icon(Icons.Default.CheckCircle, "Visto", tint = C.Accent, modifier = Modifier.size(15.dp))
+                    if (again) Icon(Icons.Default.EventRepeat, "Da rivedere", tint = C.Accent, modifier = Modifier.size(15.dp))
+                    else if (p >= 1f) Icon(Icons.Default.CheckCircle, "Visto", tint = C.Accent, modifier = Modifier.size(15.dp))
                 }
             }
             if (s.jellyfin == null) DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(s, ep) }

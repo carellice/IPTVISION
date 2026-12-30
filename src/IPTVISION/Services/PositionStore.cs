@@ -15,6 +15,8 @@ public sealed class PositionStore
 {
     private const int MaxEntries = 600;
     public const string ChannelPrefix = "c:";
+    /// <summary>"Da rivedere": film, serie ed episodi segnati a mano. Lo stesso id in ogni app, anche se le si cambia nome.</summary>
+    public const string AgainId = "p-rivedere";
     private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(15);
 
     public sealed record Entry(long PositionMs, long DurationMs, DateTimeOffset UpdatedAt);
@@ -124,6 +126,33 @@ public sealed class PositionStore
         Changed?.Invoke(new JsonObject { ["op"] = "watched", ["key"] = key });
     }
 
+    /// <summary>Non più visto, e da capo. Al server di casa vanno due operazioni che conoscono anche quelli di prima.</summary>
+    public void Unwatch(string key)
+    {
+        if (Other(key) is { } o) { o.Unwatch(key); return; }
+        if (!(_data.Watched.Remove(key) | _data.Positions.Remove(key))) return;
+        _dirty = true;
+        Changed?.Invoke(new JsonObject { ["op"] = "position", ["key"] = key, ["p"] = 0, ["d"] = 0 });
+        Changed?.Invoke(new JsonObject { ["op"] = "forgetPosition", ["key"] = key });
+    }
+
+    /// <summary>Tutti gli episodi di una serie, visti o da vedere: a Jellyfin basta dirlo della serie.</summary>
+    public void SetWatched(string series, IReadOnlyList<string> keys, bool on)
+    {
+        if (Other(series) is { } o) { o.SetWatched(series, keys, on); return; }
+        if (_file != null)
+        {
+            foreach (var k in keys) if (!on) Unwatch(k); else if (!IsWatched(k)) MarkWatched(k);
+            return;
+        }
+        foreach (var k in keys)
+        {
+            _data.Positions.Remove(k);
+            if (on) _data.Watched.Add(k); else _data.Watched.Remove(k);
+        }
+        Changed?.Invoke(new JsonObject { ["op"] = on ? "watched" : "forgetPosition", ["key"] = series });
+    }
+
     /// <summary>Un episodio già visto torna da vedere, dall'inizio.</summary>
     public void Restart(string key, long durationMs)
     {
@@ -158,6 +187,7 @@ public sealed class PositionStore
     /// <summary>Toglie una serie da "Continua a guardare". Gli episodi restano segnati come visti.</summary>
     public void ForgetSeries(int seriesId)
     {
+        if (Other(seriesId) is { } o) { o.ForgetSeries(seriesId); return; }
         _dirty |= _data.LastEpisode.Remove(seriesId);
         Changed?.Invoke(new JsonObject { ["op"] = "forgetSeries", ["seriesId"] = seriesId });
     }

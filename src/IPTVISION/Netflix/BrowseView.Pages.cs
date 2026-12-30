@@ -450,7 +450,8 @@ internal sealed partial class BrowseView
             var channels = Vm.PlaylistChannels(id);
             if (titles.Count > 0) blocks.Add(RowOf("pl" + id, name, titles, t => new TitleCard(this, t, CardW, onRemove: () => _dialogs.Alert($"Rimuovere da {name}?", t.Name, "Rimuovi", Nx.Danger, () => Vm.TogglePlaylist(id, t.Item))), edit: Edit));
             if (channels.Count > 0) blocks.Add(ChannelRowOf(CategoryItem.PlaylistPrefix + id, name, channels, Edit));
-            if (titles.Count + channels.Count == 0) blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie, o usa il pulsante playlist di un canale.")]);
+            // "Da rivedere" coi soli episodi, che si vedono nella loro serie, non ha niente da mostrare.
+            if (titles.Count + channels.Count == 0 && id != PositionStore.AgainId) blocks.AddRange([Heading(name, edit: Edit), Note("Ancora vuota: tieni premuto + su un film o una serie, o usa il pulsante playlist di un canale.")]);
         }
         if (rest.Count > 0 || lists.Count == 0) blocks.Add(Heading(lists.Count > 0 ? "Altri titoli" : "La mia lista"));
         if (rest.Count > 0) blocks.AddRange(Grid("mine", rest, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));

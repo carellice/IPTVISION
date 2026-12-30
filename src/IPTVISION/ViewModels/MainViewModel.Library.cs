@@ -424,7 +424,7 @@ public sealed partial class MainViewModel
 
     /// <summary>Le playlist da proporre: per un canale quelle di canali, per un titolo le altre, quelle vuote per tutti e due.</summary>
     public IReadOnlyList<(string Id, string Name)> PlaylistsFor(object item) => _positions.Playlists
-        .Where(p => p.Value.Items.Count == 0 || p.Value.Items.Keys.Any(k => k.StartsWith(PositionStore.ChannelPrefix) == item is Channel)).Select(p => (p.Key, p.Value.Name)).ToList();
+        .Where(p => p.Value.Items.Count == 0 ? item is not Channel || p.Key != PositionStore.AgainId : p.Value.Items.Keys.Any(k => k.StartsWith(PositionStore.ChannelPrefix) == item is Channel)).Select(p => (p.Key, p.Value.Name)).ToList();
 
     public bool InPlaylist(string id, object item) => _positions.GetPlaylist(id) is { } p && PlaylistKeys(item).Any(p.Items.ContainsKey);
 
@@ -472,6 +472,96 @@ public sealed partial class MainViewModel
         NotifyBrowse();
     }
 
+    // ---------- Segnati a mano: visto, da vedere, da rivedere ----------
+
+    public enum Mark { None, Seen, ToSee, Again }
+
+    private static bool IsOnJellyfin(ArtworkItem item) => item is Episode e ? Services.Jellyfin.Is(e.Key) : item.OnJellyfin;
+
+    /// <summary>La serie di un episodio, o la serie stessa.</summary>
+    private Series? SeriesOf(ArtworkItem item) => item is not Episode e ? item as Series
+        : Services.Jellyfin.Is(e.Key) ? Jellyfin?.SeriesOf(e.SeriesId)
+        : OpenSeries?.SeriesId == e.SeriesId ? OpenSeries : _series.FirstOrDefault(s => s.SeriesId == e.SeriesId);
+
+    /// <summary>Le sue chiavi in "Da rivedere": un film o una serie in tutte le versioni.</summary>
+    private List<string> AgainKeys(ArtworkItem item) => item is Episode e ? [e.Key] : MyListKeys(item);
+    private List<Episode> EpisodesOf(ArtworkItem item) => item switch { Episode e => [e], Series s => InfoOf(s)?.Episodes ?? [], _ => [] };
+    private bool InListOf(ArtworkItem item) => (SeriesOf(item) ?? item) is var i and not Episode && InMyList(i);
+
+    private bool IsSeen(ArtworkItem item)
+    {
+        if (item is Movie) return MyListKeys(item).Any(_positions.IsWatched);
+        var all = EpisodesOf(item);
+        var regular = item is Episode ? all : all.Where(e => e.Season != 0).ToList();
+        return all.Count > 0 && (regular.Count > 0 ? regular : all).All(e => _positions.IsWatched(e.Key));
+    }
+
+    public bool IsAgain(string key) => _positions.GetPlaylist(PositionStore.AgainId)?.Items.ContainsKey(key) == true;
+
+    /// <param name="item">Un film, una serie o un episodio: questo è da vedere quando la sua serie è nella "Mia lista".</param>
+    public Mark MarkOf(ArtworkItem item)
+    {
+        if (AgainKeys(item).Any(IsAgain)) return Mark.Again;
+        var seen = IsSeen(item);
+        // Un preferito di Jellyfin lo resta anche dopo averlo visto.
+        if (seen && (item is Episode || IsOnJellyfin(item))) return Mark.Seen;
+        return InListOf(item) ? Mark.ToSee : seen ? Mark.Seen : Mark.None;
+    }
+
+    private void SetAgain(ArtworkItem item, bool on)
+    {
+        if (!on) { foreach (var k in AgainKeys(item)) _positions.SetPlaylistItem(PositionStore.AgainId, k, false); return; }
+        if (_positions.GetPlaylist(PositionStore.AgainId) == null) _positions.SetPlaylist(PositionStore.AgainId, "Da rivedere");
+        _positions.SetPlaylistItem(PositionStore.AgainId, item is Episode e ? e.Key : OwnKey(item)!, true);
+    }
+
+    private void SetSeen(ArtworkItem item, bool on)
+    {
+        if (item is Series all) _positions.SetWatched(all.Key, EpisodesOf(all).Select(e => e.Key).ToList(), on);
+        else foreach (var k in item is Episode e ? [e.Key] : MyListKeys(item)) if (!on) _positions.Unwatch(k); else if (!_positions.IsWatched(k)) _positions.MarkWatched(k);
+        if (item is Movie) foreach (var v in item.Variants.Append(item)) v.Progress = on ? 1 : 0;
+        foreach (var x in EpisodesOf(item)) (x.IsWatched, x.Progress) = (on, on ? 1 : 0);
+        if (SeriesOf(item) is not { } s) return;
+        // "Continua a guardare" va dietro: all'episodio successivo, fuori se non ce ne sono, e torna quando ne esce uno.
+        var eps = InfoOf(s)?.Episodes ?? [];
+        var last = _positions.GetLastEpisode(s.SeriesId);
+        if (item is Series)
+        {
+            if (on) { if ((eps.FindLast(x => x.Season != 0) ?? eps.LastOrDefault()) is { } end) _positions.SetLastEpisode(s.SeriesId, end.Id); }
+            else if (last != null) _positions.ForgetSeries(s.SeriesId);
+        }
+        else if (on && last?.EpisodeId == ((Episode)item).Id && eps.SkipWhile(x => x.Id != last.EpisodeId).Skip(1).FirstOrDefault(x => !_positions.IsWatched(x.Key)) is { } next)
+            _positions.SetLastEpisode(s.SeriesId, next.Id, last.UpdatedAt);
+        s.Progress = ToContinue(s) ? 0.5 : 0;
+    }
+
+    /// <summary>Segna il titolo o l'episodio, o toglie il segno se ce l'ha già. Un titolo iniziato e messo "Da vedere" tiene il punto.</summary>
+    public void ToggleMark(ArtworkItem item, Mark to)
+    {
+        var was = MarkOf(item);
+        var on = was != to;
+        if (to == Mark.Seen && item is Series && EpisodesOf(item).Count == 0) { ShowToast(IsSeriesLoading ? "Carico gli episodi: riprova tra un attimo." : "Episodi non disponibili."); return; }
+        if (to == Mark.Again && on && !CanUsePlaylists(any: true)) return;
+        if (was == Mark.Again || to == Mark.Again) SetAgain(item, on && to == Mark.Again);
+        if (to == Mark.Seen) SetSeen(item, on);
+        else if (to == Mark.ToSee && on && (item is Episode || IsSeen(item))) SetSeen(item, false);
+        // Finito o da rivedere esce dalla "Mia lista"; la serie di un episodio e un preferito di Jellyfin ci restano.
+        var listed = InListOf(item);
+        var stay = to == Mark.ToSee ? on : listed && (!on || item is Episode || IsOnJellyfin(item));
+        if (stay != listed && (SeriesOf(item) ?? item) is var title and not Episode)
+        {
+            if (stay) _positions.SetMyList(OwnKey(title)!, true);
+            else foreach (var k in MyListKeys(title)) _positions.SetMyList(k, false);
+        }
+        if (IsOnJellyfin(item)) Jellyfin?.Refresh(again: true);
+        AfterMyListChanged();
+        RefreshContinueCount();
+        if (OpenSeries != null) OnPropertyChanged(nameof(OpenSeriesInMyList));
+        AfterPlaylistChanged();
+        // La scheda aperta si rifà: pulsante, episodi e da dove riprendere.
+        if (Detail != null) OnPropertyChanged(nameof(DetailInfo));
+    }
+
     /// <summary>La serie aperta nel dettaglio è nella "Mia lista".</summary>
     public bool OpenSeriesInMyList => OpenSeries != null && InMyList(OpenSeries);
 
@@ -490,7 +580,7 @@ public sealed partial class MainViewModel
         ApplyFilter();
     }
 
-    /// <summary>Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista".</summary>
+    /// <summary>Finito un film, o l'ultimo episodio di una serie, il titolo esce dalla "Mia lista" e da "Da rivedere".</summary>
     private void LeaveMyListIfFinished()
     {
         // Un preferito di Jellyfin lo resta.
@@ -503,6 +593,7 @@ public sealed partial class MainViewModel
             keys = MyListKeys(series);
         var changed = keys.Count(_positions.InMyList);
         foreach (var k in keys) _positions.SetMyList(k, false);
+        foreach (var k in keys.Append(current)) _positions.SetPlaylistItem(PositionStore.AgainId, k, false);
         if (changed > 0) AfterMyListChanged();
     }
 
@@ -899,6 +990,7 @@ public sealed partial class MainViewModel
         // Chi salta i titoli di coda ha visto l'episodio; dopo PlayEpisode, che ne salva la posizione.
         if (!finished || CurrentEpisode != next) return;
         _positions.MarkWatched(ep.Key);
+        SetAgain(ep, false);
         ep.Progress = 1;
         ep.IsWatched = true;
     }

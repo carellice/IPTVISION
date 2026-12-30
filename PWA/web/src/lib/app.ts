@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Episode, Jellyfin, Movie, Op, Playlist, Programme, Series, SeriesInfo, UserState, VodInfo } from '../../../shared/model.ts'
-import { creditsMs, episodeAfter, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, AGAIN_ID, MAX_POSITIONS } from '../../../shared/positions.ts'
+import { creditsMs, episodeAfter, episodeToResume, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, AGAIN_ID, AGAIN_NAME, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
 import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
@@ -120,6 +120,8 @@ export const app = {
   playlistFor: null as Listed | null,
   /** The dialog to rename or delete this playlist is open. */
   playlistEdit: null as string | null,
+  /** The dialog "Segna come" is open for this title or episode. */
+  markFor: null as Marked | null,
   pos: { positions: {}, watched: new Set(), lastEpisode: {} } as Positions,
   revision: -1,
   positionsVersion: 0,
@@ -206,6 +208,7 @@ function push(s: Screen) {
 function depth(): number {
   let d = 0
   if (app.quizOpen) d++
+  if (app.markFor) d++
   if (app.playlistFor) d++
   if (app.playlistEdit) d++
   d += app.stack.length - 1
@@ -232,8 +235,8 @@ function syncHistory() {
 window.addEventListener('popstate', () => {
   if (ignorePops > 0) { ignorePops--; return }
   pushed = Math.max(0, pushed - 1)
-  // The playlists are over everything, the card of a channel too.
-  if (app.playlistEdit || app.playlistFor) { back(); return }
+  // These dialogs are over everything, the card of a channel too.
+  if (app.playlistEdit || app.playlistFor || app.markFor) { back(); return }
   for (let i = backHandlers.length - 1; i >= 0; i--) {
     if (backHandlers[i]()) { history.pushState({ iptv: ++pushed }, ''); return }
   }
@@ -252,6 +255,7 @@ export function addBackHandler(h: () => boolean): () => void {
 export function back(): boolean {
   if (app.playlistEdit) { app.playlistEdit = null; emit(); return true }
   if (app.playlistFor) { app.playlistFor = null; emit(); return true }
+  if (app.markFor) { app.markFor = null; emit(); return true }
   if (app.quizOpen) { app.quizOpen = false; emit(); return true }
   if (app.stack.length > 1) {
     const top = app.stack[app.stack.length - 1]
@@ -924,17 +928,18 @@ export function toggleMyList(item: Movie | Series) {
 const inListOrder = <T>(items: T[], key: (t: T) => string) =>
   items.filter((it) => key(it) in app.myList).sort((a, b) => app.myList[key(b)] - app.myList[key(a)])
 
-/** A film watched to the end, or the last episode of a series, leaves "La mia lista". */
+/** A film watched to the end, or the last episode of a series, leaves "La mia lista" and "Da rivedere". */
 function leaveMyListIfFinished() {
   const p = app.playing
   // A favorite of Jellyfin stays one.
   if (p && p.kind !== 'Live' && jf.isJellyfin(p.kind === 'Film' ? p.movie.key : p.series.key)) return
-  if (p?.kind === 'Film') setMyList(movieKeys(p.movie), p.movie.key, false)
+  if (p?.kind === 'Film') { setMyList(movieKeys(p.movie), p.movie.key, false); setAgain(p.movie, false) }
+  if (p?.kind === 'Ep') setAgain(p, false)
   if (p?.kind === 'Ep' && !nextEpisode()) {
     // Only with every episode of the series at hand.
     const all = app.seriesInfo?.episodes ?? []
     const last = all.reduce<Episode | null>((a, e) => (!a || e.season > a.season || (e.season === a.season && e.number > a.number) ? e : a), null)
-    if (last?.id === p.episode.id) setMyList(seriesKeys(p.series), seriesKey(p.series), false)
+    if (last?.id === p.episode.id) { setMyList(seriesKeys(p.series), seriesKey(p.series), false); setAgain(p.series, false) }
   }
 }
 
@@ -958,16 +963,26 @@ export const channelPlaylists = () => Object.entries(app.playlists).filter(([, p
 
 export const inPlaylist = (id: string, item: Listed) => versionKeys(item).some((k) => k in app.playlists[id].items)
 
-export function togglePlaylist(id: string, item: Listed) {
-  const on = !inPlaylist(id, item)
+function setItems(id: string, keys: string[], on: boolean) {
   const items = { ...app.playlists[id].items }
-  for (const key of on ? [isChannel(item) ? `c:${item.streamId}` : item.key] : versionKeys(item).filter((k) => k in items)) {
+  for (const key of keys) {
+    if (on === key in items) continue
     if (on) items[key] = Date.now()
     else delete items[key]
     queue({ op: 'playlistItem', id, key, on }, true)
   }
   app.playlists = { ...app.playlists, [id]: { ...app.playlists[id], items } }
   emit()
+}
+
+export function togglePlaylist(id: string, item: Listed) {
+  const on = !inPlaylist(id, item)
+  setItems(id, on ? [isChannel(item) ? `c:${item.streamId}` : item.key] : versionKeys(item), on)
+}
+
+function makePlaylist(id: string, name: string) {
+  queue({ op: 'playlist', id, name }, true)
+  app.playlists = { ...app.playlists, [id]: { name, u: Date.now(), items: {} } }
 }
 
 /** Makes the playlist with this title in it; if there is already one with this name, the title goes there. */
@@ -978,8 +993,7 @@ export function addToPlaylist(rawName: string, item: Listed) {
   if (!id) {
     // Not crypto.randomUUID: at home the page is served over plain http, where browsers do not have it.
     id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-    queue({ op: 'playlist', id, name }, true)
-    app.playlists = { ...app.playlists, [id]: { name, u: Date.now(), items: {} } }
+    makePlaylist(id, name)
   }
   if (!inPlaylist(id, item)) togglePlaylist(id, item)
 }
@@ -1009,6 +1023,105 @@ export function channelsIn(keys: Record<string, number>): Channel[] {
 
 export const moviesIn = (keys: Record<string, number>) => groupVariants((app.movies?.items ?? []).filter((m) => m.key in keys), (m) => m.name)
 export const seriesIn = (keys: Record<string, number>) => groupVariants((app.series?.items ?? []).filter((s) => s.key in keys), (s) => s.name)
+
+// --- marked by hand: "Visto", "Da vedere", "Da rivedere" ------------------------------------------------
+
+/** A film, a series, or an episode of a series. */
+export type Marked = Movie | Series | { series: Series; episode: Episode }
+export type Mark = 'seen' | 'todo' | 'again'
+
+export function chooseMark(t: Marked) { app.markFor = t; emit() }
+
+const isEpisode = (t: Marked): t is { series: Series; episode: Episode } => 'episode' in t
+const epKey = (e: Episode) => `e:${e.id}`
+/** The keys of the title, or of the episode, in "Da rivedere". */
+const againKeys = (t: Marked) => (isEpisode(t) ? [epKey(t.episode)] : versionKeys(t))
+/** The episodes of the series open in the card: none until they are loaded. */
+function cardEpisodes(s: Series): Episode[] {
+  const top = screen()
+  return (top.kind === 'SeriesDetail' && top.series.key === s.key && app.seriesInfo?.episodes) || []
+}
+/** What is watched with this: the film in all its versions, or the episodes. */
+const watchKeys = (t: Marked) =>
+  (isEpisode(t) ? [epKey(t.episode)] : 'streamId' in t ? (jf.isJellyfin(t.key) ? [t.key] : movieKeys(t)) : cardEpisodes(t).map(epKey))
+
+function isSeen(t: Marked): boolean {
+  if (isEpisode(t) || 'streamId' in t) return watchKeys(t).some(isWatched)
+  const all = cardEpisodes(t)
+  const regular = all.filter((e) => e.season !== 0)
+  return all.length > 0 && (regular.length ? regular : all).every((e) => isWatched(epKey(e)))
+}
+
+/** An episode is to watch when its series is in "La mia lista". */
+export function markOf(t: Marked): Mark | null {
+  const again = app.playlists[AGAIN_ID]?.items ?? {}
+  if (againKeys(t).some((k) => k in again)) return 'again'
+  if (isEpisode(t)) return isSeen(t) ? 'seen' : inMyList(t.series) ? 'todo' : null
+  // A favorite of Jellyfin stays one once watched.
+  if (jf.isJellyfin(t.key) && isSeen(t)) return 'seen'
+  return inMyList(t) ? 'todo' : isSeen(t) ? 'seen' : null
+}
+
+function setAgain(t: Marked, on: boolean) {
+  if (!app.playlists[AGAIN_ID]) {
+    if (!on) return
+    makePlaylist(AGAIN_ID, AGAIN_NAME)
+  }
+  setItems(AGAIN_ID, on ? [isEpisode(t) ? epKey(t.episode) : t.key] : againKeys(t), on)
+}
+
+/** Not watched any more, and from the start. The servers of before know these two operations. */
+function unwatch(key: string) {
+  if (!isWatched(key) && !positionOf(key)) return
+  const { [key]: _gone, ...rest } = app.pos.positions
+  app.pos.positions = rest
+  app.pos.watched.delete(key)
+  queue({ op: 'position', key, p: 0, d: 0 }, true)
+  queue({ op: 'forgetPosition', key }, true)
+}
+
+function setSeen(t: Marked, on: boolean) {
+  const item = isEpisode(t) ? t.series : t
+  const keys = watchKeys(t)
+  if (jf.isJellyfin(item.key)) jf.setPlayed(isEpisode(t) ? keys[0] : item.key, on, keys).catch((e: Error) => toast(e.message, true))
+  else for (const k of keys) { if (!on) unwatch(k); else if (!isWatched(k)) markWatched(k) }
+  if ('streamId' in item) return
+  // "Continua a guardare" follows: on to the next episode, out when there are none, back when one comes out.
+  const all = cardEpisodes(item)
+  const last = lastEpisode(item.seriesId)
+  if (!isEpisode(t)) {
+    const end = all.filter((e) => e.season !== 0).at(-1) ?? all.at(-1)
+    if (on && end) setLastEpisode(item.seriesId, end.id)
+    else if (!on && last) forgetSeries(item.seriesId)
+  } else if (on && last?.id === t.episode.id) {
+    const next = episodeAfter(all, last.id, posOf(keys[0]).watched)
+    if (next) setLastEpisode(item.seriesId, next.id, last.u)
+  }
+}
+
+function forgetSeries(seriesId: number) {
+  const pos = seriesId < 0 ? jf.jf.pos : app.pos
+  const { [String(seriesId)]: _gone, ...rest } = pos.lastEpisode
+  pos.lastEpisode = rest
+  if (seriesId >= 0) queue({ op: 'forgetSeries', seriesId }, true)
+}
+
+/** Marks the title or the episode, or takes the mark off if it already has it. A title started and marked "Da vedere" keeps its place. */
+export function toggleMark(t: Marked, to: Mark) {
+  const was = markOf(t)
+  const on = was !== to
+  const item = isEpisode(t) ? t.series : t
+  if (to === 'seen' && watchKeys(t).length === 0) { toast(app.seriesInfoLoading ? 'Carico gli episodi: riprova tra un attimo.' : 'Episodi non disponibili.'); return }
+  if (was === 'again' || to === 'again') setAgain(t, on && to === 'again')
+  if (to === 'seen') setSeen(t, on)
+  else if (to === 'todo' && on && (isEpisode(t) || isSeen(t))) setSeen(t, false)
+  // The series of an episode stays in the list, whatever is watched of it.
+  const listed = to === 'todo' ? on : isEpisode(t) || !on || jf.isJellyfin(item.key) ? inMyList(item) : false
+  if (listed !== inMyList(item)) toggleMyList(item)
+  flush()
+  app.positionsVersion++
+  emit()
+}
 
 /** Removes a film from "Continua a guardare" (every version of the same title). */
 export function removeMovieFromContinue(e: Entry<Movie>) {
@@ -1403,15 +1516,7 @@ export async function playSeries(s: Series) {
   } catch { toast('Impossibile caricare gli episodi.', true) }
 }
 
-/** The episode to resume from: the last opened if not finished, else the next one. */
-export function resumeEpisode(eps: Episode[], seriesId: number): Episode | null {
-  if (eps.length === 0) return null
-  const last = lastEpisode(seriesId)?.id
-  if (last == null) return eps[0]
-  const i = eps.findIndex((e) => e.id === last)
-  if (i < 0) return eps[0]
-  return isWatched(`e:${eps[i].id}`) ? eps[i + 1] ?? eps[i] : eps[i]
-}
+export const resumeEpisode = (eps: Episode[], seriesId: number) => episodeToResume(eps, lastEpisode(seriesId)?.id, (seriesId < 0 ? jf.jf.pos : app.pos).watched)
 
 export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
   savePosition()
@@ -1474,7 +1579,7 @@ export function playEpisodeOffset(delta: number) {
   const finished = delta > 0 && nextEpisodeSoon()
   playEpisode(p.series, ep, p.episodes, delta > 0)
   // Who skips the credits has watched the episode; after playEpisode, that saves its position.
-  if (finished) { markWatched(`e:${p.episode.id}`); app.positionsVersion++; emit() }
+  if (finished) { markWatched(`e:${p.episode.id}`); setAgain(p, false); app.positionsVersion++; emit() }
 }
 
 let countdownTimer: number | undefined

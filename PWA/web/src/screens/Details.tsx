@@ -2,8 +2,8 @@ import { type ReactNode, useMemo, useState } from 'react'
 import type { Episode, Movie, Series } from '../../../shared/model.ts'
 import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName, variantKey } from '../../../shared/text.ts'
 import { DropMenu, ListButton, Modal, Pic, RoundButton, TitleCard, openTitle } from '../components/cards.tsx'
-import { Icon, Spinner, toast } from '../components/ui.tsx'
-import { app, back, categoryOf, moviesFor, playEpisode, playMovie, positionOf, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
+import { Icon, type IconName, Spinner, toast, useLongPress } from '../components/ui.tsx'
+import { type Mark, app, back, categoryOf, chooseMark, markOf, moviesFor, playEpisode, playMovie, positionOf, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
 import { cardOf, isJellyfin, jf } from '../lib/jellyfin.ts'
 import { ALL_ID } from '../lib/library.ts'
 import { type Title, type Tmdb, hasTmdb, img, useArt, useLookup } from '../lib/tmdb.ts'
@@ -30,6 +30,7 @@ function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
           <div className="acts">
             {play}
             <ListButton item={item} />
+            <RoundButton icon={markIcon(markOf(item))} title="Segna come visto, da vedere o da rivedere" onClick={() => chooseMark(item)} />
             {!isJellyfin(item.key) && <RoundButton icon="folder" title="Categoria" onClick={() => toast('Categoria: ' + categoryOf(item))} />}
           </div>
         </div>
@@ -43,6 +44,9 @@ function Frame({ item, tm, poster, play, left, meta, plot, facts, children }: {
     </Modal>
   )
 }
+
+/** "Da vedere" already shows on the button of the list. */
+const markIcon = (m: Mark | null): IconName => (m === 'seen' ? 'check_circle' : m === 'again' ? 'event_repeat' : 'checklist')
 
 const Left = ({ p, text }: { p: number; text: string }) => <div className="left"><div><i style={{ width: `${p * 100}%` }} /></div>{text}</div>
 
@@ -88,6 +92,7 @@ export function SeriesDetail({ series: s }: { series: Series }) {
       <div className="eph"><h3>Episodi</h3>
         {seasons.length > 1 ? <DropMenu right label={seasonName(current ?? 1)} onPick={(n) => setSeason(Number(n))} items={seasons.map((n) => ({ id: String(n), name: seasonName(n), on: n === current }))} /> : <span />}
       </div>
+      {episodes.length > 0 && <div className="nx-hint">Tieni premuto un episodio (o tasto destro) per segnarlo come visto, da vedere o da rivedere.</div>}
       {!info && app.seriesInfoLoading && <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>}
       {episodes.length === 0 && !app.seriesInfoLoading && <div style={{ padding: '0 48px', color: 'var(--text2)' }}>{info ? 'Nessun episodio.' : 'Episodi non disponibili.'}</div>}
       {shown.map((ep) => <EpisodeRow key={ep.id} s={s} scene={img(tm?.backdrop, 'w342')} ep={ep} all={episodes} current={ep.id === next?.id} />)}
@@ -97,12 +102,14 @@ export function SeriesDetail({ series: s }: { series: Series }) {
 
 function EpisodeRow({ s, scene, ep, all, current }: { s: Series; scene: string | null; ep: Episode; all: Episode[]; current: boolean }) {
   const p = progress(`e:${ep.id}`)
+  const again = markOf({ series: s, episode: ep }) === 'again'
+  const press = useLongPress(() => chooseMark({ series: s, episode: ep }))
   return (
-    <button type="button" className={'nx-ep' + (current ? ' on' : '')} onClick={() => playEpisode(s, ep, all)}>
+    <button type="button" className={'nx-ep' + (current ? ' on' : '')} {...press} onClick={() => playEpisode(s, ep, all)}>
       <div className="n">{ep.number}</div>
       <div className="th"><Pic src={ep.image || scene || s.cover} /><Icon name="play_arrow" />{p > 0 && p < 1 && <div className="nx-line"><i style={{ width: `${p * 100}%` }} /></div>}</div>
       <div className="tx">
-        <div><span>{episodeTitle(ep)}</span><span style={{ display: 'flex', gap: 6, whiteSpace: 'nowrap', fontWeight: 400 }}>{p >= 1 && <Icon name="check_circle" size={18} color="var(--accent)" />}{episodeDuration(ep).replace(' ', '')}</span></div>
+        <div><span>{episodeTitle(ep)}</span><span style={{ display: 'flex', gap: 6, whiteSpace: 'nowrap', fontWeight: 400 }}>{again ? <Icon name="event_repeat" size={18} color="var(--accent)" /> : p >= 1 && <Icon name="check_circle" size={18} color="var(--accent)" />}{episodeDuration(ep).replace(' ', '')}</span></div>
         {ep.plot && <p className="clamp3">{ep.plot}</p>}
       </div>
     </button>

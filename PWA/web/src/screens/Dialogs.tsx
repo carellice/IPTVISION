@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import * as quiz from '../../../shared/quiz.ts'
-import { ActionButton, AlertDialog, Artwork, Clickable, Dialog, Icon, IconButton, Pill, Spinner, TextButton, TextField, toast } from '../components/ui.tsx'
+import { ActionButton, AlertDialog, Artwork, Clickable, Dialog, Icon, IconButton, type IconName, Pill, Spinner, TextButton, TextField, toast } from '../components/ui.tsx'
 import {
-  type Listed, MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, deletePlaylist, editPlaylist, inPlaylist, isChannel, nextQuizRound, openPick, playlistsFor, quizResult, renamePlaylist, restartQuiz, togglePlaylist, useApp,
+  type Listed, type Mark, type Marked, MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, choosePlaylists, deletePlaylist, editPlaylist, inPlaylist, isChannel, markOf, nextQuizRound, openPick, playlistsFor, quizResult, renamePlaylist, restartQuiz, toggleMark, togglePlaylist, useApp,
 } from '../lib/app.ts'
+import { isJellyfin } from '../lib/jellyfin.ts'
+import { episodeLabel, episodeTitle } from '../../../shared/text.ts'
 import { FormDialog } from './Profiles.tsx'
 
-// QuizDialog (ui/Quiz.kt) and the playlists (ui/Playlists.kt).
+// QuizDialog (ui/Quiz.kt), the playlists and the marks (ui/Playlists.kt).
 
-/** In which playlists a title or a channel goes, and the card to rename or delete one of them. */
+/** In which playlists a title or a channel goes, the card to rename or delete one of them, and "Segna come". */
 export function PlaylistDialogs() {
   useApp()
-  const { playlistFor: item, playlistEdit: id } = app
-  const open = item != null || id != null
+  const { playlistFor: item, playlistEdit: id, markFor } = app
+  const open = item != null || id != null || markFor != null
   useEffect(() => {
     if (!open) return
     // Esc closes these and not the card of the title under them.
@@ -22,8 +24,47 @@ export function PlaylistDialogs() {
   }, [open])
   return (
     <>
+      <FormDialog open={markFor != null} onClose={back} title="Segna come">{markFor && <ChooseMark t={markFor} />}</FormDialog>
       <FormDialog open={item != null} onClose={back} title="Aggiungi a una playlist">{item && <ChoosePlaylists item={item} />}</FormDialog>
       <FormDialog open={id != null && id in app.playlists} onClose={back} title="Modifica playlist">{id && app.playlists[id] && <EditPlaylist key={id} id={id} />}</FormDialog>
+    </>
+  )
+}
+
+const MARKS: [Mark, IconName, string][] = [['seen', 'check_circle', 'Visto'], ['todo', 'bookmark', 'Da vedere'], ['again', 'event_repeat', 'Da rivedere']]
+
+function ChooseMark({ t }: { t: Marked }) {
+  const ep = 'episode' in t
+  const item = ep ? t.series : t
+  const now = markOf(t)
+  const own = isJellyfin(item.key)
+  const about: Record<Mark, string> = {
+    seen: ep ? 'Come se lo avessi guardato fino alla fine' : 'streamId' in t ? 'Esce da La mia lista e da Continua a guardare' : 'Tutti gli episodi, fino all’ultimo uscito',
+    todo: ep ? 'Da capo, con la serie in La mia lista' : 'Va in La mia lista',
+    again: ep ? 'Resta segnato nell’elenco degli episodi' : 'Ha la sua riga in Il mio D Vision',
+  }
+  return (
+    <>
+      <div className="clamp2" style={{ color: 'var(--text2)', fontSize: 14, marginTop: -8 }}>{ep ? `${item.name} · ${episodeLabel(t.episode)} ${episodeTitle(t.episode)}` : item.name}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {/* Jellyfin has no "Da rivedere". */}
+        {MARKS.filter(([m]) => m !== 'again' || !own).map(([m, icon, label]) => {
+          const on = now === m
+          return (
+            <Clickable key={m} onClick={() => toggleMark(t, m)} title={on ? `Togli ${label}` : label} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px', boxShadow: on ? 'inset 0 0 0 1.5px var(--accent)' : 'none' }}>
+              <Icon name={icon} size={24} color={on ? 'var(--accent)' : 'var(--text2)'} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: on ? 'var(--accent)' : 'var(--text)', fontSize: 15, fontWeight: 600 }}>{label}</div>
+                <div style={{ color: 'var(--text2)', fontSize: 12 }}>{about[m]}</div>
+              </div>
+            </Clickable>
+          )
+        })}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        {!ep && !own && <TextButton text="Scegli una playlist" color="var(--text2)" onClick={() => { back(); choosePlaylists(item) }} />}
+        <ActionButton text="Fatto" primary onClick={back} />
+      </div>
     </>
   )
 }
