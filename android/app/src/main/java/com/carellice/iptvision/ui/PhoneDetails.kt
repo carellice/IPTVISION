@@ -176,7 +176,7 @@ private fun LazyListScope.similar(vm: AppViewModel, l: List<Title>) {
 
 @Composable
 private fun Info(vararg rows: Pair<String, String?>) = Column(Modifier.padding(horizontal = 10.dp), Arrangement.spacedBy(12.dp)) {
-    rows.forEach { (k, v) -> if (!v.isNullOrBlank()) Column { NxText(k, 14, 700); NxText(v, 14, color = C.Text2, lines = 20) } }
+    rows.forEach { (k, v) -> if (!v.isNullOrBlank()) Column { NxText(k, 14, 700); NxText(v, 14, color = C.Text2, lines = Int.MAX_VALUE) } }
 }
 
 @Composable
@@ -195,7 +195,7 @@ internal fun PhoneMovie(vm: AppViewModel, m: Movie) {
                 Meta(info?.year ?: m.year ?: tm?.year, m.rating, info?.duration, m.name, info?.tech?.resolution)
                 Duo({ NxButton(if (resume > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow, true, it) { vm.playMovie(m) } }, if (jellyfin) null else ({ DownloadButton(vm, m.key, modifier = it.height(if (wide) 40.dp else 48.dp)) { vm.downloadMovie(m) } }))
                 if (resume > 0) Left(vm.positions.progress(m.key), left(info?.duration, vm.positions.progress(m.key), resume))
-                (info?.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 12, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.4f) }
+                TextHelpers.fullPlot(info?.plot, tm?.overview)?.let { NxText(it, 14, lines = Int.MAX_VALUE, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast, "Regia di" to info?.director)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(m) }, { vm.choosePlaylists(m) }) { vm.toggleMyList(m) }
@@ -254,7 +254,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                     NxText("S${next.season}:E${next.number} \"${next.displayTitle}\"", 14, 600, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp))
                     if (resume > 0) Left(vm.positions.progress(next.key), left(minutes(next), vm.positions.progress(next.key), resume))
                 }
-                (next?.plot?.ifBlank { null } ?: info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview?.ifBlank { null })?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), lineHeight = 1.4f) }
+                (next?.plot?.ifBlank { null } ?: TextHelpers.fullPlot(info?.plot, s.plot, tm?.overview))?.let { NxText(it, 14, lines = Int.MAX_VALUE, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), lineHeight = 1.4f) }
                 Facts("Con" to info?.cast)
                 Row {
                     MarkAction("La mia lista", { vm.inMyList(s) }, { vm.choosePlaylists(s) }) { vm.toggleMyList(s) }
@@ -282,7 +282,7 @@ internal fun PhoneSeries(vm: AppViewModel, s: Series) {
                 items(shown, key = { it.id }) { Box(Modifier.animateItem(placementSpec = null)) { EpisodeItem(vm, s, it, episodes, tm) } }
             }
             1 -> similar(vm, more)
-            else -> item { Info("Trama" to (info?.plot ?: s.plot), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)) }
+            else -> item { Info("Trama" to TextHelpers.fullPlot(info?.plot, s.plot, tm?.overview), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)) }
         }
     }
 }
@@ -308,7 +308,7 @@ private fun EpisodeItem(vm: AppViewModel, s: Series, ep: Episode, all: List<Epis
             }
             if (s.jellyfin == null) DownloadButton(vm, ep.key, compact = true) { vm.downloadEpisode(s, ep) }
         }
-        ep.plot?.ifBlank { null }?.let { NxText(it, 13, color = C.Text2, lines = 4, modifier = Modifier.padding(top = 8.dp, end = 6.dp), lineHeight = 1.4f) }
+        ep.plot?.ifBlank { null }?.let { LongText(it, 13, lines = 4, modifier = Modifier.padding(top = 8.dp, end = 6.dp), lineHeight = 1.4f) }
     }
 }
 
@@ -333,7 +333,7 @@ internal fun PhoneChannel(vm: AppViewModel, ch: Channel, playlist: List<Channel>
                 }
                 NxButton("Guarda in diretta", Icons.Default.PlayArrow, true, Modifier.padding(horizontal = 10.dp).fillMaxWidth()) { play() }
                 if (now != null) Left(now.progressAt(System.currentTimeMillis() / 1000), "Finisce alle ${TextHelpers.clock(now.stop)}")
-                now?.description?.ifBlank { null }?.let { NxText(it, 14, lines = 8, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp), lineHeight = 1.4f) }
+                now?.description?.ifBlank { null }?.let { NxText(it, 14, lines = Int.MAX_VALUE, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp), lineHeight = 1.4f) }
                 Row {
                     MarkAction("Preferiti", { ch.streamId in vm.favorites }) { vm.toggleFavorite(ch) }
                     Action(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist") { vm.choosePlaylists(ch) }
@@ -348,7 +348,7 @@ internal fun PhoneChannel(vm: AppViewModel, ch: Channel, playlist: List<Channel>
                     Column(Modifier.width(64.dp)) { NxText(TextHelpers.clock(g.start), 15, 600, if (g == now) C.Accent else C.Text); NxText("${(g.stop - g.start) / 60}m", 12, color = C.Text2) }
                     Column(Modifier.weight(1f)) {
                         NxText(g.title, 15, 600, lines = 2)
-                        g.description?.ifBlank { null }?.let { NxText(it, 13, color = C.Text2, lines = 3, modifier = Modifier.padding(top = 3.dp), lineHeight = 1.4f) }
+                        g.description?.ifBlank { null }?.let { LongText(it, 13, lines = 3, modifier = Modifier.padding(top = 3.dp), lineHeight = 1.4f) }
                     }
                 }
             }

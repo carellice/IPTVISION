@@ -44,6 +44,8 @@ internal sealed class TvCard : TvPage
     private TvColumn? _groups;
     private TvGrid? _list;
     private Canvas? _text;
+    private TextBlock? _hint;
+    private bool _read;
 
     public TvCard(TvView v, object o, IReadOnlyList<Channel>? playlist = null) : base(v)
     {
@@ -113,13 +115,13 @@ internal sealed class TvCard : TvPage
         var (at, p) = (Vm.ResumeMs(m.Key), Vm.ProgressOf(m.Key));
         _acts = [new(at > 0 ? "Riprendi" : "Riproduci", "play_arrow", Run: () => Vm.PlayMovie(m))];
         if (at > 0) _acts.Add(new("Riproduci dall'inizio", "replay", Run: () => Vm.PlayFromStart(m)));
+        _acts.Add(new("Trama completa e altre info", "info", "info"));
         _acts.Add(new("Altri contenuti simili", "video_library", "more"));
         _acts.Add(MyList(m));
         _acts.Add(State(m));
         if (Vm.InContinue(m)) _acts.Add(new("Rimuovi da Continua a guardare", "close", Run: () => Vm.RemoveFromContinue(m)));
-        _acts.Add(new("Crediti artistici e altre info", "info", "info"));
         _sides = new() { ["more"] = Similar(m) };
-        var plot = Blank(_vod?.Plot) ?? _card?.Overview;
+        var plot = TextHelpers.FullPlot(_vod?.Plot, _card?.Overview);
         var tech = _vod?.Tech;
         _facts = Facts(("Trama", plot), ("Regia", _vod?.Director), ("Cast", _vod?.Cast), ("Generi", _vod?.Genre ?? (_card == null ? null : string.Join(", ", _card.Genres))), ("Categoria", Vm.CategoryText(m)),
             ("File", tech == null ? null : string.Join("  ·  ", new[] { tech.Resolution }.OfType<string>().Concat(tech.Details))));
@@ -138,11 +140,11 @@ internal sealed class TvCard : TvPage
             : new(Vm.IsSeriesLoading ? "Carico gli episodi…" : "Episodi non disponibili", "play_arrow")];
         if (at > 0) _acts.Add(new("Riproduci dall'inizio", "replay", Run: () => Vm.PlayFromStart(next!)));
         if (eps.Count > 0) _acts.Add(new("Episodi e altro", "playlist_play", "eps"));
+        _acts.Add(new("Trama completa e altre info", "info", "info"));
         _acts.Add(new("Altri contenuti simili", "video_library", "more"));
         _acts.Add(MyList(s));
         _acts.Add(State(s));
         if (Vm.InContinue(s)) _acts.Add(new("Rimuovi da Continua a guardare", "close", Run: () => Vm.RemoveFromContinue(s)));
-        _acts.Add(new("Crediti artistici e altre info", "info", "info"));
         var group = Math.Max(0, seasons.FindIndex(x => x.Key == next?.Season));
         _sides = new()
         {
@@ -150,7 +152,7 @@ internal sealed class TvCard : TvPage
                 group, seasons.Count == 0 ? 0 : Math.Max(0, seasons[group].Eps.FindIndex(e => e.Id == next?.Id)), Hold: e => V.Marks((Episode)e)),
             ["more"] = Similar(s),
         };
-        var plot = Blank(info?.Plot) ?? Blank(s.Data.Plot) ?? _card?.Overview;
+        var plot = TextHelpers.FullPlot(info?.Plot, s.Data.Plot, _card?.Overview);
         _facts = Facts(("Trama", plot), ("Cast", info?.Cast), ("Generi", info?.Genre ?? s.Data.Genre), ("Categoria", Vm.CategoryText(s)));
         var count = seasons.Count(x => x.Key != 0) is > 1 and var n ? $"{n} stagioni" : eps.Count > 0 ? $"{eps.Count} episodi" : null;
         Page(Tv.Dots("Serie", info?.Year ?? s.Data.Year ?? _card?.Year, count, Tv.Stars(s.Data.Rating)), null,
@@ -232,17 +234,30 @@ internal sealed class TvCard : TvPage
         var items = s.Items(_group);
         _row = Math.Clamp(_row, 0, Math.Max(0, items.Count - 1));
         if (items.Count == 0) { _body.Children.Add(Tv.T(s.Empty, 14, color: Nx.Text2).At(388, 76)); return; }
+        _hint = Tv.T("", 12, color: Nx.Text2);
+        (_hint.Width, _hint.TextAlignment) = (Tv.W - 430, TextAlignment.Right);
+        _body.Children.Add(_hint.At(388, 41));
+        if (Reading)
+        {
+            var about = Nx.Column(Tv.T(items[_row] is Episode e ? $"{e.Number}. {e.DisplayTitle}" : ((Programme)items[_row]).Title, 16, 700, lines: 2), Whole(Text!, 10));
+            about.Width = Tv.W - 430;
+            _body.Children.Add(about.At(388, 76));
+            return;
+        }
         var guide = items[0] is Programme;
         var width = Tv.W - 400;
         _list = new TvGrid(items, _row, 1, guide ? width : 231, guide ? s.Pitch - 8 : 130, s.Pitch, o => Cell(o, width), i => { var same = _right && i == _row; (_row, _right) = (i, true); Sync(); if (same) Ok(); }) { Width = width + 4, Height = Tv.H - 64 };
         _body.Children.Add(_list.At(guide ? 376 : 388, 64));
-        if (s.Hold != null)
-        {
-            var hint = Tv.T("Tieni premuto OK per segnare l'episodio", 12, color: Nx.Text2);
-            (hint.Width, hint.TextAlignment) = (Tv.W - 430, TextAlignment.Right);
-            _body.Children.Add(hint.At(388, 41));
-        }
     }
+
+    /// <summary>Si è a destra, sull'elenco o su una sua trama.</summary>
+    private bool There => _right && _open != null && _sides.TryGetValue(_open, out var s) && s.Items(_group).Count > 0;
+    /// <summary>▶ su un episodio o un programma apre la sua trama intera al posto dell'elenco; ▲▼ passano alle altre.</summary>
+    private bool Reading => _read && Text != null;
+    private string? Text => !There ? null : _sides[_open!].Items(_group).ElementAtOrDefault(_row) switch { Episode e => Blank(e.Plot), Programme p => Blank(p.Description), _ => null };
+
+    // shortcut: oltre i duemila caratteri circa il testo si taglia, se capita serve farlo scorrere.
+    private static TextBlock Whole(string text, double top = 0) => text.Length > 1100 ? Tv.T(text, 12, 500, lines: 24, height: 1.4, top: top) : Tv.T(text, 15, 500, lines: 18, height: 1.45, top: top);
 
     private void InfoPage()
     {
@@ -316,6 +331,7 @@ internal sealed class TvCard : TvPage
     private void Go(string? page)
     {
         _open = page;
+        _read = false;
         (_group, _row, _right) = page != null && _sides.TryGetValue(page, out var s) ? (s.Group, s.At, true) : (0, 0, false);
         Build();
         Nx.FadeIn(_body, .24);
@@ -341,14 +357,15 @@ internal sealed class TvCard : TvPage
             // Cast e generi uno sotto l'altro, su due colonne.
             var names = label is "Cast" or "Generi" or "Regia" ? text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(28).ToList() : [];
             if (names.Count > 1) for (var i = 0; i < names.Count; i++) { var half = (names.Count + 1) / 2; _text.Children.Add(Tv.T(names[i], 14, 500, width: 255).At(388 + i / half * 265, 72 + i % half * 27)); }
-            else _text.Children.Add(Tv.T(text, 15, 500, lines: 18, height: 1.45, width: Tv.W - 430).At(388, 72));
+            else { var whole = Whole(text); whole.Width = Tv.W - 430; _text.Children.Add(whole.At(388, 72)); }
             if (Active) V.Say($"{label}: {text}");
             return;
         }
-        var there = _right && _list != null;
+        var there = There;
+        if (_hint != null) _hint.Text = string.Join("  ·  ", new[] { _sides[_open].Hold == null ? null : "Tieni premuto OK per segnare l'episodio", Reading ? "◀ elenco" : Text != null ? "▶ trama completa" : null }.OfType<string>());
         _groups?.Set(_group, true, there ? .16 : 1, !there);
         _list?.Set(_row, Active && there);
-        if (Active) V.Say(there ? Tv.NameOf(_sides[_open].Items(_group)[_row]) : _sides[_open].Groups.ElementAtOrDefault(_group).Label ?? "");
+        if (Active) V.Say(there ? Tv.NameOf(_sides[_open].Items(_group)[_row]) + (Reading ? ": " + Text : "") : _sides[_open].Groups.ElementAtOrDefault(_group).Label ?? "");
     }
 
     public override bool Press(Key k)
@@ -360,11 +377,12 @@ internal sealed class TvCard : TvPage
             Sync();
             return true;
         }
+        if (Reading ? k is Key.Escape or Key.Left : k == Key.Right && Text != null) { _read = !Reading; Build(); return true; }
         if (k == Key.Escape) { Go(null); return true; }
         var d = k switch { Key.Down => 1, Key.Up => -1, _ => 0 };
         if (_open == "info") _row = Math.Clamp(_row + d, 0, Math.Max(0, _facts.Count - 1));
         else if (d == 0) _right = k == Key.Right;
-        else if (_right && _list != null) _row = Math.Clamp(_row + d, 0, _sides[_open].Items(_group).Count - 1);
+        else if (There) { _row = Math.Clamp(_row + d, 0, _sides[_open].Items(_group).Count - 1); if (_read) { Build(); return true; } }
         else if (_group + d >= 0 && _group + d < _sides[_open].Groups.Count) { (_group, _row) = (_group + d, 0); Build(); return true; }
         Sync();
         return true;
@@ -380,7 +398,7 @@ internal sealed class TvCard : TvPage
             else RunOrHold(a.Run, a.Hold);
             return;
         }
-        if (_right && _list != null)
+        if (There)
         {
             var (s, o) = (_sides[_open], _sides[_open].Items(_group)[_row]);
             RunOrHold(() => s.Open(o), s.Hold == null ? null : () => s.Hold(o));
@@ -391,7 +409,7 @@ internal sealed class TvCard : TvPage
     public override void Hold()
     {
         if (_open == null) _acts[_at].Hold?.Invoke();
-        else if (_open != "info" && _right && _list != null) _sides[_open].Hold?.Invoke(_sides[_open].Items(_group)[_row]);
+        else if (_open != "info" && There) _sides[_open].Hold?.Invoke(_sides[_open].Items(_group)[_row]);
     }
 
     /// <summary>I tasti agiscono quando si premono: qui si aspetta di sapere se OK viene lasciato o tenuto giù.</summary>

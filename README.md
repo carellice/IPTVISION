@@ -63,6 +63,7 @@ Dettagli in [PWA/README.md](PWA/README.md).
 
 ### 🎬 Film e serie TV
 - Locandine, categorie, anno e voto.
+- **Trama completa**: se il provider la taglia ("…") D Vision mostra quella intera di TMDB. Le trame lunghe di episodi e programmi si aprono con **Altro**; in TV c'è **Trama completa e altre info** nella scheda, e su un episodio o un programma la freccia destra apre il suo testo intero.
 - Il pulsante **Categoria** nella scheda di un film o di una serie dice in quale categoria della lista si trova (tutte, se le sue versioni stanno in categorie diverse).
 - Se interrompi un film o un episodio, la volta dopo riparte da lì. La sezione **Continua a guardare** raccoglie tutto quello che hai lasciato a metà. Quando un episodio è praticamente finito (più o meno da quando compare **Prossimo episodio**) la serie passa all'episodio successivo, da iniziare; se hai visto l'ultimo uscito sparisce, e torna da sola quando esce il prossimo.
 - Per le serie: stagioni ed episodi, con quelli già visti segnati. Nel player, in basso, ci sono i pulsanti per l'episodio precedente e il prossimo. **Prossimo episodio** compare da solo a 3 minuti dalla fine (più tardi negli episodi brevi: circa un minuto e mezzo su 22); usandolo, l'episodio risulta visto. Alla fine parte comunque il successivo dopo 10 secondi, e puoi annullarlo.

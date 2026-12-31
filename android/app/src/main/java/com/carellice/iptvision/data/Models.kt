@@ -197,6 +197,14 @@ object TextHelpers {
     /** Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo). */
     fun creditsMs(durationMs: Long) = minOf(180_000L, durationMs * 7 / 100)
 
+    private val cut = Regex("(…|\\.{3})[\\s\"»”)\\]]*$")
+
+    /** Molti provider tagliano le trame ("…"): vince la prima intera, o la più lunga se sono tutte tagliate. */
+    fun fullPlot(vararg plots: String?): String? {
+        val all = plots.mapNotNull { it?.trim()?.ifEmpty { null } }
+        return all.firstOrNull { !cut.containsMatchIn(it) } ?: all.maxByOrNull { it.length }
+    }
+
     private val marks = Regex("\\p{Mn}+")
 
     /** Minuscolo, senza accenti né punteggiatura: la ricerca non distingue "Città" da "citta". */

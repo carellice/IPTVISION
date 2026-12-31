@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Channel } from '../../../shared/model.ts'
 import { listFor, progressAt, timeRange } from '../../../shared/epg.ts'
 import { ChannelCard, ChannelLogo, DropMenu, LazyRow, Modal, Row, RoundButton, RowSkeleton, useBack } from '../components/cards.tsx'
-import { AlertDialog, Artwork, Clickable, Empty, Icon, IconButton, Menu, MenuItem, ProgressLine, toast, useWide } from '../components/ui.tsx'
+import { AlertDialog, Artwork, Clickable, Empty, Icon, IconButton, LongText, Menu, MenuItem, ProgressLine, toast, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
   app, categoryOf, channelPlaylists, channelsFor, choosePlaylists, closeCategory, editPlaylist, ensureShortEpg, guideOf, isGrid, liveLocked, openCategory, pageScroll, playChannel, refreshAll, setGrid, setSection, setSort, sortOf, toggleFavorite, useApp,
@@ -201,7 +201,7 @@ export function ChannelDetail({ ch, playlist, onClose }: Info & { onClose: () =>
           <div key={p.start} className={'nx-ep' + (on ? ' on' : '')} style={{ minHeight: 96, cursor: on ? 'pointer' : 'default' }} onClick={() => { if (on) playChannel(ch, playlist) }}>
             <div className="n" style={{ width: 84, fontSize: 18 }}>{timeRange(p).split(' ')[0]}</div>
             <div className="tx"><div><span>{p.title}</span><span style={{ color: on ? 'var(--accent)' : 'var(--text2)', whiteSpace: 'nowrap' }}>{on ? 'In onda' : `${Math.round((p.stop - p.start) / 60)} min`}</span></div>
-              {p.description && <p className="clamp3">{p.description}</p>}{on && <ProgressLine progress={progressAt(p, nowSec())} style={{ marginTop: 10 }} />}</div>
+              {p.description && <LongText text={p.description} />}{on && <ProgressLine progress={progressAt(p, nowSec())} style={{ marginTop: 10 }} />}</div>
           </div>
         )
       })}

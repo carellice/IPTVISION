@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using IPTVISION.Services;
@@ -224,6 +225,13 @@ public static class TextHelpers
 
     /// <summary>Quanto prima della fine compare "Prossimo episodio": 3 minuti, meno negli episodi brevi (22 minuti: circa un minuto e mezzo).</summary>
     public static long CreditsMs(long durationMs) => Math.Min(180_000, durationMs * 7 / 100);
+
+    /// <summary>Molti provider tagliano le trame ("…"): vince la prima intera, o la più lunga se sono tutte tagliate.</summary>
+    public static string? FullPlot(params string?[] plots)
+    {
+        var all = plots.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()).ToList();
+        return all.Find(p => !Regex.IsMatch(p, @"(…|\.{3})[\s""»”)\]]*$")) ?? all.MaxBy(p => p.Length);
+    }
 
     public static string Normalize(string s)
     {

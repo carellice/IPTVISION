@@ -136,6 +136,12 @@ export function episodeLabel(e: { season: number; number: number }) {
 /** Season 0 holds the specials. */
 export const seasonName = (n: number) => (n === 0 ? 'Speciali' : `Stagione ${n}`)
 
+/** Many providers cut the plots ("…"): the first whole one wins, or the longest when they are all cut. */
+export function fullPlot(...plots: (string | null | undefined)[]): string | null {
+  const all = plots.map((p) => p?.trim() ?? '').filter(Boolean)
+  return all.find((p) => !/(…|\.{3})[\s"»”)\]]*$/.test(p)) ?? all.sort((a, b) => b.length - a.length)[0] ?? null
+}
+
 export function episodeTitle(e: { title: string; number: number }) {
   return e.title.trim() === '' ? `Episodio ${e.number}` : e.title
 }

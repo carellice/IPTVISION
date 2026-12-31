@@ -1,8 +1,8 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import type { Episode, Movie, Series } from '../../../shared/model.ts'
-import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName, variantKey } from '../../../shared/text.ts'
+import { episodeDuration, episodeLabel, episodeTitle, formatTime, fullPlot, seasonName, variantKey } from '../../../shared/text.ts'
 import { DropMenu, ListButton, Modal, Pic, RoundButton, TitleCard, openTitle } from '../components/cards.tsx'
-import { Icon, type IconName, Spinner, toast, useLongPress } from '../components/ui.tsx'
+import { Icon, type IconName, LongText, Spinner, toast, useLongPress } from '../components/ui.tsx'
 import { type Mark, app, back, categoryOf, chooseMark, markOf, moviesFor, playEpisode, playMovie, positionOf, progress, resumeEpisode, resumeMs, seriesFor, useApp } from '../lib/app.ts'
 import { cardOf, isJellyfin, jf } from '../lib/jellyfin.ts'
 import { ALL_ID } from '../lib/library.ts'
@@ -57,7 +57,7 @@ export function MovieDetail({ movie: m }: { movie: Movie }) {
   const tm = useLookup('movie', m.name, m.year, cardOf(m.key), hasTmdb())
   const pos = positionOf(m.key)
   return (
-    <Frame item={m} tm={tm} poster={m.poster || img(tm?.poster, 'w500')} plot={info?.plot || tm?.overview}
+    <Frame item={m} tm={tm} poster={m.poster || img(tm?.poster, 'w500')} plot={fullPlot(info?.plot, tm?.overview)}
       play={<>
         <button type="button" className="go" onClick={() => playMovie(m)}><Icon name="play_arrow" size={26} />{resume > 0 ? 'Riprendi' : 'Riproduci'}</button>
         {resume > 0 && <RoundButton icon="replay" title="Dall'inizio" onClick={() => playMovie(m, true)} />}
@@ -84,7 +84,7 @@ export function SeriesDetail({ series: s }: { series: Series }) {
   const p = next ? progress(`e:${next.id}`) : 0
   const started = next != null && resumeMs(`e:${next.id}`) > 0
   return (
-    <Frame item={s} tm={tm} poster={s.cover || img(tm?.poster, 'w500')} plot={info?.plot || s.plot || tm?.overview}
+    <Frame item={s} tm={tm} poster={s.cover || img(tm?.poster, 'w500')} plot={fullPlot(info?.plot, s.plot, tm?.overview)}
       play={next && <button type="button" className="go" onClick={() => playEpisode(s, next, episodes)}><Icon name="play_arrow" size={26} />{started ? 'Riprendi' : 'Riproduci'} {episodeLabel(next)}</button>}
       left={started ? <Left p={p} text={episodeTitle(next!)} /> : null}
       meta={<><span>{(info?.year ?? tm?.year ?? s.year)?.slice(0, 4)}</span>{seasons.length > 0 && <span>{seasons.filter(Boolean).length < 2 ? `${episodes.length} episodi` : `${seasons.filter(Boolean).length} stagioni`}</span>}{s.rating > 0 && <span className="nx-box">★ {s.rating.toFixed(1)}</span>}<Quality name={s.name} /></>}
@@ -110,7 +110,7 @@ function EpisodeRow({ s, scene, ep, all, current }: { s: Series; scene: string |
       <div className="th"><Pic src={ep.image || scene || s.cover} /><Icon name="play_arrow" />{p > 0 && p < 1 && <div className="nx-line"><i style={{ width: `${p * 100}%` }} /></div>}</div>
       <div className="tx">
         <div><span>{episodeTitle(ep)}</span><span style={{ display: 'flex', gap: 6, whiteSpace: 'nowrap', fontWeight: 400 }}>{again ? <Icon name="event_repeat" size={18} color="var(--accent)" /> : p >= 1 && <Icon name="check_circle" size={18} color="var(--accent)" />}{episodeDuration(ep).replace(' ', '')}</span></div>
-        {ep.plot && <p className="clamp3">{ep.plot}</p>}
+        {ep.plot && <LongText text={ep.plot} />}
       </div>
     </button>
   )
@@ -139,7 +139,7 @@ function Similar({ item }: { item: Movie | Series }) {
 function SimilarCard({ t }: { t: Title }) {
   const it = t.entry.item
   const tm = useLookup(t.kind, it.name, it.year, t.tmdb, hasTmdb())
-  const plot = (t.kind === 'tv' ? t.entry.item.plot : null) || tm?.overview
+  const plot = fullPlot(t.kind === 'tv' ? t.entry.item.plot : null, tm?.overview)
   return (
     <div className="nx-sim" onClick={() => openTitle(t)}>
       <TitleCard t={t} known={tm} still />

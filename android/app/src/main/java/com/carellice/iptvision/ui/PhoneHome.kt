@@ -206,6 +206,17 @@ internal val columns: Int @Composable get() = if (wide) (LocalConfiguration.curr
 internal fun NxText(text: String, size: Int = 14, weight: Int = 400, color: Color = C.Text, lines: Int = 1, modifier: Modifier = Modifier, align: TextAlign? = null, lineHeight: Float = 1.3f) =
     Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * lineHeight).sp, fontWeight = FontWeight(weight), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
+/** Un testo che si ferma a [lines] righe; se è più lungo, "Altro" lo apre tutto. */
+@Composable
+internal fun LongText(text: String, size: Int, lines: Int, modifier: Modifier = Modifier, lineHeight: Float = 1.3f) {
+    var open by rememberSaveable(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(open) }
+    Column(modifier) {
+        Text(text, color = C.Text2, fontSize = size.sp, lineHeight = (size * lineHeight).sp, maxLines = if (open) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!open) cut = it.hasVisualOverflow })
+        if (cut) NxText(if (open) "Meno" else "Altro", size, 600, modifier = Modifier.tap { open = !open }.padding(top = 4.dp, end = 16.dp, bottom = 4.dp))
+    }
+}
+
 /** Tocco senza onda: l'elemento si attenua e si stringe finché è premuto, con una vibrazione leggera. [plain]: gli sfondi che si toccano per chiudere. */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.tap(onLong: (() -> Unit)? = null, haptic: HapticFeedbackType = HapticFeedbackType.ContextClick, plain: Boolean = false, onClick: () -> Unit): Modifier = composed {

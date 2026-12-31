@@ -404,6 +404,28 @@ export function ToastHost() {
   )
 }
 
+/** A text that stops at three lines, with "Altro" to read it whole when it is longer. */
+export function LongText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const [cut, setCut] = useState(false)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (open) return
+    const el = ref.current!
+    const watch = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 1))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text, open])
+  // It sits inside rows that play when clicked, or are marked when held: those must not hear it.
+  const toggle = (e: React.SyntheticEvent) => { e.preventDefault(); e.stopPropagation(); setOpen(!open) }
+  return (
+    <>
+      <p ref={ref} className={open ? undefined : 'clamp3'}>{text}</p>
+      {cut && <span role="button" tabIndex={0} aria-expanded={open} className="nx-long" onPointerDown={(e) => e.stopPropagation()} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggle(e) }}>{open ? 'Meno' : 'Altro'}</span>}
+    </>
+  )
+}
+
 /** Width from tablet/TV: categories as cards and a side menu; below, the phone layout. */
 const wide = matchMedia('(min-width: 720px)')
 const onWide = (l: () => void) => { wide.addEventListener('change', l); return () => wide.removeEventListener('change', l) }

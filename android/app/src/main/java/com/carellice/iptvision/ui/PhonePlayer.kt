@@ -291,7 +291,7 @@ private fun EpisodeCard(vm: AppViewModel, p: Playing.Ep, ep: Episode, scene: Str
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nx.Line))
         NxText(ep.durationText.replace(" min", "m"), 11, color = C.Text2, modifier = Modifier.padding(top = 6.dp))
-        ep.plot?.let { NxText(it, 12, color = C.Text2, lines = 5, modifier = Modifier.padding(top = 4.dp)) }
+        ep.plot?.ifBlank { null }?.let { LongText(it, 12, lines = 5, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 

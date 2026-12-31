@@ -203,7 +203,7 @@ internal sealed partial class BrowseView
             started && Vm.LeftText(m.Key) is { } left ? LeftLine(Vm.ProgressOf(m.Key), left) : null,
             [Go(started ? "Riprendi" : "Riproduci", () => Vm.PlayMovie(m)), started ? Nx.Round("replay", "Dall'inizio", () => Vm.PlayFromStart(m)) : null],
             Nx.Meta(YearOf(Blank(info?.Year) ?? card?.Year ?? m.Data.Year) is { } y ? Nx.T(y, line: 20) : null, Blank(info?.Duration) is { } d ? Nx.T(d, line: 20) : null, Star(m.Data.Rating), m.Quality is { } q ? Nx.Hd(q) : null),
-            Blank(info?.Plot) ?? card?.Overview,
+            TextHelpers.FullPlot(info?.Plot, card?.Overview),
             [("Cast", info?.Cast), ("Generi", Blank(info?.Genre) ?? (card != null ? string.Join(", ", card.Genres ?? []) : null)), ("Regia", info?.Director)]);
         Similar(to, m);
     }
@@ -222,7 +222,7 @@ internal sealed partial class BrowseView
             [next == null ? null : Go($"{(started ? "Riprendi" : "Riproduci")} {next.Label}", () => Vm.PlayEpisode(next))],
             Nx.Meta(YearOf(Blank(info?.Year) ?? card?.Year ?? s.Data.Year) is { } y ? Nx.T(y, line: 20) : null,
                 seasons.Count > 0 ? Nx.T(regular <= 1 ? $"{eps.Count} episodi" : $"{regular} stagioni", line: 20) : null, Star(s.Data.Rating), s.Quality is { } q ? Nx.Hd(q) : null),
-            Blank(info?.Plot) ?? Blank(s.Data.Plot) ?? card?.Overview,
+            TextHelpers.FullPlot(info?.Plot, s.Data.Plot, card?.Overview),
             [("Cast", info?.Cast), ("Generi", Blank(info?.Genre) ?? Blank(s.Data.Genre) ?? (card != null ? string.Join(", ", card.Genres ?? []) : null))]);
 
         var head = new Grid { Margin = new Thickness(Side, 40, Side, 16), Children = { Head3("Episodi") } };
@@ -272,7 +272,7 @@ internal sealed partial class BrowseView
         var time = Nx.Row(6, Vm.IsAgain(ep.Key) ? new Glyph("event_repeat", 18, Nx.Accent) : p >= 1 ? new Glyph("check_circle", 18, Nx.Accent) : null, Nx.T(ep.DurationText.Replace(" ", "")));
         SetColumn(time, 1);
         top.Children.Add(time);
-        var text = Nx.Column(top, Blank(ep.Plot) == null ? null : Nx.T(ep.Plot, 14, color: Nx.Plot, line: 20, clamp: 3, margin: new Thickness(0, 6, 0, 0)));
+        var text = Nx.Column(top, Blank(ep.Plot) is not { } plot ? null : Nx.Long(plot, 14, Nx.Plot, 20, 3, new Thickness(0, 6, 0, 0)));
         text.Margin = new Thickness(16, 0, 0, 0);
         text.VerticalAlignment = VerticalAlignment.Center;
         SetColumn(text, 2);
@@ -377,7 +377,7 @@ internal sealed partial class BrowseView
                 g.Children.Add(start);
                 FrameworkElement? bar = null;
                 if (on) { bar = Nx.Line(p.ProgressAt(time)); bar.Margin = new Thickness(0, 10, 0, 0); }
-                var tx = Nx.Column(Nx.T(p.Title, 16, FontWeights.Medium), Blank(p.Description) == null ? null : Nx.T(p.Description, 14, color: Nx.Plot, line: 20, clamp: 3, margin: new Thickness(0, 6, 0, 0)), bar);
+                var tx = Nx.Column(Nx.T(p.Title, 16, FontWeights.Medium), Blank(p.Description) is not { } about ? null : Nx.Long(about, 14, Nx.Plot, 20, 3, new Thickness(0, 6, 0, 0)), bar);
                 tx.VerticalAlignment = VerticalAlignment.Center;
                 tx.Margin = new Thickness(16, 0, 0, 0);
                 SetColumn(tx, 1);

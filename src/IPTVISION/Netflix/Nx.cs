@@ -61,9 +61,35 @@ internal static class Nx
         if (color != null) t.Foreground = color;
         if (line > 0) { t.LineHeight = line; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; }
         // clamp: 1 riga, n righe al massimo, 0 = quante servono.
-        if (clamp != 1) t.TextWrapping = TextWrapping.Wrap;
+        // Senza arrotondamento: un'altezza arrotondata per difetto fa sparire l'ultima riga.
+        if (clamp != 1) { t.TextWrapping = TextWrapping.Wrap; t.UseLayoutRounding = false; }
         if (clamp > 1) t.MaxHeight = clamp * (line > 0 ? line : size * 1.25) + 1;
         return t;
+    }
+
+    /// <summary>Un testo che si ferma a <paramref name="clamp"/> righe; se è più lungo, "Altro" lo apre tutto.</summary>
+    public static StackPanel Long(string text, double size, Brush color, double line, int clamp, Thickness margin)
+    {
+        var t = T(text, size, null, color, line, clamp);
+        var (max, open) = (t.MaxHeight, false);
+        var word = T("Altro", size, FontWeights.Medium, Accent, line);
+        Tap more = null!;
+        more = new Tap(() =>
+        {
+            open = !open;
+            t.MaxHeight = open ? double.PositiveInfinity : max;
+            word.Text = open ? "Meno" : "Altro";
+            AutomationProperties.SetName(more, word.Text);
+        }, "Altro") { Child = word, Padding = new Thickness(0, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+        t.SizeChanged += (_, e) =>
+        {
+            if (!e.WidthChanged) return;
+            var whole = T(text, size, null, null, line, 0);
+            whole.FontFamily = t.FontFamily;
+            whole.Measure(new Size(t.ActualWidth, double.PositiveInfinity));
+            more.Visibility = whole.DesiredSize.Height > max ? Visibility.Visible : Visibility.Collapsed;
+        };
+        return new StackPanel { Margin = margin, Children = { t, more } };
     }
 
     public static TextBlock Big(string text, double size, int clamp = 3) => new()

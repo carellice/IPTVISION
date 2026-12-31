@@ -526,7 +526,7 @@ internal sealed class PlayerOverlay : Grid
                     var c = Nx.Column(hd);
                     if (on)
                     {
-                        var text = Nx.T(string.IsNullOrWhiteSpace(e.Plot) ? e.DurationText : e.Plot, 21, line: 25, clamp: 6);
+                        var text = Nx.T(string.IsNullOrWhiteSpace(e.Plot) ? e.DurationText : e.Plot, 21, line: 25, clamp: 0);
                         FrameworkElement over = playing ? new Border { Background = Nx.B("#99000000"), Child = new TextBlock { Text = "In riproduzione", FontSize = 21, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } } : BigPlay();
                         var bd = Body(e, over, text);
                         bd.Margin = new Thickness(0, 17, 0, 0);

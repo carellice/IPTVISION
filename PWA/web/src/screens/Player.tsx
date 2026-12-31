@@ -397,7 +397,7 @@ function EpisodeList({ close }: { close: () => void }) {
               return (
                 <button type="button" key={e.id} className={'it ep' + (on ? ' on' : '')} aria-expanded={on} onClick={() => { if (!on) { setOpen(e.id); return } if (!playing) playEpisode(p.series, e, p.episodes); close() }}>
                   <div className="hd"><b className="n">{e.number}</b><b className="tt">{episodeTitle(e)}</b><Line v={progress(`e:${e.id}`)} /></div>
-                  {on && <div className="bd"><div className="im"><Pic src={e.image || scene} />{playing ? <em>In riproduzione</em> : <Glyph name="play_arrow" />}</div><p>{e.plot || episodeDuration(e)}</p></div>}
+                  {on && <div className="bd"><div className="im"><Pic src={e.image || scene} />{playing ? <em>In riproduzione</em> : <Glyph name="play_arrow" />}</div><p style={{ WebkitLineClamp: 'unset' }}>{e.plot || episodeDuration(e)}</p></div>}
                 </button>
               )
             })}

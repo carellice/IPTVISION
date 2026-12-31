@@ -234,6 +234,7 @@ html[data-skin='netflix'] * { scrollbar-color: var(--surfacePressed) transparent
 .nx-ep:hover .th svg { opacity: 1; }
 .nx-ep .tx { flex: 1; min-width: 0; padding: 0 0 0 16px; } .nx-ep .tx > div { display: flex; justify-content: space-between; gap: 16px; font-weight: 500; }
 .nx-ep .tx p { margin: 6px 0 0; font-size: 14px; line-height: 20px; color: #d6ccb6; font-weight: 400; }
+.nx-long { display: inline-block; padding: 4px 12px 4px 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--accent); cursor: pointer; }
 .nx-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0 48px; }
 .nx-sim { border-radius: 4px; overflow: hidden; background: var(--surfaceHover); cursor: pointer; } .nx-sim .nx-card { border-radius: 0; }
 .nx-sim > div:last-child { padding: 16px; } .nx-sim .row { display: flex; align-items: center; justify-content: space-between; min-height: 38px; }
@@ -249,7 +250,7 @@ html[data-skin='netflix'] * { scrollbar-color: var(--surfacePressed) transparent
   .nx-close { top: calc(12px + env(safe-area-inset-top)); }
   .nx-info { grid-template-columns: 1fr; gap: 0; padding: 12px 16px 0; } .nx-info p { font-size: 15px; line-height: 21px; margin: 12px 0; }
   .nx-detail h3 { margin: 28px 16px 12px; font-size: 18px; line-height: 24px; } .nx-detail .eph { margin: 28px 16px 8px; } .nx-hint { margin: 0 16px 8px; }
-  .nx-ep { width: 100%; margin: 0; padding: 12px 16px !important; flex-wrap: wrap; border: 0 !important; min-height: 0; } .nx-ep .n { display: none; } .nx-ep .tx { padding-left: 12px; } .nx-ep .tx p { display: none; }
+  .nx-ep { width: 100%; margin: 0; padding: 12px 16px !important; flex-wrap: wrap; border: 0 !important; min-height: 0; } .nx-ep .n { display: none; } .nx-ep .tx { padding-left: 12px; } .nx-ep .tx p { font-size: 13px; line-height: 18px; }
   .nx-more { gap: 8px; padding: 0 16px; } .nx-sim > div:last-child { display: none; } .nx-sim .nx-card { aspect-ratio: 2 / 3; } .nx-expand { margin: 0 16px 24px; }
 }
 

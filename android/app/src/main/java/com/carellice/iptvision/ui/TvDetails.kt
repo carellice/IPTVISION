@@ -104,19 +104,19 @@ private fun TvMovie(vm: AppViewModel, front: Front, m: Movie, active: Boolean) {
     TvPlate(
         vm, front, active, tm, m.name, m.poster,
         meta = listOf("Film", info?.year ?: m.year ?: tm?.year, info?.duration, m.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) }), tech = info?.tech?.resolution,
-        head = null, plot = info?.plot?.ifBlank { null } ?: tm?.overview, cast = info?.cast,
+        head = null, plot = TextHelpers.fullPlot(info?.plot, tm?.overview), cast = info?.cast,
         progress = if (at > 0 && p > 0f) p to "Ancora " + minutesText(((at / p - at) / 60000).toInt()) else null,
         acts = listOfNotNull(
             Act(if (at > 0) "Riprendi" else "Riproduci", Icons.Default.PlayArrow) { vm.playMovie(m) },
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playMovie(m, fromStart = true) } else null,
+            Act("Trama completa e altre info", Icons.Outlined.Info, "info"),
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
             vm.inMyList(m).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(m) }.takeIf { m.jellyfin == null }) { vm.toggleMyList(m) } },
             stateAct(vm, AppViewModel.MarkPick(m)),
             if (at > 0) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeMovieFromContinue(Entry(m, vm.movies?.items?.filter { it.variantKey == m.variantKey } ?: listOf(m))) } else null,
-            Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
         sides = mapOf("more" to similarSide(vm, more)),
-        facts = listOf("Trama" to (info?.plot?.ifBlank { null } ?: tm?.overview), "Regia" to info?.director, "Cast" to info?.cast, "Generi" to info?.genre, "Categoria" to vm.categoryOf(m), "File" to info?.tech?.let { t -> (listOfNotNull(t.resolution) + t.details).joinToString("  ·  ") }),
+        facts = listOf("Trama" to TextHelpers.fullPlot(info?.plot, tm?.overview), "Regia" to info?.director, "Cast" to info?.cast, "Generi" to info?.genre, "Categoria" to vm.categoryOf(m), "File" to info?.tech?.let { t -> (listOfNotNull(t.resolution) + t.details).joinToString("  ·  ") }),
     )
 }
 
@@ -136,18 +136,18 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
         vm, front, active, tm, s.name, s.cover,
         meta = listOf("Serie", info?.year ?: s.year ?: tm?.year, count, s.rating.takeIf { it > 0 }?.let { "★ %.1f".format(it) }), tech = null,
         head = next?.takeIf { at > 0 || it !== eps.first() }?.let { "S${it.season}: E${it.number} \"${it.displayTitle}\"" },
-        plot = next?.takeIf { at > 0 }?.plot?.ifBlank { null } ?: info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview, cast = info?.cast,
+        plot = next?.takeIf { at > 0 }?.plot?.ifBlank { null } ?: TextHelpers.fullPlot(info?.plot, s.plot, tm?.overview), cast = info?.cast,
         progress = if (at > 0 && p > 0f) p to "Ancora " + minutesText(((at / p - at) / 60000).toInt()) else null,
         acts = listOfNotNull(
             if (next != null) Act(if (at > 0) "Riprendi" else "Riproduci ${TextHelpers.seasonName(next.season)}: Ep. ${next.number}", Icons.Default.PlayArrow) { vm.playEpisode(s, next, eps) }
             else Act(if (vm.seriesInfoLoading) "Carico gli episodi…" else "Episodi non disponibili", Icons.Default.PlayArrow),
             if (at > 0) Act("Riproduci dall'inizio", Icons.Default.Replay) { vm.playEpisode(s, next!!, eps, fromStart = true) } else null,
             if (eps.isNotEmpty()) Act("Episodi e altro", Icons.AutoMirrored.Outlined.PlaylistPlay, "eps") else null,
+            Act("Trama completa e altre info", Icons.Outlined.Info, "info"),
             Act("Altri contenuti simili", Icons.Outlined.VideoLibrary, "more"),
             vm.inMyList(s).let { Act(if (it) "Rimuovi da La mia lista" else "Aggiungi a La mia lista", null, mark = it, hold = { vm.choosePlaylists(s) }.takeIf { s.jellyfin == null }) { vm.toggleMyList(s) } },
             stateAct(vm, AppViewModel.MarkPick(s)),
             if (vm.toContinue(s)) Act("Rimuovi da Continua a guardare", Icons.Default.Close) { vm.removeSeriesFromContinue(Entry(s, vm.series?.items?.filter { it.variantKey == s.variantKey } ?: listOf(s))) } else null,
-            Act("Crediti artistici e altre info", Icons.Outlined.Info, "info"),
         ),
         sides = mapOf(
             "eps" to Side(seasons.map { (n, l) -> TextHelpers.seasonName(n) to "${l.size} episodi" },
@@ -155,7 +155,7 @@ private fun TvSeries(vm: AppViewModel, front: Front, s: Series, active: Boolean)
                 empty = "Nessun episodio.", hold = { vm.markPick = AppViewModel.MarkPick(s, it as Episode) }, items = { seasons.getOrNull(it)?.second.orEmpty() }) { vm.playEpisode(s, it as Episode, eps) },
             "more" to similarSide(vm, more),
         ),
-        facts = listOf("Trama" to (info?.plot?.ifBlank { null } ?: s.plot?.ifBlank { null } ?: tm?.overview), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)),
+        facts = listOf("Trama" to TextHelpers.fullPlot(info?.plot, s.plot, tm?.overview), "Cast" to info?.cast, "Generi" to (info?.genre ?: s.genre), "Categoria" to vm.categoryOf(s)),
     )
 }
 
@@ -280,14 +280,19 @@ private fun SidePage(vm: AppViewModel, front: Front, on: Boolean, side: Side, tm
     val items = side.items(g)
     val i = at.coerceIn(0, items.lastIndex.coerceAtLeast(0))
     val there = right && items.isNotEmpty()
+    // ▶ su un episodio o un programma apre la sua trama intera al posto dell'elenco; ▲▼ passano alle altre.
+    var reading by rememberSaveable { mutableStateOf(false) }
+    val o = items.getOrNull(i)
+    val text = (when (o) { is Episode -> o.plot; is Programme -> o.description; else -> null })?.ifBlank { null }.takeIf { there }
+    val read = reading && text != null
     fun season(n: Int) { if (n in side.groups.indices && n != g) { group = n; at = 0 } }
     SideEffect {
         if (on) front.pad = Pad(
             key = { k ->
                 when (k) {
-                    Key.Back -> { close(); true }
-                    Key.DirectionLeft -> { right = false; true }
-                    Key.DirectionRight -> { right = true; true }
+                    Key.Back -> { if (read) reading = false else close(); true }
+                    Key.DirectionLeft -> { if (read) reading = false else right = false; true }
+                    Key.DirectionRight -> { reading = text != null; right = true; true }
                     Key.DirectionDown -> { if (there) at = (i + 1).coerceAtMost(items.lastIndex) else season(g + 1); true }
                     Key.DirectionUp -> { if (there) at = (i - 1).coerceAtLeast(0) else season(g - 1); true }
                     else -> false
@@ -309,8 +314,13 @@ private fun SidePage(vm: AppViewModel, front: Front, on: Boolean, side: Side, tm
             }
         }
         NxText(side.groups.getOrNull(g)?.first ?: "", 16, 600, modifier = Modifier.offset(388.dp, 38.dp))
-        if (side.hold != null && items.isNotEmpty()) Box(Modifier.offset(388.dp, 41.dp).width(530.dp), Alignment.CenterEnd) { NxText("Tieni premuto OK per segnare l'episodio", 12, color = C.Text2) }
+        val hint = listOfNotNull("Tieni premuto OK per segnare l'episodio".takeIf { side.hold != null && items.isNotEmpty() }, if (read) "◀ elenco" else "▶ trama completa".takeIf { text != null })
+        if (hint.isNotEmpty()) Box(Modifier.offset(388.dp, 41.dp).width(530.dp), Alignment.CenterEnd) { NxText(hint.joinToString("  ·  "), 12, color = C.Text2) }
         if (items.isEmpty()) NxText(side.empty, 14, color = C.Text2, modifier = Modifier.offset(388.dp, 76.dp))
+        else if (read) Column(Modifier.offset(388.dp, 76.dp).width(530.dp)) {
+            NxText(if (o is Episode) "${o.number}. ${o.displayTitle}" else (o as Programme).title, 16, 700, lines = 2)
+            Whole(text!!, Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        }
         else key(g) { SideList(items, i, there, side.pitch) { SideCell(vm, it, tm) } }
     }
 }
@@ -369,6 +379,10 @@ private fun SideCell(vm: AppViewModel, o: Any, tm: Tmdb.Card?) {
     }
 }
 
+// shortcut: oltre i duemila caratteri circa il testo si taglia, se capita serve farlo scorrere.
+@Composable
+private fun Whole(text: String, modifier: Modifier = Modifier) = if (text.length > 1100) NxText(text, 12, 500, lines = 24, modifier = modifier, lineHeight = 1.4f) else NxText(text, 15, 500, lines = 18, modifier = modifier, lineHeight = 1.45f)
+
 /** Crediti e dettagli: a sinistra le voci, a destra il testo intero. */
 @Composable
 private fun InfoPage(front: Front, on: Boolean, logo: @Composable () -> Unit, facts: List<Pair<String, String?>>, close: () -> Unit) {
@@ -390,7 +404,7 @@ private fun InfoPage(front: Front, on: Boolean, logo: @Composable () -> Unit, fa
                 // Cast e generi uno sotto l'altro, su due colonne.
                 val names = if (k == "Cast" || k == "Generi" || k == "Regia") v!!.split(',').map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
                 if (names.size > 1) Row { names.take(28).let { l -> l.chunked((l.size + 1) / 2) }.forEach { c -> Column(Modifier.weight(1f), Arrangement.spacedBy(9.dp)) { c.forEach { NxText(it, 14, 500) } } } }
-                else NxText(v!!, 15, 500, lines = 18, lineHeight = 1.45f)
+                else Whole(v!!)
             }
         }
     }
