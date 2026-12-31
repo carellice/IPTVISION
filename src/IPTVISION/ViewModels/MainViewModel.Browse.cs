@@ -9,7 +9,8 @@ public enum ListSort { Default, Number, NameAsc, NameDesc, Recent, Year, Rating 
 
 public sealed record SortOption(ListSort Value, string Label);
 
-public enum SearchScope { All, Channels, Movies, Series }
+/// <summary>Visti c'è solo in modalità TV: le pagine del desktop hanno la loro casella.</summary>
+public enum SearchScope { All, Channels, Movies, Series, Seen }
 
 /// <summary>Una riga della vista a griglia del pannello (si virtualizzano le righe, non i riquadri).</summary>
 public sealed record GridRow(IReadOnlyList<object> Items, int Columns);

@@ -6,6 +6,8 @@ import type { Episode, Op, PositionEntry } from './model.ts'
 export type Positions = {
   positions: Record<string, PositionEntry>
   watched: Set<string>
+  /** When a film was watched, ms. */
+  watchedAt?: Record<string, number>
   lastEpisode: Record<string, { id: string; u: number }>
 }
 

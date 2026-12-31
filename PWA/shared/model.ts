@@ -103,6 +103,8 @@ export type UserState = {
   favorites: number[]
   positions: Record<string, PositionEntry>
   watched: string[]
+  /** When each film was watched, ms; not there for those watched before it was kept. Absent on servers before 2.57. */
+  watchedAt?: Record<string, number>
   lastEpisode: Record<string, { id: string; u: number }>
   /** "La mia lista": films ("m:{id}") and series ("s:{id}") with when they were added. */
   myList: Record<string, number>

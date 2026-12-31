@@ -100,6 +100,8 @@ import com.carellice.iptvision.data.Channel
 import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 import com.carellice.iptvision.data.isJellyfin
+import com.carellice.iptvision.data.matching
+import com.carellice.iptvision.data.seenGroups
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -168,7 +170,7 @@ private class Tab(val section: Section, val label: String)
 /** Jellyfin c'è solo se è collegato. */
 private fun tabsOf(vm: AppViewModel) = listOfNotNull(
     Tab(Section.Search, "Cerca"), Tab(Section.Discover, "Home"), Tab(Section.Series, "Serie"), Tab(Section.Movies, "Film"),
-    Tab(Section.Live, "Canali"), Tab(Section.Categories, "Categorie"), if (vm.jellyfin != null) Tab(Section.Jellyfin, "Jellyfin") else null, Tab(Section.MyList, "Il mio D Vision"),
+    Tab(Section.Live, "Canali"), Tab(Section.Categories, "Categorie"), if (vm.jellyfin != null) Tab(Section.Jellyfin, "Jellyfin") else null, Tab(Section.Seen, "Visti"), Tab(Section.MyList, "Il mio D Vision"),
 )
 
 @Composable
@@ -272,6 +274,7 @@ private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: Strin
         open.startsWith("l:") -> TvChannelGrid(vm, front, open.drop(2), active, away)
         else -> TvTitleGrid(vm, front, open.startsWith("m:"), open.drop(2), active, away)
     }
+    Section.Seen -> SeenShelves(vm, front, active, away)
     Section.MyList, Section.Downloads -> MyShelves(vm, front, active, away)
     Section.Jellyfin -> TvJellyfin(vm, front, open, active, away)
     Section.Settings -> TvSettings(vm, front, active, away)
@@ -412,14 +415,25 @@ private fun MyShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boo
     } else TvShelves(vm, front, Section.MyList.name, false, null, shelves, active, away, loading)
 }
 
+/** Film e serie visti fino in fondo: una riga per mese. Dal pulsante in alto si cercano con la tastiera di "Cerca". */
+@Composable
+private fun SeenShelves(vm: AppViewModel, front: Front, active: Boolean, away: Boolean) {
+    val shelves = remember(vm.movies, vm.series, vm.positionsVersion) { seenGroups(vm.seenTitles()).map { (name, l) -> Shelf(name, name) { l } } }
+    val loading = vm.movies == null && vm.series == null
+    if (shelves.isEmpty() && !loading) {
+        SideEffect { if (active) front.pad = Pad({ false }, {}) }
+        Empty("Qui restano i film e le serie che hai finito di guardare, mese per mese.")
+    } else TvShelves(vm, front, Section.Seen.name, false, null, shelves, active, away, loading, onSearch = { vm.section = Section.Search; vm.setQuery(""); vm.changeScope(SearchScope.Seen) })
+}
+
 /**
  * Righe sovrapposte a passo fisso: ▲▼ spostano la pagina, ◀▶ la riga, il riquadro resta fermo.
- * Con [big] la prima posizione è del titolo grande.
+ * Con [big] la prima posizione è del titolo grande; con [onSearch] sopra la prima riga c'è "Cerca tra i visti".
  */
 @Composable
 internal fun TvShelves(
     vm: AppViewModel, front: Front, page: String, big: Boolean, hero: Any?, shelves: List<Shelf>, active: Boolean, away: Boolean, loading: Boolean,
-    tags: (Title) -> List<String> = { emptyList() },
+    onSearch: (() -> Unit)? = null, tags: (Title) -> List<String> = { emptyList() },
 ) {
     val first = if (big) 1 else 0
     var version by remember { mutableIntStateOf(0) } // TvMemory non è osservabile
@@ -427,6 +441,7 @@ internal fun TvShelves(
     val row = TvMemory.row[page]?.let { id -> shelves.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }?.plus(first) ?: 0
     val shelf = shelves.getOrNull(row - first)
     var info by remember { mutableStateOf(false) } // pulsante del titolo grande
+    var finding by remember { mutableStateOf(false) } // pulsante della ricerca
     fun colOf(s: Shelf) = (TvMemory.col["$page|${s.id}"] ?: 0).coerceIn(0, (s.items.size - 1).coerceAtLeast(0))
     val item = shelf?.items?.getOrNull(colOf(shelf))
     fun move(to: Int) { val s = shelves.getOrNull(to - first); if (s != null) TvMemory.row[page] = s.id else TvMemory.row.remove(page); version++ }
@@ -434,9 +449,10 @@ internal fun TvShelves(
     SideEffect {
         if (active) front.pad = Pad(
             key = { k ->
-                when (k) {
+                if (finding) { finding = false; k != Key.DirectionUp && k != Key.Back }
+                else when (k) {
                     Key.DirectionDown -> { if (row < shelves.lastIndex + first) move(row + 1); true }
-                    Key.DirectionUp -> if (row > 0) { move(row - 1); true } else false
+                    Key.DirectionUp -> if (row > 0) { move(row - 1); true } else { finding = onSearch != null; finding }
                     Key.Back -> { if (row > 0) move(0); false }
                     Key.DirectionLeft, Key.DirectionRight -> {
                         val d = if (k == Key.DirectionRight) 1 else -1
@@ -448,7 +464,8 @@ internal fun TvShelves(
                 }
             },
             ok = {
-                if (shelf != null) open(item)
+                if (finding) onSearch?.invoke()
+                else if (shelf != null) open(item)
                 else if (hero is Title) { if (info) vm.openTitle(hero) else vm.playNow(hero) }
                 else if (hero is Channel) { val l = vm.channelsFor(hero.categoryId ?: ALL_ID); if (info) vm.push(Screen.ChannelDetail(hero, l)) else vm.playChannel(hero, l) }
             },
@@ -473,14 +490,15 @@ internal fun TvShelves(
                         // Quello che sale sotto la barra svanisce; la riga che spunta in basso è un poco più spenta.
                         .graphicsLayer { val d = r - pos.value; alpha = if (d < 0) (1f + d * 2.2f).coerceIn(0f, 1f) else 1f - 0.25f * d.coerceAtMost(1f) },
                 ) {
-                    if (s == null) TvHero(vm, hero, away, info, tags) else ShelfRow(vm, s, colOf(s), r == row, r == row && !away, tags)
+                    if (s == null) TvHero(vm, hero, away, info, tags) else ShelfRow(vm, s, colOf(s), r == row, r == row && !away && !finding, tags)
                 }
             }
         }
+        if (onSearch != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 57.dp, end = Tv.Edge)) { TopPill("Cerca tra i visti", finding && !away) }
         if (loading) Row(Modifier.offset(Tv.Edge, 488.dp), Arrangement.spacedBy(Tv.Gap)) { repeat(6) { Box(Modifier.width(Tv.Poster).height(90.dp).clip(RoundedCornerShape(5.dp)).shimmer()) } }
         LoadingBadge(vm, null)
         // Chi usa TalkBack sente dove si trova.
-        val said = when (item) { is Title -> item.name; is Channel -> item.name; is SeeAll -> "Vedi tutto"; else -> (hero as? Title)?.name ?: (hero as? Channel)?.name }
+        val said = if (finding) "Cerca tra i visti" else when (item) { is Title -> item.name; is Channel -> item.name; is SeeAll -> "Vedi tutto"; else -> (hero as? Title)?.name ?: (hero as? Channel)?.name }
         if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = listOfNotNull(shelf?.title, said).joinToString(": "); liveRegion = LiveRegionMode.Polite })
     }
 }
@@ -804,8 +822,9 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
     val scope = vm.searchScope
     val results = remember(asked, scope, vm.live, vm.movies, vm.series) { vm.search(asked, scope) }
     val jellyfin = rememberJellyfin(vm, q, scope)
-    val list: List<Any> = remember(results, jellyfin, asked, scope, cat.charts, cat.recent, vm.live) {
-        if (asked.isBlank()) when (scope) {
+    val list: List<Any> = remember(results, jellyfin, asked, scope, cat.charts, cat.recent, vm.live, vm.positionsVersion) {
+        if (scope == SearchScope.Seen) vm.seenTitles().matching(asked).sortedBy { it.name }.map { it.title }
+        else if (asked.isBlank()) when (scope) {
             SearchScope.Channels -> vm.channelsFor(ALL_ID).take(40)
             else -> (cat.charts.flatMap { it.second } + cat.recent).distinctBy { it.key }.filter { scope == SearchScope.All || (it.kind == Tmdb.Kind.Movie) == (scope == SearchScope.Movies) }.take(40)
         }
@@ -889,11 +908,11 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
             }
         }
         Row(Modifier.offset(286.dp, 58.dp).width(330.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (q.isEmpty()) NxText("Ricerche suggerite", 18, 500) else { Icon(Icons.Outlined.Search, null, tint = C.Text, modifier = Modifier.size(17.dp)); HSpace(9.dp); NxText(q, 18, 500) }
+            if (q.isEmpty()) NxText(if (scope == SearchScope.Seen) "I tuoi titoli visti" else "Ricerche suggerite", 18, 500) else { Icon(Icons.Outlined.Search, null, tint = C.Text, modifier = Modifier.size(17.dp)); HSpace(9.dp); NxText(q, 18, 500) }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 57.dp, end = Tv.Edge), Arrangement.spacedBy(6.dp)) { SearchScope.entries.forEachIndexed { i, s -> TopPill(s.label, zone == 3 && i == sc && !away, s == scope) } }
         if (q != asked || vm.moviesLoading || vm.seriesLoading) CircularProgressIndicator(Modifier.offset(590.dp, 270.dp).size(30.dp), color = C.Accent, strokeWidth = 3.dp)
-        else if (list.isEmpty()) NxText("Nessun risultato per \"$q\".", 15, color = C.Text2, modifier = Modifier.offset(286.dp, 100.dp))
+        else if (list.isEmpty()) NxText(if (q.isBlank()) "Nessun titolo." else "Nessun risultato per \"$q\".", 15, color = C.Text2, modifier = Modifier.offset(286.dp, 100.dp))
         if (q == asked) key(asked, scope) {
             TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) {
                 PosterFace(vm, it, named = true)

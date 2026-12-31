@@ -29,6 +29,8 @@ public sealed class PositionStore
     {
         public Dictionary<string, Entry> Positions { get; set; } = [];
         public HashSet<string> Watched { get; set; } = [];
+        /// <summary>Quando si è visto un film: per le serie c'è LastEpisode. Chi era già visto prima di questo non ce l'ha.</summary>
+        public Dictionary<string, DateTimeOffset> WatchedAt { get; set; } = [];
         public Dictionary<int, LastEpisodeEntry> LastEpisode { get; set; } = [];
         /// <summary>La "Mia lista": film ("m:") e serie ("s:") con il momento in cui sono stati aggiunti.</summary>
         public Dictionary<string, DateTimeOffset> MyList { get; set; } = [];
@@ -97,6 +99,9 @@ public sealed class PositionStore
 
     public bool IsWatched(string key) => Other(key)?.IsWatched(key) ?? _data.Watched.Contains(key);
 
+    /// <summary>Quando si è visto il film (null se non si sa).</summary>
+    public DateTimeOffset? GetWatchedAt(string key) => _data.Watched.Contains(key) && _data.WatchedAt.TryGetValue(key, out var at) ? at : null;
+
     public DateTimeOffset? GetUpdatedAt(string key) => Other(key) is { } o ? o.GetUpdatedAt(key) : _data.Positions.TryGetValue(key, out var e) ? e.UpdatedAt : null;
 
     /// <summary>Aggiorna la posizione. Restituisce true se il contenuto risulta finito: dai titoli di coda in poi.</summary>
@@ -122,7 +127,7 @@ public sealed class PositionStore
         if (Other(key) is { } o) { o.MarkWatched(key); return; }
         _data.Positions.Remove(key);
         // Jellyfin segna una visione ogni volta che glielo si dice: una basta.
-        if (_data.Watched.Add(key)) _dirty = true; else if (_file == null) return;
+        if (_data.Watched.Add(key)) { _dirty = true; if (key.StartsWith("m:")) _data.WatchedAt[key] = DateTimeOffset.Now; } else if (_file == null) return;
         Changed?.Invoke(new JsonObject { ["op"] = "watched", ["key"] = key });
     }
 
@@ -242,11 +247,12 @@ public sealed class PositionStore
         var last = new JsonObject();
         foreach (var (k, e) in _data.LastEpisode)
             last[k.ToString()] = new JsonObject { ["id"] = e.EpisodeId, ["u"] = e.UpdatedAt.ToUnixTimeMilliseconds() };
-        static JsonObject Times(Dictionary<string, DateTimeOffset> items) => new(items.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)i.Value.ToUnixTimeMilliseconds())));
+        static JsonObject Times(IEnumerable<KeyValuePair<string, DateTimeOffset>> items) => new(items.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)i.Value.ToUnixTimeMilliseconds())));
         return new JsonObject
         {
             ["positions"] = positions,
             ["watched"] = new JsonArray(_data.Watched.Select(w => (JsonNode)w).ToArray()),
+            ["watchedAt"] = Times(_data.WatchedAt.Where(w => _data.Watched.Contains(w.Key))),
             ["lastEpisode"] = last,
             ["myList"] = Times(_data.MyList),
             ["playlists"] = new JsonObject(_data.Playlists.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)new JsonObject { ["name"] = p.Value.Name, ["u"] = p.Value.CreatedAt.ToUnixTimeMilliseconds(), ["items"] = Times(p.Value.Items) }))),
@@ -269,6 +275,8 @@ public sealed class PositionStore
                     data.LastEpisode[id] = new LastEpisodeEntry(ep, DateTimeOffset.FromUnixTimeMilliseconds((long?)e["u"] ?? 0));
         static Dictionary<string, DateTimeOffset> Times(JsonNode? n) => (n as JsonObject)?.ToDictionary(i => i.Key, i => DateTimeOffset.FromUnixTimeMilliseconds((long?)i.Value ?? 0)) ?? [];
         data.MyList = Times(o["myList"]);
+        // Un server di casa di prima non le manda: restano le date che ci sono.
+        data.WatchedAt = o["watchedAt"] is { } at ? Times(at) : _data.WatchedAt;
         // Un server di casa di prima delle playlist non le manda: restano quelle che ci sono.
         data.Playlists = (o["playlists"] as JsonObject)?.ToDictionary(p => p.Key, p => new Playlist((string?)p.Value!["name"] ?? "", DateTimeOffset.FromUnixTimeMilliseconds((long?)p.Value["u"] ?? 0), Times(p.Value["items"]))) ?? _data.Playlists;
         _data = data;

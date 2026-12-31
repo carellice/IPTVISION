@@ -40,10 +40,13 @@ internal sealed class TvShelves : TvPage
     private HashSet<string> _fresh = [];
     private List<string> _rank = [];
     private bool _info;
+    /// <summary>"Cerca tra i visti", sopra la prima riga.</summary>
+    private Choice? _find;
+    private bool _finding;
 
     public TvShelves(TvView v, Section s) : base(v)
     {
-        (_s, _key, _first) = (s, s.ToString(), s == Section.MyList ? 0 : 1);
+        (_s, _key, _first) = (s, s.ToString(), s is Section.MyList or Section.Seen ? 0 : 1);
         _pos = new Spring(0, Place);
         Refresh();
     }
@@ -57,6 +60,7 @@ internal sealed class TvShelves : TvPage
         switch (_s)
         {
             case Section.Live: Live(ref loading, ref empty); break;
+            case Section.Seen: Past(ref loading, ref empty); break;
             case Section.MyList: Mine(ref loading, ref empty); break;
             case Section.Jellyfin: Library(ref loading, ref empty); break;
             default: Titles(ref loading, ref empty); break;
@@ -75,6 +79,16 @@ internal sealed class TvShelves : TvPage
             t.TextAlignment = TextAlignment.Center;
             Children.Add(t.At((Tv.W - 520) / 2, Tv.H / 2 - 20));
         }
+        _find = null;
+        if (_s == Section.Seen && _shelves.Count > 0)
+        {
+            _find = Choice.Pill("Cerca tra i visti", "search", 27, 12).Tap(V.SearchSeen);
+            _find.HorizontalAlignment = HorizontalAlignment.Right;
+            var top = new Grid { Width = 300, Children = { _find } }.At(Tv.W - Tv.Edge - 300, 57);
+            SetZIndex(top, 1);
+            Children.Add(top);
+        }
+        else _finding = false;
         _pos.Go(Row, jump: true);
         Sync();
     }
@@ -142,6 +156,14 @@ internal sealed class TvShelves : TvPage
         _shelves.Add(new Shelf("all", "Tutti i canali", () => Vm.ChannelsOf(null).Take(40).ToList(), () => V.OpenCategory(LibraryMode.Live, CategoryItem.AllId)));
         foreach (var c in cats[false]) Category(c);
         void Category(Category c) => _shelves.Add(new Shelf(c.Id, c.Name, () => Vm.ChannelsOf(c.Id).Take(40).ToList(), () => V.OpenCategory(LibraryMode.Live, c.Id)));
+    }
+
+    private void Past(ref bool loading, ref string? empty)
+    {
+        _shelves = SeenTitles.Groups(Vm.SeenTitles()).Select(g => new Shelf(g.Name, g.Name, () => g.Titles)).ToList();
+        if (_shelves.Count > 0) return;
+        loading = !Vm.HasMovies && !Vm.HasSeries && (Vm.MoviesLoading || Vm.SeriesLoading);
+        if (!loading) empty = "Qui restano i film e le serie che hai finito di guardare, mese per mese.";
     }
 
     private void Mine(ref bool loading, ref string? empty)
@@ -246,12 +268,13 @@ internal sealed class TvShelves : TvPage
                 _rows[r] = e;
                 Children.Add(e);
             }
-            if (e is ShelfRow sr) sr.Set(ColOf(At(r)!), r == row, r == row && Active);
+            if (e is ShelfRow sr) sr.Set(ColOf(At(r)!), r == row, r == row && Active && !_finding);
             else ((TvHero)e).Set(Active, _info);
         }
+        _find?.Set(Active && _finding);
         _pos.Go(row);
         Place();
-        if (Active) V.Say(At(row) is { } on ? $"{on.Title}: {Tv.NameOf(on.Items.ElementAtOrDefault(ColOf(on)))}" : Tv.NameOf(_hero));
+        if (Active) V.Say(_finding ? "Cerca tra i visti" : At(row) is { } on ? $"{on.Title}: {Tv.NameOf(on.Items.ElementAtOrDefault(ColOf(on)))}" : Tv.NameOf(_hero));
     }
 
     private void Place()
@@ -270,6 +293,7 @@ internal sealed class TvShelves : TvPage
     {
         var same = row == Row && col == ColOf(At(row)!);
         Tv.Col[$"{_key}|{At(row)!.Id}"] = col;
+        _finding = false;
         Move(row);
         if (same) Ok();
     }
@@ -277,10 +301,17 @@ internal sealed class TvShelves : TvPage
     public override bool Press(Key k)
     {
         var row = Row;
+        if (_finding)
+        {
+            _finding = false;
+            Sync();
+            return k is not (Key.Up or Key.Escape);
+        }
         switch (k)
         {
             case Key.Down: if (row < Last) Move(row + 1); return true;
-            case Key.Up: if (row == 0) return false; Move(row - 1); return true;
+            case Key.Up when row == 0: _finding = _find != null; Sync(); return _finding;
+            case Key.Up: Move(row - 1); return true;
             case Key.Escape: if (row > 0) Move(0); return false;
             default:
                 var d = k == Key.Right ? 1 : -1;
@@ -293,6 +324,7 @@ internal sealed class TvShelves : TvPage
 
     public override void Ok()
     {
+        if (_finding) { V.SearchSeen(); return; }
         if (At(Row) is not { } s)
         {
             if (_s == Section.Jellyfin && _hero == null) { Vm.Jellyfin?.Refresh(again: true); return; }
@@ -812,7 +844,7 @@ internal sealed class TvSearch : TvPage
     private TvColumn? _tipList;
     private TvGrid? _grid;
     private int _zone, _kr = 1, _kc, _tip; // zona 0: tasti (riga 0: spazio, cancella, voce), 1: suggerimenti, 2: risultati, 3: cosa cercare
-    private static readonly (SearchScope Scope, string Name)[] Scopes = [(SearchScope.All, "Tutto"), (SearchScope.Channels, "Canali"), (SearchScope.Movies, "Film"), (SearchScope.Series, "Serie")];
+    private static readonly (SearchScope Scope, string Name)[] Scopes = [(SearchScope.All, "Tutto"), (SearchScope.Channels, "Canali"), (SearchScope.Movies, "Film"), (SearchScope.Series, "Serie"), (SearchScope.Seen, "Visti")];
     private readonly List<Choice> _scopes = [];
     private int _sc;
 
@@ -863,7 +895,7 @@ internal sealed class TvSearch : TvPage
     private string Memory => $"search|{Vm.SearchScope}|{Asked}";
 
     private TextBlock? _head;
-    private void Head() { if (_head != null) _head.Text = _box.Text.Length == 0 ? "Ricerche suggerite" : _box.Text; }
+    private void Head() { if (_head != null) _head.Text = _box.Text.Length > 0 ? _box.Text : Vm.SearchScope == SearchScope.Seen ? "I tuoi titoli visti" : "Ricerche suggerite"; }
 
     public override void Refresh()
     {
@@ -892,6 +924,7 @@ internal sealed class TvSearch : TvPage
             _tips = [.. hits.Select(h => h.Item).OfType<CategoryHit>().Select(c => (c.Name, (Action)(() => V.OpenCategory(c.Mode, c.Id)))),
                 .. channels.Take(12).Select(c => (c.Name, (Action)(() => Write(c.Name))))];
         }
+        if (Vm.SearchScope == SearchScope.Seen) _list = Vm.SeenTitles().Matching(Asked).OrderBy(s => s.Name, StringComparer.Ordinal).Select(s => s.Title).ToList();
         _tip = 0;
         if (_zone == 1 && _tips.Count == 0 || _zone == 2 && _list.Count == 0) _zone = 0;
 
@@ -906,14 +939,14 @@ internal sealed class TvSearch : TvPage
         _scopes.AddRange(Scopes.Select((s, i) => Choice.Pill(s.Name, s.Scope == Vm.SearchScope ? "check" : null, 27, 12).Tap(() => { (_zone, _sc) = (3, i); Ok(); })));
         var scopes = Nx.Row(6, [.. _scopes]);
         scopes.HorizontalAlignment = HorizontalAlignment.Right;
-        _right.Children.Add(new Grid { Width = 300, Children = { scopes } }.At(Tv.W - Tv.Edge - 300, 57));
+        _right.Children.Add(new Grid { Width = 380, Children = { scopes } }.At(Tv.W - Tv.Edge - 380, 57));
         var cols = (int)((Tv.W - 286) / 158);
         _grid = new TvGrid(_list, At, cols, 153, 207, 212, Cell, i => { var same = _zone == 2 && i == At; _zone = 2; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - 286, Height = Tv.H - 88 };
         _cols = cols;
         _right.Children.Add(_grid.At(286, 88));
         var busy = Vm.IsSearchCatalogLoading || (blank && Vm.Charts == null && Vm.MoviesLoading);
         if (busy) _right.Children.Add(new ContentControl { Style = (Style)FindRes("Spinner") }.At(590, 270));
-        else if (_list.Count == 0 && !blank) _right.Children.Add(Tv.T($"Nessun risultato per \"{Asked}\".", 15, color: Nx.Text2).At(286, 100));
+        else if (_list.Count == 0 && (!blank || Vm.SearchScope == SearchScope.Seen)) _right.Children.Add(Tv.T(blank ? "Nessun titolo." : $"Nessun risultato per \"{Asked}\".", 15, color: Nx.Text2).At(286, 100));
         Sync();
     }
 

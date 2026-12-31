@@ -1,13 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Channel, Movie, Series } from '../../../shared/model.ts'
 import { AGAIN_ID } from '../../../shared/positions.ts'
-import { groupVariants, variantKey } from '../../../shared/text.ts'
+import { type Seen, seenGroups } from '../../../shared/seen.ts'
+import { groupVariants, normalize, variantKey } from '../../../shared/text.ts'
 import { DropMenu, LazyRow, ListMark, Pic, RankCard, Row, RowSkeleton, TitleCard, keyOf, nameOf, openTitle, playTitle, posterOf, useBack, usePlaylistPress, watchedAt } from '../components/cards.tsx'
-import { AlertDialog, Empty, Icon, IconButton, Loading, useWide } from '../components/ui.tsx'
+import { AlertDialog, Empty, Icon, IconButton, Loading, Pill, TextField, useWide } from '../components/ui.tsx'
 import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seriesFor, seriesIn, setCategoryKind, toggleMyList, togglePlaylist, useApp,
+  type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seenEntries, seriesFor, seriesIn, setCategoryKind, setSection, toggleMyList, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, PLAYLIST_ID, type Section } from '../lib/library.ts'
 import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
@@ -93,6 +94,13 @@ const listTitles = () => [...moviesFor(MYLIST_ID).map(film), ...seriesFor(MYLIST
 
 /** The titles of a playlist, the last added first. */
 const titlesIn = (keys: Record<string, number>) => [...moviesIn(keys).map(film), ...seriesIn(keys).map(serie)].sort((a, b) => (keys[keyOf(b)] ?? 0) - (keys[keyOf(a)] ?? 0))
+
+/** "Visti": films and series watched to the end, each with when. */
+const seenTitles = (): Seen<Title>[] => {
+  const { movies, series } = seenEntries()
+  const seen = (title: Title, at: number) => ({ title, at, name: nameOf(title), year: title.entry.item.year })
+  return [...movies.map((m) => seen(film(m.entry), m.at)), ...series.map((s) => seen(serie(s.entry), s.at))]
+}
 
 /** The titles that are in none of these playlists, whichever version was put there. */
 function outside(titles: Title[], lists: { titles: Title[] }[]) {
@@ -311,6 +319,39 @@ export function NewSection() {
   )
 }
 
+const countText = (n: number) => (n === 1 ? '1 titolo' : `${n} titoli`)
+
+/** What this profile watched to the end, month by month, with a field that finds a title at every letter. */
+export function SeenSection() {
+  useApp()
+  const wide = useWide()
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState<Kind | null>(null)
+  const all = useMemo(seenTitles, [app.movies, app.series, app.positionsVersion])
+  const groups = useMemo(() => {
+    const words = normalize(q).split(' ').filter(Boolean)
+    return seenGroups(all.filter(({ title: t }) => (!kind || t.kind === kind) && words.every((w) => t.entry.item.searchKey.includes(w))))
+  }, [all, q, kind])
+  if (!app.movies && !app.series) return <Page section="Seen" ready={false}><RowSkeleton /><RowSkeleton /></Page>
+  if (all.length === 0) return <Page section="Seen"><Empty text="Qui restano i film e le serie che hai finito di guardare, mese per mese." /></Page>
+  return (
+    <Page section="Seen">
+      <div className="nx-title" style={{ flexWrap: 'wrap' }}>
+        {wide && <h1>Visti</h1>}
+        <TextField value={q} onChange={setQ} placeholder={`Cerca tra ${countText(all.length)}`} inputMode="search" style={{ flex: wide ? '0 1 420px' : '1 1 100%' }} onDone={() => (document.activeElement as HTMLElement | null)?.blur()}
+          leading={<Icon name="search" color="var(--text2)" />} trailing={q ? <IconButton icon="close" title="Cancella" onClick={() => setQ('')} /> : undefined} />
+        <div className="nx-chips">{([[null, 'Tutti'], ['movie', 'Film'], ['tv', 'Serie']] as const).map(([k, name]) => <Pill key={name} text={name} selected={kind === k} onClick={() => setKind(k)} />)}</div>
+      </div>
+      {groups.map((g) => (
+        <section key={g.name} className="nx-row"><header><h2>{g.name}</h2><span style={{ color: 'var(--text3)', fontSize: 14, whiteSpace: 'nowrap' }}>{countText(g.titles.length)}</span></header>
+          <div className="nx-grid">{g.titles.map((t) => <TitleCard key={keyOf(t)} t={t} />)}</div>
+        </section>
+      ))}
+      {groups.length === 0 && <Empty text={q.trim() ? `Tra i titoli visti non c'è "${q.trim()}".` : kind === 'tv' ? 'Nessuna serie finita.' : 'Nessun film visto.'} />}
+    </Page>
+  )
+}
+
 /** What this profile left halfway and saved. */
 export function MyListSection() {
   useApp()
@@ -319,6 +360,9 @@ export function MyListSection() {
   useBack(info != null, () => setInfo(null))
   const cont = useMemo(continueTitles, [app.movies, app.series, app.positionsVersion])
   const mine = useMemo(listTitles, [app.movies, app.series, app.positionsVersion])
+  const wide = useWide()
+  // On the phone there is no tab for "Visti": the way in is here.
+  const seen = useMemo(() => (wide ? [] : seenGroups(seenTitles()).flatMap((g) => g.titles)), [wide, app.movies, app.series, app.positionsVersion])
   const lists = useMemo(() => Object.entries(app.playlists).map(([id, p]) => ({ id, name: p.name, titles: titlesIn(p.items), channels: channelsIn(p.items).length > 0 }))
     // Nothing to rewatch, or only episodes: they are on the page of their series.
     .filter((l) => l.id !== AGAIN_ID || l.titles.length > 0 || l.channels), [app.live, app.movies, app.series, app.playlists])
@@ -329,6 +373,7 @@ export function MyListSection() {
     <Page section="MyList">
       {cont.length > 0 ? <Row id="MyList:cont" title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>
         : <section className="nx-row"><header><h2>Continua a guardare</h2></header>{nothing('history', 'Riprendi da dove hai lasciato.')}</section>}
+      {seen.length > 0 && <Row id="MyList:seen" title="Visti" onAll={() => setSection('Seen')}>{seen.slice(0, 20).map((t) => <TitleCard key={keyOf(t)} t={t} />)}</Row>}
       {/* With playlists "La mia lista" is the title above them, and the titles in none of them close the page. */}
       {lists.length > 0 && <h2 className="nx-group">La mia lista</h2>}
       {lists.map(({ id, name, titles, channels }) => {

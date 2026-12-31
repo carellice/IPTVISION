@@ -207,6 +207,8 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
 
     private val positions = HashMap<String, Entry>()
     private val watched = HashSet<String>()
+    /** Quando si è visto un film: per le serie c'è [lastEpisode]. Chi era già visto prima di questo non ce l'ha. */
+    private val watchedAt = HashMap<String, Long>()
     private val lastEpisode = HashMap<Int, Pair<String, Long>>()
     /** La "Mia lista": film ("m:") e serie ("s:") con il momento in cui sono stati aggiunti. */
     private val myList = HashMap<String, Long>()
@@ -227,7 +229,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
 
     /** Solo per [jellyfin]: un altro server, o nessuno. */
     @Synchronized
-    fun clear() { positions.clear(); watched.clear(); lastEpisode.clear(); myList.clear() }
+    fun clear() { positions.clear(); watched.clear(); watchedAt.clear(); lastEpisode.clear(); myList.clear() }
 
     init {
         try {
@@ -240,6 +242,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
                     }
                 }
                 o.optJSONArray("watched")?.let { for (i in 0 until it.length()) watched += it.getString(i) }
+                readWatchedAt(o)
                 o.optJSONObject("lastEpisode")?.let { le ->
                     le.keys().forEach { k ->
                         val e = le.getJSONObject(k)
@@ -272,6 +275,10 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
     @Synchronized
     fun isWatched(key: String): Boolean = other(key)?.isWatched(key) ?: (key in watched)
 
+    /** Quando si è visto il film, in ms (0 = non si sa). */
+    @Synchronized
+    fun watchedAt(key: String): Long = if (key in watched) watchedAt[key] ?: 0 else 0
+
     @Synchronized
     fun updatedAt(key: String): Long? {
         other(key)?.let { return it.updatedAt(key) }
@@ -300,7 +307,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
         other(key)?.let { it.markWatched(key); return }
         positions.remove(key)
         // Jellyfin segna una visione ogni volta che glielo si dice: una basta.
-        if (watched.add(key)) dirty = true else if (file == null) return
+        if (watched.add(key)) { dirty = true; if (key.startsWith("m:")) watchedAt[key] = System.currentTimeMillis() } else if (file == null) return
         onChange?.invoke(JSONObject().put("op", "watched").put("key", key))
     }
 
@@ -410,6 +417,18 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
         onChange?.invoke(JSONObject().put("op", "playlistItem").put("id", id).put("key", key).put("on", on))
     }
 
+    /** Un server di casa di prima non lo manda: restano le date che ci sono. */
+    private fun readWatchedAt(o: JSONObject) {
+        val at = o.optJSONObject("watchedAt") ?: return
+        watchedAt.clear()
+        at.keys().forEach { watchedAt[it] = at.getLong(it) }
+    }
+
+    private fun JSONObject.putWatched() {
+        put("watched", JSONArray(watched.toList()))
+        put("watchedAt", JSONObject().apply { watchedAt.forEach { (k, u) -> if (k in watched) put(k, u) } })
+    }
+
     /** "Mia lista" e playlist. Un server di casa di prima delle playlist non le manda: restano quelle che ci sono. */
     private fun readLists(o: JSONObject) {
         o.optJSONObject("myList")?.let { ml -> ml.keys().forEach { k -> myList[k] = ml.getLong(k) } }
@@ -435,7 +454,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
         put("positions", JSONObject().apply {
             positions.forEach { (k, e) -> put(k, JSONObject().put("p", e.positionMs).put("d", e.durationMs).put("u", e.updatedAt)) }
         })
-        put("watched", JSONArray(watched.toList()))
+        putWatched()
         put("lastEpisode", JSONObject().apply {
             lastEpisode.forEach { (k, v) -> put(k.toString(), JSONObject().put("id", v.first).put("u", v.second)) }
         })
@@ -450,6 +469,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
             ps.keys().forEach { k -> val e = ps.getJSONObject(k); positions[k] = Entry(e.getLong("p"), e.getLong("d"), e.getLong("u")) }
         }
         o.optJSONArray("watched")?.let { for (i in 0 until it.length()) watched += it.getString(i) }
+        readWatchedAt(o)
         o.optJSONObject("lastEpisode")?.let { le ->
             le.keys().forEach { k -> val e = le.getJSONObject(k); k.toIntOrNull()?.let { id -> lastEpisode[id] = e.getString("id") to e.getLong("u") } }
         }
@@ -470,7 +490,7 @@ class PositionStore(private val file: File?, private val jellyfin: PositionStore
             o.put("positions", JSONObject().apply {
                 positions.forEach { (k, e) -> put(k, JSONObject().put("p", e.positionMs).put("d", e.durationMs).put("u", e.updatedAt)) }
             })
-            o.put("watched", JSONArray(watched.toList()))
+            o.putWatched()
             o.put("lastEpisode", JSONObject().apply {
                 lastEpisode.forEach { (k, v) -> put(k.toString(), JSONObject().put("id", v.first).put("u", v.second)) }
             })

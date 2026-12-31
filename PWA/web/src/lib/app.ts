@@ -33,7 +33,7 @@ export type Playing =
 /** With a TMDB key films and series become one screen, "Film e serie". */
 // Films and series always on one page like streaming apps (as on Android); TMDB only adds trends and artwork.
 // Jellyfin is there only once it has been set in Impostazioni.
-export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'Categories', 'New', ...(app.jellyfin ? ['Jellyfin' as const] : []), 'MyList']
+export const sectionList = (): Section[] => ['Discover', 'Series', 'Movies', 'Live', 'Categories', 'New', ...(app.jellyfin ? ['Jellyfin' as const] : []), 'Seen', 'MyList']
 
 // --- per device settings (SharedPreferences "settings" of the phone) ---------------------------------
 
@@ -267,6 +267,8 @@ export function back(): boolean {
     return true
   }
   if (screen().kind === 'Home' && app.open[app.section] != null) { closeCategory(app.section); return true }
+  // On the phone "Visti" is opened from "Il mio D Vision".
+  if (screen().kind === 'Home' && app.section === 'Seen' && matchMedia('(max-width: 719px)').matches) { setSection('MyList'); return true }
   if (screen().kind === 'Home' && app.section !== 'Discover') { setSection('Discover'); return true }
   return false
 }
@@ -279,9 +281,9 @@ export function setSection(s: Section) {
   app.section = s
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
-  if (s === 'Discover' || s === 'Categories' || s === 'New' || s === 'MyList') { ensureMovies(); ensureSeries() }
+  if (s === 'Discover' || s === 'Categories' || s === 'New' || s === 'MyList' || s === 'Seen') { ensureMovies(); ensureSeries() }
   // Films and series: "Continua a guardare" with the positions just saved by the other devices.
-  if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'New' || s === 'MyList') void flush().then(pull)
+  if (s === 'Movies' || s === 'Series' || s === 'Discover' || s === 'New' || s === 'MyList' || s === 'Seen') void flush().then(pull)
   if (s === 'Jellyfin') void jf.refreshJellyfin()
   emit()
 }
@@ -405,7 +407,7 @@ function applyState(s: UserState & { unchanged?: boolean }) {
   app.playlists = s.playlists ?? {}
   // Deleted from another device while its card was open here.
   if (app.playlistEdit && !app.playlists[app.playlistEdit]) app.playlistEdit = null
-  app.pos = { positions: s.positions, watched: new Set(s.watched), lastEpisode: s.lastEpisode }
+  app.pos = { positions: s.positions, watched: new Set(s.watched), watchedAt: s.watchedAt, lastEpisode: s.lastEpisode }
   app.positionsVersion++
   if (hideChanged) rebuildLibraries()
   // The server never had a key: this device's one becomes the account's.
@@ -551,8 +553,8 @@ async function openAccount(autoPlay: boolean) {
 
 export function refreshAll() {
   // Films and series stay on screen: the new lists come in the background and the news are announced.
-  const m = app.movies != null || app.section === 'Movies' || app.section === 'Discover' || app.section === 'MyList'
-  const s = app.series != null || app.section === 'Series' || app.section === 'Discover' || app.section === 'MyList'
+  const m = app.movies != null || app.section === 'Movies' || app.section === 'Discover' || app.section === 'MyList' || app.section === 'Seen'
+  const s = app.series != null || app.section === 'Series' || app.section === 'Discover' || app.section === 'MyList' || app.section === 'Seen'
   ;(async () => {
     try {
       const fresh = await api<CompactLive>('/api/lists/live?force=1')
@@ -807,6 +809,7 @@ function markWatched(key: string) {
   const { [key]: _gone, ...rest } = app.pos.positions
   app.pos.positions = rest
   app.pos.watched.add(key)
+  app.pos.watchedAt = { ...app.pos.watchedAt, [key]: Date.now() }
   queue({ op: 'watched', key }, true)
 }
 
@@ -1196,6 +1199,12 @@ export function seriesFor(categoryId: string): Entry<Series>[] {
         : l.byCategory.get(categoryId) ?? []
   return groupVariants(sortSeries(list, sortOf('Series')), (s) => s.name)
 }
+
+/** "Visti": films watched and series with nothing left to watch, in any of their versions. Those of Jellyfin are on its page. */
+export const seenEntries = () => ({
+  movies: groupVariants((app.movies?.items ?? []).filter((m) => isWatched(m.key)), (m) => m.name).map((entry) => ({ entry, at: Math.max(...entry.variants.map((m) => app.pos.watchedAt?.[m.key] ?? 0)) })),
+  series: lastVersions(startedSeries()).filter((x) => x.over).map((x) => ({ entry: { item: x.s, variants: [x.s] }, at: x.le.u })),
+})
 
 /** Progress of a grouped title: the furthest of its versions. */
 export const entryProgress = (e: Entry<Movie>) => Math.max(...e.variants.map((m) => progress(m.key)))

@@ -69,6 +69,7 @@ internal sealed partial class BrowseView
         var shelf = s == Section.Jellyfin ? Vm.JellyfinShelf : null;
         var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen || shelf != null;
         var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + (shelf?.Id ?? Vm.SelectedCategory!.Id) : "");
+        if (s != _scrollsOf) (_seenText, _seenSeries) = ("", null);
         var (blocks, start) = s switch
         {
             Section.Live => open ? ChannelGrid() : (LiveHome(), -1),
@@ -76,6 +77,7 @@ internal sealed partial class BrowseView
             Section.Categories => (CategoriesPage(), -1),
             Section.New => (NewPage(), -1),
             Section.Jellyfin => (shelf != null ? JellyfinGrid(shelf) : JellyfinPage(), -1),
+            Section.Seen => (SeenPage(), -1),
             Section.MyList => (MyListPage(), -1),
             Section.Search => (SearchPage(), -1),
             _ => (TitlesPage(s), -1),
@@ -93,7 +95,7 @@ internal sealed partial class BrowseView
         else if (open && key != _lastKey) Scrolls.Remove(key);
         (_scrollsOf, _lastKey) = (s, key);
         ClosePreview();
-        var page = new Page(this, !open && s is not (Section.Categories or Section.New or Section.MyList or Section.Search)) { Key = key };
+        var page = new Page(this, !open && s is not (Section.Categories or Section.New or Section.Seen or Section.MyList or Section.Search)) { Key = key };
         _page = page;
         _pages.Children.Clear();
         _pages.Children.Add(page);
@@ -457,6 +459,64 @@ internal sealed partial class BrowseView
         if (rest.Count > 0) blocks.AddRange(Grid("mine", rest, t => t.Key + (int)(t.Progress * 100), (t, w) => new TitleCard(this, t, w, onRemove: () => AskRemove(t, true)), GridColumns));
         else if (lists.Count == 0) blocks.Add(Nothing("add", "Aggiungi film e serie con + dalla loro scheda. Tieni premuto + per dividerli in playlist."));
         return blocks;
+    }
+
+    // ---------- Visti ----------
+
+    private string _seenText = "";
+    private bool? _seenSeries;
+
+    private static string Count(int n) => n == 1 ? "1 titolo" : $"{n} titoli";
+
+    /// <summary>Film e serie visti fino in fondo, mese per mese; la casella in alto trova un titolo a ogni lettera.</summary>
+    private List<Block> SeenPage()
+    {
+        if (!Vm.HasMovies && !Vm.HasSeries && (Vm.MoviesLoading || Vm.SeriesLoading)) return [Skeleton(0), Skeleton(1)];
+        var all = Vm.SeenTitles();
+        if (all.Count == 0) return [Heading("Visti"), Nothing("check", "Qui restano i film e le serie che hai finito di guardare, mese per mese.")];
+        var blocks = new List<Block>
+        {
+            // La chiave non cambia mentre si scrive: la casella resta la stessa e tiene il cursore.
+            TitleBar("seen" + all.Count, "Visti", SeenBox($"Cerca tra {Count(all.Count)}")),
+            new("!seenkind|" + _seenSeries, 46, () =>
+            {
+                var p = Nx.Row(0, new[] { ((bool?)null, "Tutti"), (false, "Film"), (true, "Serie") }.Select(k => (UIElement)Nx.Chip(k.Item2, null, _seenSeries == k.Item1, () => { _seenSeries = k.Item1; Refresh(); })).ToArray());
+                p.Margin = new Thickness(Pad, 4, Pad, 0);
+                return p;
+            }),
+        };
+        var groups = SeenTitles.Groups(all.Matching(_seenText).Where(s => _seenSeries == null || s.Title.IsSeries == _seenSeries));
+        foreach (var (name, titles) in groups)
+        {
+            blocks.Add(Heading($"{name}  ·  {Count(titles.Count)}", 20));
+            blocks.AddRange(Grid("seen", titles, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns));
+        }
+        if (groups.Count == 0) blocks.Add(Note(!string.IsNullOrWhiteSpace(_seenText) ? $"Tra i titoli visti non c'è \"{_seenText.Trim()}\"." : _seenSeries == true ? "Nessuna serie finita." : "Nessun film visto."));
+        return blocks;
+    }
+
+    private Border SeenBox(string hint)
+    {
+        var box = new TextBox
+        {
+            Text = _seenText, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Nx.Text, CaretBrush = Nx.Accent, FontSize = 16, FontFamily = Nx.Inter, VerticalContentAlignment = VerticalAlignment.Center,
+            Template = PlainBox(), Margin = new Thickness(12, 0, 4, 0),
+        };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Cerca tra i titoli visti");
+        var empty = Nx.T(hint, 16, color: Nx.Text3, margin: new Thickness(14, 0, 0, 0));
+        (empty.VerticalAlignment, empty.IsHitTestVisible) = (VerticalAlignment.Center, false);
+        var clear = new Tap(() => { box.Clear(); box.Focus(); }, "Cancella") { Child = new Glyph("close", 22), Width = 22 };
+        void Show() => (empty.Visibility, clear.Visibility) = box.Text.Length == 0 ? (Visibility.Visible, Visibility.Hidden) : (Visibility.Hidden, Visibility.Visible);
+        Show();
+        box.TextChanged += (_, _) => { _seenText = box.Text; Show(); Refresh(); };
+        box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && box.Text.Length > 0) { box.Clear(); e.Handled = true; } };
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        SetColumn(empty, 1); SetColumn(box, 1); SetColumn(clear, 2);
+        foreach (var e in new UIElement[] { new Glyph("search", 24), empty, box, clear }) g.Children.Add(e);
+        return new Border { Width = Math.Min(420, W * .4), Height = 46, CornerRadius = new CornerRadius(23), BorderThickness = new Thickness(1), BorderBrush = Nx.Edge, Background = Nx.B("#BF000000"), Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Child = g };
     }
 
     // ---------- Jellyfin: come la Home, coi titoli del server di chi guarda ----------

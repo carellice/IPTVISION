@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
         var asked = (Text: (SearchText ?? "").Trim(), Scope: SearchScope);
         if (asked == _jellyfinAsked) return;
         _jellyfinAsked = asked;
-        if (Jellyfin is not { } j || asked.Text.Length < 2 || asked.Scope == SearchScope.Channels) { JellyfinHits = []; return; }
+        if (Jellyfin is not { } j || asked.Text.Length < 2 || asked.Scope is SearchScope.Channels or SearchScope.Seen) { JellyfinHits = []; return; }
         await Task.Delay(300);
         if (asked != _jellyfinAsked) return;
         var found = await j.Search(asked.Text, asked.Scope switch { SearchScope.Movies => "Movie", SearchScope.Series => "Series", _ => "Movie,Series" });

@@ -4,7 +4,7 @@ import { Icon, type IconName, toast, useWide } from '../components/ui.tsx'
 import { app, back, chooseProfile, sectionList, setQuery, setSection, switchProfile, useApp } from '../lib/app.ts'
 import { type Section, sectionTitle } from '../lib/library.ts'
 import { LiveSection } from './Browse.tsx'
-import { CategoriesSection, DiscoverSection, KindChips, KindSection, MyListSection, NewSection } from './Discover.tsx'
+import { CategoriesSection, DiscoverSection, KindChips, KindSection, MyListSection, NewSection, SeenSection } from './Discover.tsx'
 import { JellyfinSection } from './Jellyfin.tsx'
 import { Avatar, manageProfiles } from './Profiles.tsx'
 import { SearchSection } from './Search.tsx'
@@ -42,6 +42,7 @@ function Content() {
     case 'Series': return <KindSection kind="tv" />
     case 'Categories': return <CategoriesSection />
     case 'New': return <NewSection />
+    case 'Seen': return <SeenSection />
     case 'MyList': return <MyListSection />
     case 'Jellyfin': return <JellyfinSection />
     case 'Search': return <SearchSection />
@@ -113,25 +114,26 @@ function PhoneHeader({ solid }: { solid: boolean }) {
   return (
     <header className={'nx-head' + (solid ? ' solid' : '')}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+        {section === 'Seen' && <button type="button" aria-label="Indietro" style={{ display: 'flex' }} onClick={() => setSection('MyList')}><Icon name="arrow_back" size={27} /></button>}
         <div className="ellipsis" style={{ flex: 1, fontSize: 22, lineHeight: '30px', fontWeight: 700 }}>
           {section === 'Discover' || kind ? (me && app.profiles.length > 1 ? `Per ${me.name}` : 'D Vision') : sectionTitle[section]}
         </div>
         <button type="button" aria-label="Cerca" style={{ display: 'flex' }} onClick={() => setSection('Search')}><Icon name="search" size={27} /></button>
         <Account />
       </div>
-      <div className="nx-chips">
+      {section !== 'Seen' && <div className="nx-chips">
         {kind && <button type="button" className="nx-chip" aria-label="Torna alla home" style={{ padding: '0 7px' }} onClick={() => setSection('Discover')}><Icon name="close" size={18} /></button>}
         {section === 'Categories' ? <KindChips /> : (['Series', 'Movies', 'Live', ...(app.jellyfin ? ['Jellyfin'] : [])] as Section[]).filter((s) => !kind || s === section).map((s) => (
           <button type="button" key={s} className={'nx-chip' + (section === s ? ' on' : '')} onClick={() => pick(s)}>{sectionTitle[s]}</button>
         ))}
-      </div>
+      </div>}
     </header>
   )
 }
 
 function BottomBar() {
   const tabs: [Section, IconName, string][] = [['Discover', 'home', 'Home'], ['Live', 'tv', 'Canali live'], ['Categories', 'category', 'Categorie'], ['New', 'local_fire_department', 'Novità'], ['MyList', 'video_library', 'Il mio D Vision']]
-  const at: Section = app.section === 'Movies' || app.section === 'Series' || app.section === 'Jellyfin' ? 'Discover' : app.section
+  const at: Section = app.section === 'Movies' || app.section === 'Series' || app.section === 'Jellyfin' ? 'Discover' : app.section === 'Seen' ? 'MyList' : app.section
   return (
     <nav className="nx-bar">
       {tabs.map(([s, icon, text]) => <button type="button" key={s} className={at === s ? 'on' : ''} aria-current={at === s ? 'page' : undefined} onClick={() => pick(s)}><Icon name={icon} />{text}</button>)}

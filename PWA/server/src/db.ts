@@ -16,7 +16,7 @@ const schema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS favorites (streamId INTEGER PRIMARY KEY NOT NULL, u INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS positions (key TEXT PRIMARY KEY NOT NULL, p INTEGER NOT NULL, d INTEGER NOT NULL, u INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS watched (key TEXT PRIMARY KEY NOT NULL);
+CREATE TABLE IF NOT EXISTS watched (key TEXT PRIMARY KEY NOT NULL, u INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS last_episode (seriesId INTEGER PRIMARY KEY NOT NULL, episodeId TEXT NOT NULL, u INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS my_list (key TEXT PRIMARY KEY NOT NULL, u INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, u INTEGER NOT NULL);
@@ -44,6 +44,8 @@ function openFile(userId: number, profile: number): DatabaseSync {
   const db = new DatabaseSync(profileFile(userId, profile))
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;')
   db.exec(schema)
+  // Added with "Visti": when it was watched (0 = before this column).
+  if (!db.prepare('PRAGMA table_info(watched)').all().some((c) => c.name === 'u')) db.exec('ALTER TABLE watched ADD COLUMN u INTEGER NOT NULL DEFAULT 0')
   files.set(key, db)
   return db
 }
@@ -245,6 +247,9 @@ export function state(): UserState {
   const playlists: NonNullable<UserState['playlists']> = {}
   for (const r of pdb.prepare('SELECT id, name, u FROM playlists ORDER BY u').all() as { id: string; name: string; u: number }[]) playlists[r.id] = { name: r.name, u: Number(r.u), items: {} }
   for (const r of pdb.prepare('SELECT id, key, u FROM playlist_items').all() as { id: string; key: string; u: number }[]) if (playlists[r.id]) playlists[r.id].items[r.key] = Number(r.u)
+  // Only for films: a series has the time of its last episode.
+  const watchedAt: NonNullable<UserState['watchedAt']> = {}
+  for (const r of pdb.prepare("SELECT key, u FROM watched WHERE u > 0 AND key LIKE 'm:%'").all() as { key: string; u: number }[]) watchedAt[r.key] = Number(r.u)
   const x = xtreamAccount()
   const j = jellyfinAccount()
   return {
@@ -252,6 +257,7 @@ export function state(): UserState {
     favorites: (pdb.prepare('SELECT streamId FROM favorites ORDER BY u').all() as { streamId: number }[]).map((r) => Number(r.streamId)),
     positions,
     watched: (pdb.prepare('SELECT key FROM watched').all() as { key: string }[]).map((r) => r.key),
+    watchedAt,
     lastEpisode,
     myList,
     playlists,
@@ -290,7 +296,7 @@ export function applyOps(ops: Op[]) {
         case 'watched':
           if (!validKey(o.key)) break
           pdb.prepare('DELETE FROM positions WHERE key = ?').run(o.key)
-          pdb.prepare('INSERT OR IGNORE INTO watched (key) VALUES (?)').run(o.key)
+          pdb.prepare('INSERT OR IGNORE INTO watched (key, u) VALUES (?, ?)').run(o.key, now)
           break
         case 'forgetPosition':
           if (validKey(o.key)) pdb.prepare('DELETE FROM positions WHERE key = ?').run(o.key)
@@ -349,6 +355,7 @@ export function importNative(input: {
   favorites?: unknown
   positions?: unknown
   watched?: unknown
+  watchedAt?: unknown
   lastEpisode?: unknown
   myList?: unknown
   playlists?: unknown
@@ -358,8 +365,10 @@ export function importNative(input: {
       for (const id of input.favorites) if (validInt(id)) pdb.prepare('INSERT OR IGNORE INTO favorites (streamId, u) VALUES (?, ?)').run(id, Date.now())
     }
     if (Array.isArray(input.watched)) {
+      const at = (input.watchedAt ?? {}) as Record<string, unknown>
       for (const k of input.watched) if (validKey(k)) {
-        pdb.prepare('INSERT OR IGNORE INTO watched (key) VALUES (?)').run(k)
+        const u = at[k]
+        pdb.prepare('INSERT INTO watched (key, u) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET u = max(u, excluded.u)').run(k, validInt(u) ? Math.min(Math.round(u), Date.now()) : 0)
         pdb.prepare('DELETE FROM positions WHERE key = ?').run(k)
       }
     }

@@ -57,6 +57,8 @@ import com.carellice.iptvision.data.VpnGate
 import com.carellice.iptvision.data.XtreamAccount
 import com.carellice.iptvision.data.XtreamClient
 import com.carellice.iptvision.data.XtreamException
+import com.carellice.iptvision.data.Seen
+import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.player.PlayerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +75,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), Categories("Categorie"), MyList("La mia lista"), Jellyfin("Jellyfin"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
+enum class Section(val title: String) { Live("TV in diretta"), Movies("Film"), Series("Serie TV"), Discover("Film e serie"), Categories("Categorie"), Seen("Visti"), MyList("La mia lista"), Jellyfin("Jellyfin"), Search("Cerca"), Downloads("Download"), Settings("Impostazioni") }
 
 enum class ListSort(val label: String) {
     Default("Predefinito"), Number("Numero"), NameAsc("Nome (A-Z)"), NameDesc("Nome (Z-A)"),
@@ -88,7 +90,7 @@ enum class ListSort(val label: String) {
     }
 }
 
-enum class SearchScope(val label: String) { All("Tutto"), Channels("Canali"), Movies("Film"), Series("Serie") }
+enum class SearchScope(val label: String) { All("Tutto"), Channels("Canali"), Movies("Film"), Series("Serie"), /** Solo sulla TV: il telefono cerca nella pagina "Visti". */ Seen("Visti") }
 
 sealed interface Screen {
     data object Login : Screen
@@ -234,7 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (v != sectionState) {
                 enteredSection = v
                 sectionVisit++
-                if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList) refreshContinue()
+                if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList || v == Section.Seen) refreshContinue()
+                if (v == Section.Search && searchScope == SearchScope.Seen) searchScope = SearchScope.All
                 if (v == Section.Jellyfin) jellyfin?.refresh()
             }
             sectionState = v
@@ -276,7 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { closeCategory(section); return true }
         if (screen == Screen.Home && section != homeSection) {
-            section = if (section == Section.Settings || section == Section.Downloads) Section.MyList else homeSection
+            section = if (section == Section.Settings || section == Section.Downloads || section == Section.Seen) Section.MyList else homeSection
             return true
         }
         return false
@@ -982,6 +985,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startedSeries(l: Library<Series>): List<Series> =
         l.items.mapNotNull { s -> positions.lastEpisode(s.seriesId)?.let { s to it.second } }.sortedByDescending { it.second }.map { it.first }
 
+    /** Le serie senza più niente da vedere, dall'ultima finita: di ogni titolo decide la versione guardata per ultima. */
+    private fun overSeries(l: Library<Series>): List<Series> = startedSeries(l).distinctBy { it.variantKey }.filterNot(::toContinue)
+
+    /** "Visti": i film visti e le serie finite, in una qualsiasi versione, ognuno con quando. Quelli di Jellyfin stanno nella sua pagina. */
+    fun seenTitles(): List<Seen<Title>> =
+        groupVariants(movies?.items.orEmpty().filter { positions.isWatched(it.key) }) { it.variantKey }.map { e -> Seen(Title(e, null, null), e.item.searchKey, e.item.year, e.variants.maxOf { positions.watchedAt(it.key) }) } +
+            series?.let(::overSeries).orEmpty().map { s -> Seen(Title(null, Entry(s, listOf(s)), null), s.searchKey, s.year, positions.lastEpisode(s.seriesId)?.second ?: 0) }
+
     /** La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare". */
     fun toContinue(s: Series): Boolean =
         // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
@@ -1012,7 +1023,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = client ?: return
         val l = series ?: return
         if (!foreground || VpnGate.blocked || episodesJob?.isActive == true) return
-        val waiting = startedSeries(l).distinctBy { it.variantKey }.filterNot(::toContinue)
+        val waiting = overSeries(l)
         episodesJob = viewModelScope.launch {
             for (s in waiting) {
                 val (last, at) = positions.lastEpisode(s.seriesId) ?: continue

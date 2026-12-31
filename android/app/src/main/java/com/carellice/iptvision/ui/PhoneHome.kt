@@ -170,6 +170,8 @@ import com.carellice.iptvision.data.Playlist
 import com.carellice.iptvision.data.Title
 import com.carellice.iptvision.data.Tmdb
 import com.carellice.iptvision.data.groupVariants
+import com.carellice.iptvision.data.matching
+import com.carellice.iptvision.data.seenGroups
 import kotlin.math.roundToInt
 
 // L'app sul telefono: pagine, misure e movimenti presi dall'app di Netflix per Android (Pixel 9a, 411 dp di
@@ -331,6 +333,7 @@ private fun Page(vm: AppViewModel, section: Section, open: String?, onVoiceSearc
         open.startsWith("l:") -> ChannelsPage(vm, section, open.drop(2))
         else -> TitleGrid(vm, open.startsWith("m:"), open.drop(2)) { vm.closeCategory(section) }
     }
+    Section.Seen -> SeenPage(vm)
     Section.MyList -> MyPage(vm)
     Section.Jellyfin -> JellyfinSection(vm, open)
     Section.Search -> SearchPage(vm, onVoiceSearch)
@@ -356,7 +359,7 @@ private fun BoxScope.BottomBar(vm: AppViewModel) {
             BarItem(vm, Section.Live, "Canali", setOf(Section.Live)) { on, tint -> Icon(if (on) Icons.Filled.LiveTv else Icons.Outlined.LiveTv, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Categories, "Categorie", setOf(Section.Categories)) { on, tint -> Icon(if (on) Icons.Filled.Category else Icons.Outlined.Category, null, tint = tint, modifier = Modifier.size(24.dp)) }
             BarItem(vm, Section.Search, "Cerca", setOf(Section.Search)) { _, tint -> Icon(Icons.Outlined.Search, null, tint = tint, modifier = Modifier.size(24.dp)) }
-            BarItem(vm, Section.MyList, "Il mio D Vision", setOf(Section.MyList, Section.Downloads, Section.Settings)) { on, _ ->
+            BarItem(vm, Section.MyList, "Il mio D Vision", setOf(Section.MyList, Section.Seen, Section.Downloads, Section.Settings)) { on, _ ->
                 Box(if (on) Modifier.border(1.5.dp, C.Text, RoundedCornerShape(6.dp)) else Modifier) { ProfileTile(vm, vm.currentProfile, 24.dp, 6.dp) }
             }
         }
@@ -1081,7 +1084,7 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             if (q.isEmpty()) NxIcon(Icons.Outlined.Mic, "Ricerca vocale", 26.dp, Nx.Soft, onVoiceSearch) else NxIcon(Icons.Default.Close, "Cancella ricerca", 26.dp, Nx.Soft) { vm.setQuery("") }
         }
         LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-            items(com.carellice.iptvision.SearchScope.entries) { s -> Pill(s.label, s == scope) { vm.changeScope(s) } }
+            items(com.carellice.iptvision.SearchScope.entries - com.carellice.iptvision.SearchScope.Seen) { s -> Pill(s.label, s == scope) { vm.changeScope(s) } }
         }
         if (q.isBlank()) {
             LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1), contentPadding = PaddingValues(top = 14.dp, bottom = navSpace())) {
@@ -1144,6 +1147,7 @@ private fun TipRow(vm: AppViewModel, t: Title) {
 private fun MyPage(vm: AppViewModel) {
     val cont = remember(vm.movies, vm.series, vm.positionsVersion) { vm.continueTitles() }
     val mine = remember(vm.movies, vm.series, vm.positionsVersion) { vm.listTitles() }
+    val seen = remember(vm.movies, vm.series, vm.positionsVersion) { seenGroups(vm.seenTitles()).flatMap { it.second }.take(20) }
     // "Da rivedere" senza titoli, o coi soli episodi (si vedono nella loro serie), non ha niente da mostrare.
     val playlists = remember(vm.movies, vm.series, vm.positionsVersion) { vm.playlists().map { it to vm.titlesIn(it) }.filter { (p, l) -> p.id != Playlist.AGAIN || l.isNotEmpty() || p.hasChannels } }
     val channels = rememberChannelLists(vm)
@@ -1177,6 +1181,7 @@ private fun MyPage(vm: AppViewModel) {
         }
         if (vm.movies == null && vm.series == null) { items(2) { SkeletonRow() }; return@NxPage }
         if (cont.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } } }
+        if (seen.isNotEmpty()) item("seen") { NxRow("Visti", { vm.section = Section.Seen }) { items(seen, key = { it.key }) { PosterCard(vm, it, Modifier.animateItem().width(posterW)) } } }
         if (favs.isNotEmpty()) item("fav") { ChannelsRow(vm, "I tuoi canali preferiti", favs, FAVORITES_ID) }
         // Con le playlist "La mia lista" è il titolo sopra di loro, e in fondo restano i titoli che non stanno in nessuna.
         if (playlists.isNotEmpty()) item("group") { NxText("La mia lista", 25, 700, modifier = Modifier.padding(start = edge, end = edge, top = 28.dp)) }
@@ -1195,6 +1200,50 @@ private fun MyPage(vm: AppViewModel) {
     }
     menu?.let { TitleSheet(vm, it) { menu = null } }
     if (sheet) ProfileSheet(vm) { sheet = false }
+}
+
+// ---------- Visti ----------
+
+private fun countText(n: Int) = if (n == 1) "1 titolo" else "$n titoli"
+
+/** Film e serie visti fino in fondo, mese per mese; il campo in alto trova un titolo a ogni lettera. */
+@Composable
+private fun SeenPage(vm: AppViewModel) {
+    var q by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf<Tmdb.Kind?>(null) }
+    val fm = LocalFocusManager.current
+    val all = remember(vm.movies, vm.series, vm.positionsVersion) { vm.seenTitles() }
+    val groups = remember(all, q, kind) { seenGroups(all.matching(q).filter { kind == null || it.title.kind == kind }) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        SubHead("Visti", { fm.clearFocus(); vm.back() })
+        if (vm.movies == null && vm.series == null) { Loading("Caricamento…"); return@Column }
+        if (all.isEmpty()) { Empty("Qui restano i film e le serie che hai finito di guardare, mese per mese."); return@Column }
+        Row(Modifier.padding(horizontal = edge).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(Nx.Bar).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, null, tint = C.Text2)
+            BasicTextField(
+                q, { q = it }, Modifier.weight(1f).padding(horizontal = 10.dp), singleLine = true, cursorBrush = SolidColor(C.Text),
+                textStyle = TextStyle(color = C.Text, fontSize = 16.sp, fontFamily = Dueffe.Body),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }),
+                decorationBox = { inner -> if (q.isEmpty()) NxText("Cerca tra ${countText(all.size)}", 16, color = C.Text2); inner() },
+            )
+            if (q.isNotEmpty()) NxIcon(Icons.Default.Close, "Cancella ricerca", 24.dp, Nx.Soft) { q = "" }
+        }
+        Row(Modifier.padding(horizontal = edge, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+            listOf(null to "Tutti", Tmdb.Kind.Movie to "Film", Tmdb.Kind.Tv to "Serie").forEach { (k, name) -> Pill(name, k == kind) { kind = k } }
+        }
+        val state = rememberLazyGridState()
+        ScrollTopEffect(vm) { state.scrollToItem(0) }
+        LaunchedEffect(q, kind) { state.scrollToItem(0) }
+        LazyVerticalGrid(GridCells.Fixed(columns), state = state, contentPadding = PaddingValues(start = edge, end = edge, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            groups.forEach { (name, l) ->
+                item(key = name, span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { NxText(name, 18, 600, modifier = Modifier.weight(1f), lineHeight = 1.5f); NxText(countText(l.size), 13, color = C.Text2) }
+                }
+                gridItems(l, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
+            }
+            if (groups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Empty(if (q.isNotBlank()) "Tra i titoli visti non c'è \"$q\"." else if (kind == Tmdb.Kind.Tv) "Nessuna serie finita." else "Nessun film visto.", Modifier.fillMaxWidth().height(200.dp)) }
+        }
+    }
 }
 
 /** Locandine affiancate, per le griglie dentro una pagina che scorre. */

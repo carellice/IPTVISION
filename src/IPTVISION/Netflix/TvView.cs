@@ -74,7 +74,7 @@ internal sealed class TvView : Grid
     private void BuildTabs()
     {
         _names = [(Section.Search, "Cerca"), (Section.Home, "Home"), (Section.Series, "Serie"), (Section.Movies, "Film"), (Section.Live, "Canali"), (Section.Categories, "Categorie"),
-            .. Vm.Jellyfin == null ? [] : new[] { (Section.Jellyfin, "Jellyfin") }, (Section.MyList, "Il mio D Vision")];
+            .. Vm.Jellyfin == null ? [] : new[] { (Section.Jellyfin, "Jellyfin") }, (Section.Seen, "Visti"), (Section.MyList, "Il mio D Vision")];
         _tabs.Clear();
         _bar.Children.Clear();
         foreach (var (s, name) in _names)
@@ -192,6 +192,7 @@ internal sealed class TvView : Grid
         if (IsAncestorOf(SettingsPage)) (SettingsPage.Parent as Panel)?.Children.Remove(SettingsPage);
         _host.Children.Clear();
         (_page, _nav, _menuAt) = (null, null, -1);
+        if (Vm.SearchScope == SearchScope.Seen) Vm.SearchScope = SearchScope.All;
         _open.Stop();
     }
 
@@ -251,6 +252,15 @@ internal sealed class TvView : Grid
         _menuAt = -1;
         if (_sec != Section.Search || _stack.Count > 0) Show(Section.Search, null);
         Sync();
+    }
+
+    /// <summary>"Cerca tra i visti": Cerca, già su quelli.</summary>
+    public void SearchSeen()
+    {
+        Vm.SearchText = "";
+        Show(Section.Search, null);
+        Vm.SearchScope = SearchScope.Seen;
+        _page!.Refresh();
     }
 
     // ---------- Barra e menu ----------

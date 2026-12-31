@@ -5,7 +5,7 @@ using IPTVISION.Services;
 
 namespace IPTVISION.ViewModels;
 
-public enum Section { Home, Series, Movies, Live, Categories, New, Jellyfin, MyList, Search, Settings, Downloads }
+public enum Section { Home, Series, Movies, Live, Categories, New, Jellyfin, Seen, MyList, Search, Settings, Downloads }
 
 /// <summary>
 /// Le pagine in stile Netflix (stesse della PWA): sezione aperta, righe di titoli, scheda sopra la pagina e
@@ -154,6 +154,14 @@ public sealed partial class MainViewModel
             .DistinctBy(x => TextHelpers.VariantKey(x.Item.ItemName) + (x.Item is Series ? "|s" : "|m"))
             .Where(x => x.Item is not Series s || ToContinue(s))
             .Select(x => TitleOf(x.Item)).ToList();
+
+    /// <summary>"Visti": i film visti e le serie finite, in una qualsiasi versione. Quelli di Jellyfin stanno nella sua pagina.</summary>
+    public IReadOnlyList<Seen> SeenTitles() =>
+        _movies.Where(m => _positions.IsWatched(m.Key)).GroupBy(m => TextHelpers.VariantKey(m.Name)).Select(g => new Seen(TitleOf(g.First()), g.Max(m => _positions.GetWatchedAt(m.Key))))
+            // Di una serie decide la versione guardata per ultima.
+            .Concat(_series.Select(s => (Item: s, U: _positions.GetLastEpisode(s.SeriesId)?.UpdatedAt)).Where(x => x.U != null)
+                .OrderByDescending(x => x.U).DistinctBy(x => TextHelpers.VariantKey(x.Item.Name)).Where(x => !ToContinue(x.Item)).Select(x => new Seen(TitleOf(x.Item), x.U)))
+            .ToList();
 
     public IReadOnlyList<Title> MyListTitles() =>
         _movies.Cast<ArtworkItem>().Concat(_series).Where(i => _positions.InMyList(OwnKey(i)!))

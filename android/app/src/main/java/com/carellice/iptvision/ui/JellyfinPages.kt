@@ -60,7 +60,7 @@ internal fun rememberJellyfin(vm: AppViewModel, q: String, scope: SearchScope): 
     val j = vm.jellyfin
     val found by produceState(emptyList<Title>(), j, q, scope) {
         val text = q.trim()
-        if (j == null || text.length < 2 || scope == SearchScope.Channels) { value = emptyList(); return@produceState }
+        if (j == null || text.length < 2 || scope == SearchScope.Channels || scope == SearchScope.Seen) { value = emptyList(); return@produceState }
         delay(300)
         value = j.search(text, when (scope) { SearchScope.Movies -> "Movie"; SearchScope.Series -> "Series"; else -> "Movie,Series" })
     }
