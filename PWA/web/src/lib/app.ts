@@ -3,7 +3,7 @@ import type { Category, Channel, CompactLive, CompactMovies, CompactSeries, Epis
 import { creditsMs, episodeAfter, episodeToResume, type Positions, positionOp, progress as progressOf, resumeMs as resumeOf, AGAIN_ID, AGAIN_NAME, MAX_POSITIONS } from '../../../shared/positions.ts'
 import { listFor, nowNext } from '../../../shared/epg.ts'
 import * as quiz from '../../../shared/quiz.ts'
-import { type Entry, groupVariants, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey } from '../../../shared/text.ts'
+import { type Entry, episodeLabel, groupVariants, pickByRank, pickBySpeed, qualityChoices, qualityLabels, qualityRank, variantKey, withoutQuality } from '../../../shared/text.ts'
 import { ApiError, api } from './api.ts'
 import {
   ALL_ID, CONTINUE_ID, FAVORITES_ID, MYLIST_ID, PLAYLIST_ID, type CategoryHit, type Library, type ListSort, type SearchScope, type Section,
@@ -122,6 +122,8 @@ export const app = {
   playlistEdit: null as string | null,
   /** The dialog "Segna come" is open for this title or episode. */
   markFor: null as Marked | null,
+  /** The quality is being asked before this starts: the choices are qualityRanks, best first. */
+  qualityFor: null as { name: string; choices: { rank: number; label: string }[]; start: () => void } | null,
   pos: { positions: {}, watched: new Set(), lastEpisode: {} } as Positions,
   revision: -1,
   positionsVersion: 0,
@@ -209,6 +211,7 @@ function depth(): number {
   let d = 0
   if (app.quizOpen) d++
   if (app.markFor) d++
+  if (app.qualityFor) d++
   if (app.playlistFor) d++
   if (app.playlistEdit) d++
   d += app.stack.length - 1
@@ -236,7 +239,7 @@ window.addEventListener('popstate', () => {
   if (ignorePops > 0) { ignorePops--; return }
   pushed = Math.max(0, pushed - 1)
   // These dialogs are over everything, the card of a channel too.
-  if (app.playlistEdit || app.playlistFor || app.markFor) { back(); return }
+  if (app.qualityFor || app.playlistEdit || app.playlistFor || app.markFor) { back(); return }
   for (let i = backHandlers.length - 1; i >= 0; i--) {
     if (backHandlers[i]()) { history.pushState({ iptv: ++pushed }, ''); return }
   }
@@ -253,6 +256,7 @@ export function addBackHandler(h: () => boolean): () => void {
 
 /** Returns false when there is nothing to close. */
 export function back(): boolean {
+  if (app.qualityFor) { app.qualityFor = null; emit(); return true }
   if (app.playlistEdit) { app.playlistEdit = null; emit(); return true }
   if (app.playlistFor) { app.playlistFor = null; emit(); return true }
   if (app.markFor) { app.markFor = null; emit(); return true }
@@ -703,6 +707,7 @@ export function setLiveQuality(i: number, label: string) {
   if (p?.kind !== 'Live') return
   const ids = [p.channel.streamId, ...(p.channel.alternates ?? [])]
   speedRun++
+  wanted = p.channel.ranks?.[i] ?? null
   player.play({ kind: 'live', id: ids[i], alternates: ids.filter((_, j) => j !== i) })
   toast(label)
   emit()
@@ -1383,12 +1388,44 @@ async function liveSpeed(): Promise<number | null> {
   return mbps
 }
 
+/** The quality chosen for what is playing, by qualityRank: zapping and the next episode keep it without asking again. */
+let wanted: number | 'auto' | null = null
+
+/** With "Qualità automatica" off, what comes in several qualities asks which one before it starts. */
+function askQuality(name: string, ranks: number[], start: () => void) {
+  const choices = qualityChoices(ranks)
+  if (app.settings.speedTest || choices.length < 2) { wanted = null; start(); return }
+  app.qualityFor = { name, choices: choices.map(({ index, label }) => ({ rank: ranks[index], label })), start }
+  emit()
+}
+
+export function chooseQuality(q: number | 'auto') {
+  const ask = app.qualityFor
+  if (!ask) return
+  app.qualityFor = null
+  wanted = q
+  ask.start()
+}
+
+/** The version to start from: what the connection carries, or the quality chosen. Null: something else has started meanwhile. */
+async function firstVersion(ranks: number[], still: () => boolean): Promise<number | null> {
+  if (new Set(ranks).size < 2) return 0
+  if (!app.settings.speedTest && wanted !== 'auto') return wanted == null ? 0 : pickByRank(ranks, wanted)
+  if (!speedFresh()) toast('Misuro la velocità…')
+  const mbps = await liveSpeed()
+  if (!still()) return null
+  if (mbps == null) return 0
+  const i = pickBySpeed(ranks, mbps)
+  toast(`${speedLabel} · ${qualityLabels[ranks[i]]}`)
+  return i
+}
+
 /** The other versions' info of a series, to find the same episode in them. */
 const versionInfo = new Map<number, SeriesInfo>()
 
 /**
- * A film or episode in several versions (FHD, 4K…): with the speedtest on it starts from the quality the connection
- * can take, else from the best; the others stay in reserve and the player moves to them if the stream stalls.
+ * A film or episode in several versions (FHD, 4K…): it starts from the quality the connection can take or the one
+ * chosen, else from the best; the others stay in reserve and the player moves to them if the stream stalls.
  */
 function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: number, versions: Promise<{ id: string; ext: string; rank: number }[]>) {
   const run = ++speedRun
@@ -1398,14 +1435,8 @@ function playVersions(p: typeof app.playing, kind: 'movie' | 'series', resume: n
   versions.then(async (found) => {
     const list = found.map((v, i) => ({ ...v, i })).sort((a, b) => b.rank - a.rank || a.i - b.i)
     if (!still() || list.length === 0) return
-    const ranks = list.map((v) => v.rank)
-    let i = 0
-    if (app.settings.speedTest && list.length > 1) {
-      if (!speedFresh()) toast('Misuro la velocità…')
-      const mbps = await liveSpeed()
-      if (!still()) return
-      if (mbps != null) { i = pickBySpeed(ranks, mbps); toast(`${speedLabel} · ${qualityLabels[ranks[i]]}`) }
-    }
+    const i = await firstVersion(list.map((v) => v.rank), still)
+    if (i == null || !still()) return
     player.play({ kind, id: list[i].id, ext: list[i].ext, alternates: list.filter((_, j) => j !== i).map(({ id, ext }) => ({ id, ext })) }, resume)
   })
 }
@@ -1420,7 +1451,8 @@ function playJellyfin(p: typeof app.playing, key: string, resume: number) {
   })
 }
 
-export function playChannel(ch: Channel, playlist: Channel[]) {
+export function playChannel(ch: Channel, playlist: Channel[], ask = true) {
+  if (ask) { askQuality(ch.name, ch.ranks ?? [], () => playChannel(ch, playlist, false)); return }
   savePosition()
   jf.stopped()
   cancelCountdown()
@@ -1428,19 +1460,11 @@ export function playChannel(ch: Channel, playlist: Channel[]) {
   app.settings = { ...app.settings, lastStreamId: ch.streamId }
   saveSettings()
   const ids = [ch.streamId, ...(ch.alternates ?? [])]
-  if (app.settings.speedTest && ch.ranks && ids.length > 1) {
-    const run = ++speedRun
-    if (!speedFresh()) toast('Misuro la velocità…')
-    liveSpeed().then((mbps) => {
-      if (run !== speedRun || app.playing?.kind !== 'Live' || app.playing.channel !== ch) return
-      const i = mbps == null ? 0 : pickBySpeed(ch.ranks!, mbps)
-      if (mbps != null) toast(`${speedLabel} · ${qualityLabels[ch.ranks![i]]}`)
-      player.play({ kind: 'live', id: ids[i], alternates: ids.filter((_, j) => j !== i) })
-    })
-  } else {
-    speedRun++
-    player.play({ kind: 'live', id: ch.streamId, alternates: ch.alternates })
-  }
+  const run = ++speedRun
+  const still = () => run === speedRun && app.playing?.kind === 'Live' && app.playing.channel === ch
+  firstVersion(ch.ranks ?? [], still).then((i) => {
+    if (i != null && still()) player.play({ kind: 'live', id: ids[i], alternates: ids.filter((_, j) => j !== i) })
+  })
   ensureShortEpg(ch)
   if (screen().kind !== 'Player') push({ kind: 'Player' })
   emit()
@@ -1453,13 +1477,13 @@ export function zap(delta: number) {
   const list = p.playlist
   const i = list.findIndex((c) => c.streamId === p.channel.streamId)
   const n = list.length
-  playChannel(list[((((i < 0 ? 0 : i) + delta) % n) + n) % n], list)
+  playChannel(list[((((i < 0 ? 0 : i) + delta) % n) + n) % n], list, wanted == null)
 }
 
 export function playChannelNumber(num: number): boolean {
   const ch = app.live?.items.find((c) => c.num === num)
   if (!ch) return false
-  playChannel(ch, app.playing?.kind === 'Live' ? app.playing.playlist : app.live!.items)
+  playChannel(ch, app.playing?.kind === 'Live' ? app.playing.playlist : app.live!.items, wanted == null)
   return true
 }
 
@@ -1477,7 +1501,11 @@ export function openMovie(m: Movie) {
 
 const loadSeriesInfo = (s: Series) => (jf.isJellyfin(s.key) ? jf.seriesInfo(s) : api<SeriesInfo>(`/api/series/${s.seriesId}`))
 
-export function playMovie(m: Movie, fromStart = false) {
+export function playMovie(m: Movie, fromStart = false, ask = true) {
+  // The other versions of the same film: the position is the furthest among them.
+  const key = variantKey(m.name)
+  const versions = jf.isJellyfin(m.key) ? [m] : [m, ...(app.movies?.items ?? []).filter((v) => v !== m && variantKey(v.name) === key)]
+  if (ask) { askQuality(withoutQuality(m.name), versions.map((v) => qualityRank(v.name)), () => playMovie(m, fromStart, false)); return }
   savePosition()
   jf.stopped()
   cancelCountdown()
@@ -1488,9 +1516,6 @@ export function playMovie(m: Movie, fromStart = false) {
     emit()
     return
   }
-  // The other versions of the same film: the position is the furthest among them.
-  const key = variantKey(m.name)
-  const versions = [m, ...(app.movies?.items ?? []).filter((v) => v !== m && variantKey(v.name) === key)]
   const resume = fromStart ? 0 : Math.max(...versions.map((v) => resumeMs(v.key)))
   playVersions(p, 'movie', resume, Promise.resolve(versions.map((v) => ({ id: String(v.streamId), ext: v.ext, rank: qualityRank(v.name) }))))
   if (screen().kind !== 'Player') push({ kind: 'Player' })
@@ -1527,7 +1552,29 @@ export async function playSeries(s: Series) {
 
 export const resumeEpisode = (eps: Episode[], seriesId: number) => episodeToResume(eps, lastEpisode(seriesId)?.id, (seriesId < 0 ? jf.jf.pos : app.pos).watched)
 
-export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false) {
+/** The same episode (season and number) in every version of the series, this one first; the others if found quickly. */
+async function episodeVersions(s: Series, ep: Episode): Promise<{ id: string; ext: string; rank: number }[]> {
+  const key = variantKey(s.name)
+  const others = (app.series?.items ?? []).filter((o) => o !== s && variantKey(o.name) === key)
+  const found = await Promise.all(others.map(async (o) => {
+    const info = versionInfo.get(o.seriesId) ?? await Promise.race([
+      api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i); return i }),
+      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+    ]).catch(() => null)
+    const same = info?.episodes.find((x) => x.season === ep.season && x.number === ep.number)
+    return same ? { id: same.id, ext: same.extension, rank: qualityRank(o.name) } : null
+  }))
+  return [{ id: ep.id, ext: ep.extension, rank: qualityRank(s.name) }, ...found.filter((v) => v != null)]
+}
+
+export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromStart = false, ask = true) {
+  if (ask && !app.settings.speedTest && !jf.isJellyfin(s.key)) {
+    const at = screen()
+    episodeVersions(s, ep).then((v) => {
+      if (screen() === at) askQuality(`${withoutQuality(s.name)} · ${episodeLabel(ep)}`, v.map((x) => x.rank), () => playEpisode(s, ep, episodes, fromStart, false))
+    })
+    return
+  }
   savePosition()
   jf.stopped()
   cancelCountdown()
@@ -1539,21 +1586,7 @@ export function playEpisode(s: Series, ep: Episode, episodes: Episode[], fromSta
     emit()
     return
   }
-  const key = variantKey(s.name)
-  const others = (app.series?.items ?? []).filter((o) => o !== s && variantKey(o.name) === key)
-  // The same episode (season and number) in the other versions of the series, if found quickly.
-  const more = others.map(async (o) => {
-    const info = versionInfo.get(o.seriesId) ?? await Promise.race([
-      api<SeriesInfo>(`/api/series/${o.seriesId}`).then((i) => { versionInfo.set(o.seriesId, i); return i }),
-      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
-    ]).catch(() => null)
-    const same = info?.episodes.find((x) => x.season === ep.season && x.number === ep.number)
-    return same ? { id: same.id, ext: same.extension, rank: qualityRank(o.name) } : null
-  })
-  playVersions(p, 'series', fromStart ? 0 : resumeMs(`e:${ep.id}`), Promise.all(more).then((found) => [
-    { id: ep.id, ext: ep.extension, rank: qualityRank(s.name) },
-    ...found.filter((v): v is { id: string; ext: string; rank: number } => v != null),
-  ]))
+  playVersions(p, 'series', fromStart ? 0 : resumeMs(`e:${ep.id}`), episodeVersions(s, ep))
   if (screen().kind !== 'Player') push({ kind: 'Player' })
   emit()
 }
@@ -1586,7 +1619,7 @@ export function playEpisodeOffset(delta: number) {
   const ep = p.episodes[i + delta]
   if (!ep) return
   const finished = delta > 0 && nextEpisodeSoon()
-  playEpisode(p.series, ep, p.episodes, delta > 0)
+  playEpisode(p.series, ep, p.episodes, delta > 0, false)
   // Who skips the credits has watched the episode; after playEpisode, that saves its position.
   if (finished) { markWatched(`e:${p.episode.id}`); setAgain(p, false); app.positionsVersion++; emit() }
 }

@@ -95,6 +95,9 @@ export function pickBySpeed(ranks: number[], mbps: number): number {
   return pick >= 0 ? pick : ranks.indexOf(Math.min(...ranks))
 }
 
+/** The version in the quality chosen: that one, else the best below it, else the lowest. */
+export const pickByRank = (ranks: number[], rank: number) => pickBySpeed(ranks, qualityMbps[rank])
+
 /** "Rai 1 FHD" → "Rai 1": the name shown for a grouped channel. */
 export function withoutQuality(name: string): string {
   const s = name.split(' ').filter((w) => { const n = normalize(w); return w !== '' && (n === '' || !channelQualityTags.has(n)) })

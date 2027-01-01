@@ -293,6 +293,9 @@ object TextHelpers {
         return fits.maxByOrNull { ranks[it] } ?: ranks.indices.minBy { ranks[it] }
     }
 
+    /** La versione nella qualità scelta: quella, se no la migliore tra le più basse, se no la più bassa. */
+    fun pickByRank(ranks: List<Int>, rank: Int): Int = pickBySpeed(ranks, qualityMbps[rank].toDouble())
+
     /** Le qualità tra cui scegliere nel player: indice in [ranks] e nome, dalla migliore, una per qualità. */
     fun qualityChoices(ranks: List<Int>): List<Pair<Int, String>> =
         ranks.indices.distinctBy { ranks[it] }.sortedByDescending { ranks[it] }

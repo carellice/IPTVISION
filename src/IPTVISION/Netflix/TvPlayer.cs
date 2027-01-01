@@ -176,7 +176,7 @@ internal sealed class TvPlayer : Grid
 
         // In alto a destra: cosa si guarda.
         var (a, b) = Ch is { } c1 ? ((c1.Num > 0 ? $"{c1.Num}  " : "") + c1.Name, _vm.CurrentNext is { } nx ? $"Dopo, alle {nx.Start.ToLocalTime():HH:mm}: {nx.Title}" : null)
-            : Ep is { } ep ? (_vm.PlayingTitle?.Name ?? _vm.NowPlayingTitle, $"S{ep.Season}: E{ep.Number}  {ep.DisplayTitle}") : (_vm.PlayingTitle?.Name ?? _vm.NowPlayingTitle, null);
+            : Ep is { } ep ? (_vm.PlayingName, $"S{ep.Season}: E{ep.Number}  {ep.DisplayTitle}") : (_vm.PlayingName, null);
         var names = Nx.Column(Tv.T(a, 16, 700), b == null ? null : Tv.T(b, 13, 500, Nx.Soft), Size() is { } size
             ? new Border { BorderBrush = Nx.Soft, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(0, 6, 0, 0), Child = Tv.T(size, 9, 700, Nx.Soft) } : null);
         foreach (FrameworkElement e in names.Children) e.HorizontalAlignment = HorizontalAlignment.Right;

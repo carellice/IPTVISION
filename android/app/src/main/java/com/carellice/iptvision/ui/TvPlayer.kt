@@ -291,8 +291,8 @@ private fun TopRow(l: List<Btn>, at: Int, visible: Boolean) {
 private fun BoxScope.Names(vm: AppViewModel, p: Playing) {
     Column(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 48.dp).width(430.dp), horizontalAlignment = Alignment.End) {
         val (a, b) = when (p) {
-            is Playing.Film -> p.movie.name to null
-            is Playing.Ep -> p.series.name to "S${p.episode.season}: E${p.episode.number}  ${p.episode.displayTitle}"
+            is Playing.Film -> TextHelpers.withoutQuality(p.movie.name) to null
+            is Playing.Ep -> TextHelpers.withoutQuality(p.series.name) to "S${p.episode.season}: E${p.episode.number}  ${p.episode.displayTitle}"
             is Playing.Live -> ((if (p.channel.num > 0) "${p.channel.num}  " else "") + p.channel.name) to vm.epg.nowNext(p.channel).second?.let { "Dopo, alle ${TextHelpers.clock(it.start)}: ${it.title}" }
         }
         NxText(a, 16, 700, align = TextAlign.End)

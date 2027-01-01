@@ -686,15 +686,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---------- Riproduzione TV ----------
 
     [RelayCommand]
-    public void PlayChannel(Channel? ch)
+    public void PlayChannel(Channel? ch) => PlayChannel(ch, null, ask: true);
+
+    /// <param name="playlist">I canali tra cui passa "canale successivo", se cambiano.</param>
+    /// <param name="ask">Chiede la qualità, se va chiesta.</param>
+    private void PlayChannel(Channel? ch, IReadOnlyList<Channel>? playlist, bool ask)
     {
         if (ch == null || _client == null) return;
         if (ch == CurrentChannel && Player.IsActive && !IsVod)
         {
+            Playlist = playlist ?? Playlist;
             MediaStarted?.Invoke(ch);
             return;
         }
+        // Mentre si sceglie la lista può essersi aggiornata: il canale è quello di adesso.
+        if (ask && AskQuality(ch.Name, ch.Ranks, () => PlayChannel(_byId.GetValueOrDefault(ch.StreamId) ?? ch, playlist, ask: false))) return;
 
+        Playlist = playlist ?? Playlist;
         LeaveVod();
         if (CurrentChannel != null && CurrentChannel != ch)
         {
@@ -728,7 +736,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (list.Count == 0) return;
         var idx = CurrentChannel == null ? -1 : IndexOf(list, CurrentChannel);
         var next = idx < 0 ? (dir > 0 ? 0 : list.Count - 1) : (idx + dir + list.Count) % list.Count;
-        PlayChannel(list[next]);
+        PlayChannel(list[next], null, ask: _wanted == null);
     }
 
     private static int IndexOf(IReadOnlyList<Channel> list, Channel ch)
@@ -742,7 +750,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void LastChannel()
     {
         if (IsVod && CurrentChannel != null) PlayChannel(CurrentChannel);
-        else if (_previous != null) PlayChannel(_previous);
+        else if (_previous != null) PlayChannel(_previous, null, ask: _wanted == null);
     }
 
     [RelayCommand]
@@ -848,7 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _numberBuffer = "";
         NumberEntry = null;
         var ch = _all.FirstOrDefault(c => c.Num == n);
-        if (ch != null) PlayChannel(ch);
+        if (ch != null) PlayChannel(ch, null, ask: _wanted == null);
         else ShowToast($"Nessun canale con numero {n}");
     }
 
@@ -1013,17 +1021,55 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var client = _client!;
         int[] ids = [ch.StreamId, .. ch.Alternates];
-        void Start(int i) => Player.Play(client.GetLiveUrl(ids[i], _settings.OutputFormat),
-            alternates: ids.Where((_, j) => j != i).Select(id => client.GetLiveUrl(id, _settings.OutputFormat)).ToList());
         var run = ++_speedRun;
-        if (!_settings.LiveSpeedTest || ids.Length < 2) { Start(0); return; }
+        if (await FirstVersionAsync(ch.Ranks, () => run == _speedRun && CurrentChannel?.StreamId == ch.StreamId && !IsVod) is not { } i) return;
+        Player.Play(client.GetLiveUrl(ids[i], _settings.OutputFormat),
+            alternates: ids.Where((_, j) => j != i).Select(id => client.GetLiveUrl(id, _settings.OutputFormat)).ToList());
+    }
+
+    /// <summary>La qualità da chiedere prima che parta qualcosa: le scelte sono QualityRank col nome, dalla migliore.</summary>
+    public sealed record QualityQuestion(string Name, IReadOnlyList<(int Quality, string Label)> Choices, Action Start);
+
+    [ObservableProperty]
+    private QualityQuestion? _qualityAsk;
+
+    partial void OnQualityAskChanged(QualityQuestion? value) => NotifyLayers();
+
+    /// <summary>In <see cref="ChooseQuality"/>: la sceglie la velocità della connessione.</summary>
+    public const int AutoQuality = -1;
+
+    /// <summary>La qualità scelta per ciò che suona (QualityRank o AutoQuality): cambiando canale o episodio dal player resta quella, senza richiederla.</summary>
+    private int? _wanted;
+
+    /// <summary>Con "Qualità automatica" spenta, ciò che esiste in più qualità chiede quale prima di partire. Falso: non c'è niente da chiedere.</summary>
+    private bool AskQuality(string name, IReadOnlyList<int> ranks, Action start)
+    {
+        var choices = TextHelpers.QualityChoices(ranks);
+        if (_settings.LiveSpeedTest || choices.Count < 2) { _wanted = null; return false; }
+        QualityAsk = new(name, choices.Select(c => (ranks[c.Index], c.Label)).ToList(), start);
+        return true;
+    }
+
+    public void ChooseQuality(QualityQuestion ask, int quality)
+    {
+        QualityAsk = null;
+        _wanted = quality;
+        ask.Start();
+    }
+
+    /// <summary>La versione da cui partire: quella che la connessione regge, o la qualità scelta. Null: intanto è partito altro.</summary>
+    private async Task<int?> FirstVersionAsync(IReadOnlyList<int> ranks, Func<bool> still)
+    {
+        if (ranks.Distinct().Count() < 2) return 0;
+        if (!_settings.LiveSpeedTest && _wanted != AutoQuality) return _wanted is { } w ? TextHelpers.PickByRank(ranks, w) : 0;
         if (!SpeedTest.Fresh(_settings.HomeServer)) ShowToast("Misuro la velocità…");
         var token = _settings.HomeServer == null ? null : SettingsService.Unprotect(_settings.ProtectedPassword);
         var mbps = await SpeedTest.LiveAsync(_settings.HomeServer, token);
-        if (run != _speedRun || CurrentChannel != ch || IsVod) return;
-        var pick = mbps is { } m ? TextHelpers.PickBySpeed(ch.Ranks, m) : 0;
-        if (mbps != null) ShowToast($"{SpeedTest.Label} · {TextHelpers.QualityLabels[ch.Ranks[pick]]}");
-        Start(pick);
+        if (!still()) return null;
+        if (mbps is not { } m) return 0;
+        var i = TextHelpers.PickBySpeed(ranks, m);
+        ShowToast($"{SpeedTest.Label} · {TextHelpers.QualityLabels[ranks[i]]}");
+        return i;
     }
 
     /// <summary>Qualità del canale in diretta tra cui scegliere a mano; vuota se ce n'è una sola.</summary>
@@ -1048,6 +1094,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (CurrentChannel is not { } ch || _client is not { } client) return;
         int[] ids = [ch.StreamId, .. ch.Alternates];
         ++_speedRun;
+        _wanted = ch.Ranks[i];
         Player.Play(client.GetLiveUrl(ids[i], _settings.OutputFormat),
             alternates: ids.Where((_, j) => j != i).Select(id => client.GetLiveUrl(id, _settings.OutputFormat)).ToList());
         ShowToast(TextHelpers.QualityChoices([ch.Ranks[i]])[0].Label);

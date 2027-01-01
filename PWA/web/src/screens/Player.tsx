@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEff
 import { AnimatePresence, motion } from 'framer-motion'
 import type { Channel, Series } from '../../../shared/model.ts'
 import { progressAt, timeRange } from '../../../shared/epg.ts'
-import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName } from '../../../shared/text.ts'
+import { episodeDuration, episodeLabel, episodeTitle, formatTime, seasonName, withoutQuality } from '../../../shared/text.ts'
 import { ChannelLogo, Pic } from '../components/cards.tsx'
 import { Clickable, Icon, type IconName, Spinner } from '../components/ui.tsx'
 import { api } from '../lib/api.ts'
@@ -147,7 +147,8 @@ export function Player() {
       const k = e.key
       const t = e.target as HTMLElement
       if (k === 'Escape') { e.preventDefault(); history.back(); return }
-      if (open.current.info || t.tagName === 'INPUT') return
+      // A key already used, or meant for the choice of the quality over the player.
+      if (e.defaultPrevented || app.qualityFor || open.current.info || t.tagName === 'INPUT') return
       // The focused button keeps its own keys.
       if ((k === 'Enter' || k === ' ') && t.closest('button')) { show(); return }
       const run = (f: () => void) => { e.preventDefault(); f() }
@@ -187,7 +188,7 @@ export function Player() {
         {paused && !ui && !live && app.nextEpisodeCountdown == null && (
           <motion.div key="idle" className="nx-idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <small>Stai guardando</small>
-            <b>{p.kind === 'Film' ? p.movie.name : p.series.name}</b>
+            <b>{withoutQuality(p.kind === 'Film' ? p.movie.name : p.series.name)}</b>
             {p.kind === 'Ep' && <><small style={{ color: '#fff' }}>{`${seasonName(p.episode.season)}: Ep. ${p.episode.number} · ${episodeTitle(p.episode)}`}</small>{p.episode.plot && <p className="clamp4">{p.episode.plot}</p>}</>}
           </motion.div>
         )}
@@ -237,8 +238,8 @@ export function Player() {
                   </>}
                 </div>
                 <div className="what">
-                  {p.kind === 'Live' ? <><b>{p.channel.name}</b>{guideOf(p.channel)[0]?.title}</> : p.kind === 'Film' ? <b>{p.movie.name}</b>
-                    : <><b>{p.series.name}</b>{episodeLabel(p.episode)}<span>{episodeTitle(p.episode)}</span></>}
+                  {p.kind === 'Live' ? <><b>{p.channel.name}</b>{guideOf(p.channel)[0]?.title}</> : p.kind === 'Film' ? <b>{withoutQuality(p.movie.name)}</b>
+                    : <><b>{withoutQuality(p.series.name)}</b>{episodeLabel(p.episode)}<span>{episodeTitle(p.episode)}</span></>}
                 </div>
                 <div>
                   {p.kind === 'Live' && button(app.favorites.has(p.channel.streamId) ? 'star' : 'star_border', 'Preferito', () => toggleFavorite(p.channel))}

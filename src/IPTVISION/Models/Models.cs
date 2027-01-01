@@ -332,6 +332,9 @@ public static class TextHelpers
         return pick >= 0 ? pick : low;
     }
 
+    /// <summary>La versione nella qualità scelta: quella, se no la migliore tra le più basse, se no la più bassa.</summary>
+    public static int PickByRank(IReadOnlyList<int> ranks, int rank) => PickBySpeed(ranks, QualityMbps[rank]);
+
     /// <summary>Le qualità tra cui scegliere nel player: indice in <paramref name="ranks"/> e nome, dalla migliore, una per qualità.</summary>
     public static IReadOnlyList<(int Index, string Label)> QualityChoices(IReadOnlyList<int> ranks) =>
         Enumerable.Range(0, ranks.Count).DistinctBy(i => ranks[i]).OrderByDescending(i => ranks[i])

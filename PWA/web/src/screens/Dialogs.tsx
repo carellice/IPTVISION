@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as quiz from '../../../shared/quiz.ts'
 import { ActionButton, AlertDialog, Artwork, Clickable, Dialog, Icon, IconButton, type IconName, Pill, Spinner, TextButton, TextField, toast } from '../components/ui.tsx'
 import {
-  type Listed, type Mark, type Marked, MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, choosePlaylists, deletePlaylist, editPlaylist, inPlaylist, isChannel, markOf, nextQuizRound, openPick, playlistsFor, quizResult, renamePlaylist, restartQuiz, toggleMark, togglePlaylist, useApp,
+  type Listed, type Mark, type Marked, MAX_PLAYLIST_NAME, addToPlaylist, answerQuiz, app, back, choosePlaylists, chooseQuality, deletePlaylist, editPlaylist, inPlaylist, isChannel, markOf, nextQuizRound, openPick, playlistsFor, quizResult, renamePlaylist, restartQuiz, toggleMark, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { isJellyfin } from '../lib/jellyfin.ts'
 import { episodeLabel, episodeTitle } from '../../../shared/text.ts'
@@ -10,11 +10,11 @@ import { FormDialog } from './Profiles.tsx'
 
 // QuizDialog (ui/Quiz.kt), the playlists and the marks (ui/Playlists.kt).
 
-/** In which playlists a title or a channel goes, the card to rename or delete one of them, and "Segna come". */
+/** In which playlists a title or a channel goes, the card to rename or delete one of them, "Segna come" and the quality to start with. */
 export function PlaylistDialogs() {
   useApp()
-  const { playlistFor: item, playlistEdit: id, markFor } = app
-  const open = item != null || id != null || markFor != null
+  const { playlistFor: item, playlistEdit: id, markFor, qualityFor } = app
+  const open = item != null || id != null || markFor != null || qualityFor != null
   useEffect(() => {
     if (!open) return
     // Esc closes these and not the card of the title under them.
@@ -24,9 +24,31 @@ export function PlaylistDialogs() {
   }, [open])
   return (
     <>
+      <FormDialog open={qualityFor != null} onClose={back} title="Scegli la qualità">{qualityFor && <ChooseQuality {...qualityFor} />}</FormDialog>
       <FormDialog open={markFor != null} onClose={back} title="Segna come">{markFor && <ChooseMark t={markFor} />}</FormDialog>
       <FormDialog open={item != null} onClose={back} title="Aggiungi a una playlist">{item && <ChoosePlaylists item={item} />}</FormDialog>
       <FormDialog open={id != null && id in app.playlists} onClose={back} title="Modifica playlist">{id && app.playlists[id] && <EditPlaylist key={id} id={id} />}</FormDialog>
+    </>
+  )
+}
+
+function ChooseQuality({ name, choices }: { name: string; choices: { rank: number; label: string }[] }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { list.current?.querySelector<HTMLElement>('[role=button]')?.focus() }, [])
+  const option = (q: number | 'auto', label: string, about?: string) => (
+    <Clickable key={q} onClick={() => chooseQuality(q)} title={label} style={{ padding: '12px 14px', flexShrink: 0 }}>
+      <div style={{ color: 'var(--text)', fontSize: 15, fontWeight: 600 }}>{label}</div>
+      {about && <div style={{ color: 'var(--text2)', fontSize: 12 }}>{about}</div>}
+    </Clickable>
+  )
+  return (
+    <>
+      <div className="clamp2" style={{ color: 'var(--text2)', fontSize: 14, marginTop: -8 }}>{name}</div>
+      <div ref={list} className="scroll" style={{ maxHeight: '60dvh', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {option('auto', 'Automatica', 'La sceglie dalla velocità della connessione')}
+        {choices.map((c) => option(c.rank, c.label))}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><TextButton text="Annulla" color="var(--text2)" onClick={back} /></div>
     </>
   )
 }

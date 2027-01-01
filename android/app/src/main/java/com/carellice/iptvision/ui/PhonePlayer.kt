@@ -97,7 +97,7 @@ internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open
                 val (now, next) = live?.let { vm.epg.nowNext(it.channel) } ?: (null to null)
                 NxText(when (p) {
                     is Playing.Live -> now?.title ?: p.channel.name
-                    is Playing.Film -> p.movie.name
+                    is Playing.Film -> TextHelpers.withoutQuality(p.movie.name)
                     is Playing.Ep -> "S${p.episode.season}:E${p.episode.number} \"${p.episode.displayTitle}\""
                 }, 16, 600)
                 if (live != null) NxText(listOfNotNull(listOfNotNull(live.channel.num.takeIf { it > 0 }, live.channel.name).joinToString(" "), next?.let { "Dopo, alle ${TextHelpers.clock(it.start)}: ${it.title}" }).joinToString("   •   "), 12, color = Nx.Soft)

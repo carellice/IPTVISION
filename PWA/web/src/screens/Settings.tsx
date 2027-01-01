@@ -131,7 +131,7 @@ export function SettingsSection() {
           checked={app.settings.singleChannelList} onChange={setSingleChannelList} />
         <Toggle title="Nascondi XXX" subtitle="Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca."
           checked={app.hideAdult} onChange={setHideAdult} />
-        <Toggle title="Qualità automatica" subtitle="Misura la connessione del server di casa e di questo dispositivo e sceglie la qualità che regge: canali, film ed episodi."
+        <Toggle title="Qualità automatica" subtitle="Misura la connessione del server di casa e di questo dispositivo e sceglie la qualità che regge: canali, film ed episodi. Spenta, la qualità si chiede prima di ogni riproduzione."
           checked={app.settings.speedTest} onChange={(v) => updateSettings({ speedTest: v })} />
         <Toggle title="Riparti dall'ultimo canale" subtitle="All'apertura riprende il canale che stavi guardando."
           checked={app.settings.autoPlayLast} onChange={(v) => updateSettings({ autoPlayLast: v })} />

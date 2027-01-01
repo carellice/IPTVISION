@@ -696,7 +696,11 @@ public sealed partial class MainViewModel
     // ---------- Riproduzione on demand ----------
 
     [RelayCommand]
-    public void PlayMovie(Movie? m)
+    public void PlayMovie(Movie? m) => PlayMovie(m, ask: true);
+
+    /// <param name="ask">Chiede la qualità, se va chiesta.</param>
+    /// <param name="before">Da fare solo se parte davvero: la scelta della qualità si può annullare.</param>
+    private void PlayMovie(Movie? m, bool ask, Action? before = null)
     {
         // Scaricato: si guarda dal file, anche senza connessione.
         var url = m == null ? null : m.OnJellyfin ? "" : DownloadService.LocalFile(m.Key) ?? _client?.GetMovieUrl(m.StreamId, m.Extension);
@@ -706,18 +710,20 @@ public sealed partial class MainViewModel
             MediaStarted?.Invoke(m);
             return;
         }
-        EnterVod();
-        CurrentMovie = m;
-        m.IsPlaying = true;
-
         // Le altre versioni dello stesso film: la posizione è la più avanti tra tutte.
         var local = DownloadService.LocalFile(m.Key) != null;
         var key = TextHelpers.VariantKey(m.Name);
         var versions = local || _client == null || m.OnJellyfin ? [m] : _movies.Where(v => v == m || TextHelpers.VariantKey(v.Name) == key).ToList();
+        if (ask && AskQuality(TextHelpers.WithoutQuality(m.Name), versions.Select(v => TextHelpers.QualityRank(v.Name)).ToList(), () => PlayMovie(m, false, before))) return;
+        before?.Invoke();
+        EnterVod();
+        CurrentMovie = m;
+        m.IsPlaying = true;
+
         var resume = versions.Max(v => _positions.GetResumeMs(v.Key));
         if (m.OnJellyfin) PlayJellyfin(m.Key, resume, () => CurrentMovie == m);
         else PlayVersions(() => Task.FromResult(versions.Select(v => (v == m ? url : _client!.GetMovieUrl(v.StreamId, v.Extension), TextHelpers.QualityRank(v.Name))).ToList()),
-            resume, () => CurrentMovie == m);
+            resume, () => CurrentMovie?.StreamId == m.StreamId);
 
         NowPlayingTitle = m.Name;
         NowPlayingSubtitle = null;
@@ -740,7 +746,10 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    public void PlayEpisode(Episode? ep)
+    public void PlayEpisode(Episode? ep) => PlayEpisode(ep, ask: true);
+
+    /// <inheritdoc cref="PlayMovie(Movie?, bool, Action?)"/>
+    private async void PlayEpisode(Episode? ep, bool ask, Action? before = null)
     {
         var jellyfin = ep != null && Services.Jellyfin.Is(ep.Key);
         var url = ep == null ? null : jellyfin ? "" : DownloadService.LocalFile(ep.Key) ?? _client?.GetEpisodeUrl(ep.Id, ep.Extension);
@@ -751,6 +760,14 @@ public sealed partial class MainViewModel
             return;
         }
         var series = jellyfin ? Jellyfin?.SeriesOf(ep.SeriesId) : _series.FirstOrDefault(s => s.SeriesId == ep.SeriesId) ?? (OpenSeries?.SeriesId == ep.SeriesId ? OpenSeries : null);
+        if (ask && !_settings.LiveSpeedTest && !jellyfin)
+        {
+            var at = (Detail, IsWatching);
+            var ranks = (await EpisodeVersionsAsync(ep, url, series)).Select(v => v.Rank).ToList();
+            // Intanto si è andati altrove.
+            if (at != (Detail, IsWatching) || AskQuality($"{TextHelpers.WithoutQuality(series?.Name ?? "")} · {ep.Label}", ranks, () => PlayEpisode(ep, false, before))) return;
+        }
+        before?.Invoke();
 
         EnterVod();
         CurrentEpisode = ep;
@@ -763,26 +780,8 @@ public sealed partial class MainViewModel
         }
 
         var resume = _positions.GetResumeMs(ep.Key);
-        var others = jellyfin || series == null || _client == null || DownloadService.LocalFile(ep.Key) != null ? []
-            : _series.Where(s => s != series && TextHelpers.VariantKey(s.Name) == TextHelpers.VariantKey(series.Name)).ToList();
         if (jellyfin) PlayJellyfin(ep.Key, resume, () => CurrentEpisode == ep);
-        else PlayVersions(async () =>
-        {
-            // Lo stesso episodio (stagione e numero) nelle altre versioni della serie, se si trovano in fretta.
-            var more = await Task.WhenAll(others.Select(async o =>
-            {
-                var info = _versionInfo.GetValueOrDefault(o.SeriesId);
-                if (info == null)
-                {
-                    using var cts = new CancellationTokenSource(1500);
-                    try { _versionInfo[o.SeriesId] = info = await _client!.GetSeriesInfoAsync(o.SeriesId, cts.Token); }
-                    catch (Exception ex) { Log.Write($"Versione {o.SeriesId} della serie non disponibile", ex); }
-                }
-                var same = info?.Episodes.FirstOrDefault(e => e.Season == ep.Season && e.Number == ep.Number);
-                return same == null ? ((string, int)?)null : (_client!.GetEpisodeUrl(same.Id, same.Extension), TextHelpers.QualityRank(o.Name));
-            }));
-            return [(url, TextHelpers.QualityRank(series?.Name ?? "")), .. more.OfType<(string, int)>()];
-        }, resume, () => CurrentEpisode == ep);
+        else PlayVersions(() => EpisodeVersionsAsync(ep, url, series), resume, () => CurrentEpisode == ep);
         _positions.SetLastEpisode(ep.SeriesId, ep.Id);
         _positions.Save();
 
@@ -802,12 +801,32 @@ public sealed partial class MainViewModel
         if (Mode == LibraryMode.Series) RefreshContinueCount();
     }
 
+    /// <summary>Lo stesso episodio (stagione e numero) in ogni versione della serie, prima questa; le altre se si trovano in fretta.</summary>
+    private async Task<List<(string Url, int Rank)>> EpisodeVersionsAsync(Episode ep, string url, Series? series)
+    {
+        var others = series == null || _client == null || DownloadService.LocalFile(ep.Key) != null ? []
+            : _series.Where(s => s != series && TextHelpers.VariantKey(s.Name) == TextHelpers.VariantKey(series.Name)).ToList();
+        var more = await Task.WhenAll(others.Select(async o =>
+        {
+            var info = _versionInfo.GetValueOrDefault(o.SeriesId);
+            if (info == null)
+            {
+                using var cts = new CancellationTokenSource(1500);
+                try { _versionInfo[o.SeriesId] = info = await _client!.GetSeriesInfoAsync(o.SeriesId, cts.Token); }
+                catch (Exception ex) { Log.Write($"Versione {o.SeriesId} della serie non disponibile", ex); }
+            }
+            var same = info?.Episodes.FirstOrDefault(e => e.Season == ep.Season && e.Number == ep.Number);
+            return same == null ? ((string, int)?)null : (_client!.GetEpisodeUrl(same.Id, same.Extension), TextHelpers.QualityRank(o.Name));
+        }));
+        return [(url, TextHelpers.QualityRank(series?.Name ?? "")), .. more.OfType<(string, int)>()];
+    }
+
     /// <summary>Info delle altre versioni di una serie, per trovarci lo stesso episodio.</summary>
     private readonly Dictionary<int, SeriesInfo> _versionInfo = [];
 
     /// <summary>
-    /// Film o episodio in più versioni (FHD, 4K…): con lo speedtest acceso parte dalla qualità che la connessione
-    /// regge, altrimenti dalla migliore; le altre restano di riserva e il player ci passa da solo se il flusso si blocca.
+    /// Film o episodio in più versioni (FHD, 4K…): parte dalla qualità che la connessione regge o da quella scelta,
+    /// altrimenti dalla migliore; le altre restano di riserva e il player ci passa da solo se il flusso si blocca.
     /// </summary>
     private async void PlayVersions(Func<Task<List<(string Url, int Rank)>>> versions, long resume, Func<bool> still)
     {
@@ -816,16 +835,7 @@ public sealed partial class MainViewModel
         Player.Stop();
         var list = (await versions()).OrderByDescending(v => v.Rank).ToList();
         if (run != _speedRun || !still()) return;
-        var i = 0;
-        if (_settings.LiveSpeedTest && list.Count > 1)
-        {
-            if (!SpeedTest.Fresh(_settings.HomeServer)) ShowToast("Misuro la velocità…");
-            var token = _settings.HomeServer == null ? null : SettingsService.Unprotect(_settings.ProtectedPassword);
-            var mbps = await SpeedTest.LiveAsync(_settings.HomeServer, token);
-            if (run != _speedRun || !still()) return;
-            var ranks = list.Select(v => v.Rank).ToList();
-            if (mbps is { } m) { i = TextHelpers.PickBySpeed(ranks, m); ShowToast($"{SpeedTest.Label} · {TextHelpers.QualityLabels[ranks[i]]}"); }
-        }
+        if (await FirstVersionAsync(list.Select(v => v.Rank).ToList(), () => run == _speedRun && still()) is not { } i) return;
         Player.Play(list[i].Url, live: false, startMs: resume, alternates: list.Where((_, j) => j != i).Select(v => v.Url).ToList());
     }
 
@@ -964,8 +974,8 @@ public sealed partial class MainViewModel
     {
         var movie = CurrentMovie;
         var ep = CurrentEpisode;
-        if (movie != null) { CurrentMovie = null; PlayMovie(movie); }
-        else if (ep != null) { CurrentEpisode = null; PlayEpisode(ep); }
+        if (movie != null) { CurrentMovie = null; PlayMovie(movie, ask: false); }
+        else if (ep != null) { CurrentEpisode = null; PlayEpisode(ep, ask: false); }
     }
 
     // ---------- Episodi successivi ----------
@@ -986,7 +996,7 @@ public sealed partial class MainViewModel
     {
         if (CurrentEpisode is not { } ep || EpisodeOffset(ep, +1) is not { } next) return;
         var finished = ShowNextEpisodeButton;
-        PlayEpisode(next);
+        PlayEpisode(next, ask: false);
         // Chi salta i titoli di coda ha visto l'episodio; dopo PlayEpisode, che ne salva la posizione.
         if (!finished || CurrentEpisode != next) return;
         _positions.MarkWatched(ep.Key);
@@ -998,7 +1008,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void PreviousEpisode()
     {
-        if (CurrentEpisode is { } ep && EpisodeOffset(ep, -1) is { } prev) PlayEpisode(prev);
+        if (CurrentEpisode is { } ep && EpisodeOffset(ep, -1) is { } prev) PlayEpisode(prev, ask: false);
     }
 
     private void OnPlayerEnded()
@@ -1039,7 +1049,7 @@ public sealed partial class MainViewModel
     {
         var next = NextEpisodeOffer;
         CancelNextEpisode();
-        if (next != null) PlayEpisode(next);
+        if (next != null) PlayEpisode(next, ask: false);
     }
 
     [RelayCommand]

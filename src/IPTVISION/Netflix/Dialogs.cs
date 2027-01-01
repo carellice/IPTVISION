@@ -49,7 +49,8 @@ internal sealed class DialogLayer : Grid
         Visibility = Visibility.Visible;
         Nx.FadeIn(this, .15);
         Nx.Anim(scale, ScaleTransform.ScaleXProperty, .9, 1, .15);
-        Nx.Anim(scale, ScaleTransform.ScaleYProperty, .9, 1, .15);
+        // L'anello del focus si posa mentre la scheda cresce: alla fine va rimesso al suo posto.
+        Nx.Anim(scale, ScaleTransform.ScaleYProperty, .9, 1, .15, done: () => AdornerLayer.GetAdornerLayer(card)?.Update());
         Dispatcher.BeginInvoke(() => { if (focus != null) focus.Focus(); else body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }, DispatcherPriority.Input);
     }
 
@@ -90,6 +91,8 @@ internal sealed class DialogLayer : Grid
     {
         if (key is Key.Escape or Key.BrowserBack) { Close(); return true; }
         if (!tv) return false;
+        // Aperto all'avvio, prima che la finestra prendesse il focus per sé.
+        if (!IsKeyboardFocusWithin) return MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         var f = Keyboard.FocusedElement as UIElement;
         switch (key)
         {
@@ -313,7 +316,7 @@ internal static class ProfileDialogs
     }
 }
 
-/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista") o un canale, quella da rinominare o eliminare, e "Segna come".</summary>
+/// <summary>Le playlist: in quali va un titolo (tenendo premuto il + di "La mia lista") o un canale, quella da rinominare o eliminare, "Segna come" e la qualità con cui partire.</summary>
 internal static class PlaylistDialogs
 {
     private const int MaxName = 40;
@@ -348,6 +351,19 @@ internal static class PlaylistDialogs
         name.Done = Make;
         dialogs.Form("Aggiungi a una playlist", 12, null, vm.PlaylistsFor(item).Count == 0 ? name.Box : null, Nx.T(channel?.Name ?? ((ArtworkItem)item).ItemName, 14, color: Nx.Text2, line: 20, clamp: 2),
             new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = list }, name, Nx.Action("Crea e aggiungi", "add", true, Make), Nx.TextButton("Fatto", Nx.Text2, dialogs.Close));
+    }
+
+    /// <summary>La qualità con cui far partire un canale, un film o un episodio: chiudendo senza scegliere non parte niente.</summary>
+    public static void ChooseQuality(MainViewModel vm, DialogLayer dialogs, MainViewModel.QualityQuestion ask)
+    {
+        var list = new StackPanel();
+        foreach (var (quality, label) in ask.Choices.Prepend((MainViewModel.AutoQuality, "Automatica")))
+        {
+            var lines = Nx.Column(Nx.T(label, 15, FontWeights.Medium), quality == MainViewModel.AutoQuality ? Nx.T("La sceglie dalla velocità della connessione", 12, color: Nx.Text2) : null);
+            lines.VerticalAlignment = VerticalAlignment.Center;
+            list.Children.Add(new Tap(() => { dialogs.Close(); vm.ChooseQuality(ask, quality); }, label) { MinHeight = 46, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(14, 6, 14, 6), Normal = Nx.Surface, Hover = Nx.SurfaceHover, Child = lines });
+        }
+        dialogs.Form("Scegli la qualità", 12, () => { if (ReferenceEquals(vm.QualityAsk, ask)) vm.QualityAsk = null; }, (FrameworkElement)list.Children[0], Nx.T(ask.Name, 14, color: Nx.Text2, line: 20, clamp: 2), list, Nx.TextButton("Annulla", Nx.Text2, dialogs.Close));
     }
 
     /// <summary>L'icona dello stato di un titolo; "Da vedere" si vede già dalla spunta di "La mia lista".</summary>

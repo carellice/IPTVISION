@@ -1,6 +1,6 @@
 // The keys that search and group the titles, the same as in the native apps. Run: node test/text.mjs (in PWA/server).
 import assert from 'node:assert/strict'
-import { fullPlot, groupVariants, normalize, variantKey } from '../../shared/text.ts'
+import { fullPlot, groupVariants, normalize, pickByRank, variantKey } from '../../shared/text.ts'
 
 assert.equal(normalize("  [IT] Città d'Oro – È l'ora! "), 'it citta d oro e l ora')
 assert.equal(normalize('***'), '')
@@ -13,4 +13,7 @@ assert.equal(fullPlot('Un uomo perde…', 'Un uomo perde tutto e riparte.'), 'Un
 assert.equal(fullPlot('Un uomo perde [...]', '', null, 'Un uomo...'), 'Un uomo perde [...]', 'all cut: the longest')
 assert.equal(fullPlot(null, ' Tutto intero. ', 'Altro.'), 'Tutto intero.')
 assert.equal(fullPlot('', undefined), null)
+assert.equal(pickByRank([4, 3, 0], 3), 1, 'the quality chosen')
+assert.equal(pickByRank([4, 2, 0], 3), 1, 'missing: the best below it')
+assert.equal(pickByRank([4, 3], 0), 1, 'nothing below: the lowest')
 console.log('ok   text')

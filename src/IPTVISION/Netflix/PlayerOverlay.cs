@@ -180,7 +180,7 @@ internal sealed class PlayerOverlay : Grid
         var on = _vm.IsPaused && !_shown && _vm.IsVod && !Offer;
         if (on)
         {
-            var name = Nx.Big(_vm.PlayingTitle?.Name ?? _vm.NowPlayingTitle ?? "", Math.Clamp(W * .045, 32, 70));
+            var name = Nx.Big(_vm.PlayingName ?? "", Math.Clamp(W * .045, 32, 70));
             name.Margin = new Thickness(0, 12, 0, 12);
             var c = Nx.Column(Nx.T("Stai guardando", 20, color: Nx.Text2), name);
             if (_vm.CurrentEpisode is { } e)
@@ -225,7 +225,7 @@ internal sealed class PlayerOverlay : Grid
 
         var what = Nx.T(null, 20, line: 24, margin: new Thickness(20, 5, 20, 0));
         what.TextAlignment = TextAlignment.Center;
-        what.Inlines.Add(new Run((live ? _vm.CurrentChannel?.Name : _vm.PlayingTitle?.Name ?? _vm.NowPlayingTitle) ?? "") { FontWeight = FontWeights.Medium });
+        what.Inlines.Add(new Run((live ? _vm.CurrentChannel?.Name : _vm.PlayingName) ?? "") { FontWeight = FontWeights.Medium });
         if (live && _vm.CurrentNow is { } now) what.Inlines.Add(new Run("  " + now.Title));
         else if (_vm.CurrentEpisode is { } e) what.Inlines.Add(new Run($"  {e.Label}   {e.DisplayTitle}"));
         SetColumn(what, 1);

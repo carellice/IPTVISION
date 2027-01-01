@@ -46,6 +46,10 @@ class GroupChannelsTest {
         assertEquals(0, TextHelpers.pickBySpeed(g.ranks, 30.0))
         assertEquals(1, TextHelpers.pickBySpeed(g.ranks, 12.0))
         assertEquals(2, TextHelpers.pickBySpeed(g.ranks, 1.0))
+        // La qualità scelta a mano; se manca la migliore tra le più basse, se no la più bassa.
+        assertEquals(1, TextHelpers.pickByRank(g.ranks, 3))
+        assertEquals(1, TextHelpers.pickByRank(listOf(4, 2, 0), 3))
+        assertEquals(1, TextHelpers.pickByRank(listOf(4, 3), 0))
     }
 
     @Test

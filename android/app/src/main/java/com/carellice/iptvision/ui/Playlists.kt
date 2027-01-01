@@ -33,18 +33,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.carellice.iptvision.AUTO_QUALITY
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.data.Playlist
 
 private const val MaxName = 40
 
-/** In quali playlist va il titolo o il canale, quella da rinominare o eliminare, e "Segna come". */
+/** In quali playlist va il titolo o il canale, quella da rinominare o eliminare, "Segna come" e la qualità con cui partire. */
 @Composable
 fun PlaylistDialogs(vm: AppViewModel) {
+    vm.qualityAsk?.let { q -> FormDialog("Scegli la qualità", { vm.qualityAsk = null }) { ChooseQuality(vm, q) } }
     vm.markPick?.let { t -> FormDialog("Segna come", { vm.markPick = null }) { ChooseMark(vm, t) } }
     vm.playlistPick?.let { t -> FormDialog("Aggiungi a una playlist", { vm.playlistPick = null }) { Choose(vm, t) } }
     // Eliminata nel frattempo da un altro dispositivo: la finestra si chiude da sé.
     vm.playlistEdit?.let { id -> vm.playlists().firstOrNull { it.id == id } }?.let { p -> FormDialog("Modifica playlist", { vm.playlistEdit = null }) { Edit(vm, p) } }
+}
+
+@Composable
+private fun ChooseQuality(vm: AppViewModel, q: AppViewModel.QualityAsk) {
+    Column(Modifier.ignoreStrayOk(), Arrangement.spacedBy(8.dp)) {
+        Text(q.name, color = C.Text2, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        (listOf(AUTO_QUALITY to "Automatica") + q.choices).forEachIndexed { i, (quality, label) ->
+            Column(Modifier.fillMaxWidth().initialFocus(i == 0, vm.isTv).tvClickable(focusScale = 1.02f) { vm.chooseQuality(quality) }.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(label, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (quality == AUTO_QUALITY) Text("La sceglie dalla velocità della connessione", color = C.Text2, fontSize = 12.sp)
+            }
+        }
+        ActionButton("Annulla", null, modifier = Modifier.fillMaxWidth()) { vm.qualityAsk = null }
+    }
 }
 
 /** L'icona dello stato di un titolo; "Da vedere" si vede già dalla spunta di "La mia lista". */

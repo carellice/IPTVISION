@@ -94,7 +94,7 @@ fun SettingsSection(vm: AppViewModel) {
         Toggle("Nascondi XXX", "Toglie canali, film e serie delle categorie con XXX nel nome, anche da Tutti e dalla ricerca.", vm.settings.hideAdult) {
             vm.setHideAdult(it)
         }
-        Toggle("Qualità automatica", "Misura la connessione e sceglie la qualità che regge: canali, film ed episodi.", vm.settings.speedTest) {
+        Toggle("Qualità automatica", "Misura la connessione e sceglie la qualità che regge: canali, film ed episodi. Spenta, la qualità si chiede prima di ogni riproduzione.", vm.settings.speedTest) {
             vm.settings.speedTest = it
             vm.refreshUi()
         }

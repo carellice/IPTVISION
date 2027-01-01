@@ -242,11 +242,7 @@ public sealed partial class MainViewModel
     /// <summary>I canali tra cui passa "canale successivo": la riga da cui si è partiti.</summary>
     public IReadOnlyList<Channel>? Playlist { get; private set; }
 
-    public void PlayChannel(Channel ch, IReadOnlyList<Channel> playlist)
-    {
-        Playlist = playlist;
-        PlayChannel(ch);
-    }
+    public void PlayChannel(Channel ch, IReadOnlyList<Channel> playlist) => PlayChannel(ch, playlist, ask: true);
 
     // ---------- Scheda del titolo ----------
 
@@ -341,21 +337,19 @@ public sealed partial class MainViewModel
         else ShowToast("Nessun episodio.");
     }
 
-    public void PlayFromStart(Movie m)
+    public void PlayFromStart(Movie m) => PlayMovie(m, ask: true, before: () =>
     {
         // Su Jellyfin il punto cambia guardando: toglierlo farebbe sparire il film da "Continua a guardare".
-        if (m.OnJellyfin) { _positions.Restart(m.Key, 0); PlayMovie(m); return; }
+        if (m.OnJellyfin) { _positions.Restart(m.Key, 0); return; }
         // Tutte le versioni: si riprende dalla più avanti.
         var name = TextHelpers.VariantKey(m.Name);
         foreach (var v in _movies.Where(v => TextHelpers.VariantKey(v.Name) == name)) _positions.ForgetPosition(v.Key);
-        PlayMovie(m);
-    }
+    });
 
-    public void PlayFromStart(Episode e)
+    public void PlayFromStart(Episode e) => PlayEpisode(e, ask: true, before: () =>
     {
         if (Services.Jellyfin.Is(e.Key)) _positions.Restart(e.Key, 0); else _positions.ForgetPosition(e.Key);
-        PlayEpisode(e);
-    }
+    });
 
     /// <summary>Indietro dal video: si ferma tutto (la posizione resta salvata) e torna la pagina di prima.</summary>
     public void StopWatching()
@@ -377,4 +371,6 @@ public sealed partial class MainViewModel
     public Episode? PrecedingEpisode => CurrentEpisode is { } e ? EpisodeOffset(e, -1) : null;
     public string? PlayingCover => _playingSeries?.Data.Cover;
     public Title? PlayingTitle => _playingSeries is { } s ? new Title(s) : CurrentMovie is { } m ? new Title(m) : null;
+    /// <summary>Il nome nel player, senza sigla: la versione che suona può non essere quella della scheda.</summary>
+    public string? PlayingName => (PlayingTitle?.Name ?? NowPlayingTitle) is { } n ? TextHelpers.WithoutQuality(n) : null;
 }

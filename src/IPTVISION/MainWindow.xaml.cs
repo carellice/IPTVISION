@@ -123,6 +123,9 @@ public partial class MainWindow : Window
                     _login.Start();
                 }
                 break;
+            case nameof(MainViewModel.QualityAsk):
+                if (_vm.QualityAsk is { } ask) PlaylistDialogs.ChooseQuality(_vm, _dialogs, ask);
+                break;
             case nameof(MainViewModel.IsTvMode):
                 SyncTvWindow();
                 break;

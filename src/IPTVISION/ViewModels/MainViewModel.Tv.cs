@@ -8,8 +8,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _isTvMode;
 
     public bool ShowTvLayer => IsTvMode && !IsWatching;
-    // La scelta del profilo sta sopra: il video è una finestra nativa e la coprirebbe.
-    public bool ShowVideo => IsWatching && !IsProfilePickerOpen;
+    // La scelta del profilo e quella della qualità stanno sopra: il video è una finestra nativa e le coprirebbe.
+    public bool ShowVideo => IsWatching && !IsProfilePickerOpen && QualityAsk == null;
 
     public bool StartInTvMode
     {
