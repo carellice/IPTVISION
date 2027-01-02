@@ -135,14 +135,23 @@ function toEpisode(i: Item, seriesId: number): Episode {
 
 // --- the page -------------------------------------------------------------------------------------------------
 
+/** Why each series is in "Continua a guardare": the episode started, even for a moment, or the next one suggested by Jellyfin. */
+const upNext = new Map<string, { ep: string; started: boolean }>()
+
+type Prefs = { CustomPrefs?: Record<string, string> }
+const PREFS = '/DisplayPreferences/dvision'
+/** The next episodes taken out of "Continua a guardare" ("series:episode"): in the preferences of the user on Jellyfin, so they hold on every device. */
+const hidden = () => get<Prefs>(PREFS, { client: 'dvision' }).then((p) => p.CustomPrefs?.hidden?.split(',') ?? [])
+
 /** Started films, started episodes and the next ones of the series being followed, each series once. */
 async function loadResume(): Promise<Title[]> {
-  const [started, next] = await Promise.all([
+  const [started, next, gone] = await Promise.all([
     get<Items>('/UserItems/Resume', { mediaTypes: 'Video', limit: 40, ...CARD }),
     // Like the page of Jellyfin: a series left more than a year ago does not come up again.
     get<Items>('/Shows/NextUp', { limit: 40, enableResumable: false, enableTotalRecordCount: false, nextUpDateCutoff: new Date(Date.now() - 365 * 86400_000).toISOString() }),
+    hidden().catch(() => [] as string[]),
   ])
-  const all = [...started.Items, ...next.Items]
+  const all = [...started.Items, ...next.Items.filter((i) => !gone.includes(`${i.SeriesId}:${i.Id}`))]
   const ids = [...new Set(all.flatMap((i) => (i.SeriesId ? [i.SeriesId] : [])))]
   const series = new Map(ids.length ? (await get<Items>('/Items', { ids: ids.join(','), ...CARD })).Items.map((i) => [i.Id, toTitle(i)]) : [])
   const seen = new Set<string>()
@@ -151,6 +160,7 @@ async function loadResume(): Promise<Title[]> {
     if (!t || seen.has(t.entry.item.key)) return []
     seen.add(t.entry.item.key)
     if (t.kind === 'tv') {
+      upNext.set(t.entry.item.key, { ep: i.Id, started: !!i.UserData?.PlaybackPositionTicks })
       const e = toEpisode(i, t.entry.item.seriesId)
       jf.pos.lastEpisode[String(e.seriesId)] = { id: e.id, u: Date.parse(i.UserData?.LastPlayedDate ?? '') || 0 }
     }
@@ -317,11 +327,25 @@ export function setPlayed(key: string, on: boolean, keys: string[]) {
   return send(on ? 'POST' : 'DELETE', `/UserPlayedItems/${guid(key)}?userId=${enc(app.jellyfin?.userId ?? '')}`).then(() => refreshJellyfin(true))
 }
 
-/** Out of "Continua a guardare": not started any more. The next episode of a series followed is chosen by Jellyfin. */
+/** A film out of "Continua a guardare": not started any more. */
 export function forget(key: string) {
   delete jf.pos.positions[key]
-  jf.resume = jf.resume.filter((t) => t.entry.item.key !== key && !(t.kind === 'tv' && `e:${jf.pos.lastEpisode[String(t.entry.item.seriesId)]?.id}` === key))
+  jf.resume = jf.resume.filter((t) => t.entry.item.key !== key)
   return send('DELETE', `/UserPlayedItems/${guid(key)}?userId=${enc(app.jellyfin?.userId ?? '')}`).then(() => refreshJellyfin(true))
+}
+
+/** A series out of "Continua a guardare": its episode left halfway is not started any more, and it stays out until the series moves on. */
+export async function dropSeries(key: string) {
+  const up = upNext.get(key)
+  if (!up) return
+  const { ep, started } = up
+  const user = `userId=${enc(app.jellyfin?.userId ?? '')}`
+  delete jf.pos.positions[`e:j:${ep}`]
+  jf.resume = jf.resume.filter((t) => t.entry.item.key !== key)
+  const all = [...await hidden(), `${guid(key)}:${ep}`].slice(-100).join(',')
+  await send('POST', `${PREFS}?${user}&client=dvision`, { CustomPrefs: { hidden: all } })
+  if (started) await send('DELETE', `/UserPlayedItems/${ep}?${user}`)
+  return refreshJellyfin(true)
 }
 
 /** What Jellyfin knows is playing here: it shows it to its users and keeps the position. */

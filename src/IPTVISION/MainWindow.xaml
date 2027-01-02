@@ -127,6 +127,8 @@
 
             <!-- ==== Video ==== -->
             <Grid x:Name="VideoHost" Background="Black" Visibility="{Binding ShowVideo, Converter={StaticResource BoolToVis}}">
+                <!-- Mentre si sceglie un punto il video si fa piccolo e mostra quello: dietro resta il fotogramma di partenza. -->
+                <Image x:Name="Still" Opacity="0.4" />
                 <local:VideoSurface x:Name="Video" />
                 <!-- Il contenuto viene spostato in una finestra trasparente sopra il video (vedi MainWindow.xaml.cs) -->
                 <Border x:Name="OverlayHolder" Visibility="Collapsed">

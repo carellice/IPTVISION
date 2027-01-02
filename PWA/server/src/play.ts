@@ -22,7 +22,13 @@ const running = new Map<string, ChildProcess>()
 const lastErrors = new Map<string, string>()
 export const errorsFor = (owner: string) => lastErrors.get(owner) ?? ''
 
+/** The picture each browser is waiting for, while its user picks another point of the film. */
+const frames = new Map<string, ChildProcess>()
+/** The HLS conversion closed to make that picture: Safari keeps asking for its playlist, which must not start it again. */
+const closed = new Map<string, string>()
+
 function stopFor(owner: string) {
+  frames.get(owner)?.kill('SIGKILL')
   const old = running.get(owner)
   if (old) { old.kill('SIGKILL'); running.delete(owner) }
   const h = hlsRuns.get(owner)
@@ -145,6 +151,35 @@ export function keyframe(source: string, at: number): Promise<number> {
 }
 
 /**
+ * A small picture of the film [at] seconds from its start, or null: the one the user sees while picking another point.
+ * With [alone] (the IPTV server, where some accounts have one connection) the stream being watched is closed first:
+ * the browser opens it again from the chosen point.
+ */
+export function frame(owner: string, source: string, at: number, alone: boolean): Promise<Buffer | null> {
+  if (alone) {
+    const hls = hlsRuns.get(owner)
+    if (hls) closed.set(owner, hls.key)
+    stopFor(owner)
+  } else frames.get(owner)?.kill('SIGKILL')
+  return new Promise((resolve) => {
+    // The keyframe before is enough, and only that one is decoded: a Raspberry Pi keeps up.
+    const child = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-user_agent', USER_AGENT, '-probesize', '1000000', '-analyzeduration', '1000000',
+      '-noaccurate_seek', '-ss', String(at), '-i', source, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=320:-2', '-pix_fmt', 'yuvj420p', '-f', 'mjpeg', 'pipe:1'],
+    { stdio: ['ignore', 'pipe', 'ignore'] })
+    frames.set(owner, child)
+    const out: Buffer[] = []
+    const timer = setTimeout(() => child.kill('SIGKILL'), 15_000)
+    child.stdout.on('data', (d: Buffer) => out.push(d))
+    child.on('error', () => { clearTimeout(timer); resolve(null) })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (frames.get(owner) === child) frames.delete(owner)
+      resolve(code === 0 && out.length > 0 ? Buffer.concat(out) : null)
+    })
+  })
+}
+
+/**
  * A film or an episode from [start] seconds, as fragmented MP4 with AAC audio. [h264] re-encodes the
  * video the browser can't decode (Xvid/DivX, MPEG-2, VC-1, 10-bit H.264, HEVC on phones without it).
  */
@@ -184,6 +219,7 @@ export async function vodHls(res: ServerResponse, owner: string, key: string, so
   start: number, audio: number, hevc: boolean, h264 = false, aacCopy = false) {
   const same = hlsRuns.get(owner)
   if (same?.key === key) { same.lastUse = Date.now(); return answerPlaylist(res, owner, same) }
+  if (closed.get(owner) === key) { res.writeHead(404); res.end(); return }
   stopFor(owner)
   const dir = join(hlsRoot, createHash('sha256').update(owner).digest('hex').slice(0, 16))
   rmSync(dir, { recursive: true, force: true })

@@ -306,7 +306,7 @@ html[data-skin='netflix'] * { scrollbar-color: var(--surfacePressed) transparent
 .nx-seek .t { position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); background: #80786a; transition: height .2s; } .nx-seek:not(.live):hover .t { height: 8px; }
 .nx-seek .t i { position: absolute; inset: 0 auto 0 0; background: var(--accent); } .nx-seek .t i.b { background: #d3cbbb; }
 .nx-seek .k { position: absolute; top: 50%; width: 15px; height: 15px; margin: -7.5px; border-radius: 50%; background: var(--accent); }
-.nx-seek .tip { position: absolute; bottom: 30px; transform: translateX(-50%); padding: 4px 10px; border-radius: 4px; background: #262218; font-size: 16px; pointer-events: none; }
+.nx-seek .tip { position: absolute; bottom: 30px; transform: translateX(-50%); padding: 4px 10px; border-radius: 4px; background: #262218; font-size: 16px; text-align: center; pointer-events: none; } .nx-seek .tip img { display: block; width: 224px; margin: 0 -6px 4px; border-radius: 2px; }
 .nx-seek.live { cursor: default; }
 .nx-livedot { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; } .nx-livedot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
 .nx-pp { position: absolute; z-index: 5; right: 1px; bottom: 93px; max-height: 80%; display: flex; background: #262218; border-radius: 8px; pointer-events: auto; max-width: calc(100vw - 2px); overflow: hidden; animation: nx-in .2s; }

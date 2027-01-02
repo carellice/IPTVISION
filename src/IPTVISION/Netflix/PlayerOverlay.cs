@@ -24,7 +24,8 @@ internal sealed class PlayerOverlay : Grid
     private readonly MainViewModel _vm;
     private readonly Action _fullscreen, _back;
     private readonly DispatcherTimer _hide = new();
-    private readonly Grid _ui = new() { Background = Nx.B("#73000000"), Opacity = 0, IsHitTestVisible = false };
+    private static readonly Brush Veil = Nx.B("#73000000");
+    private readonly Grid _ui = new() { Background = Veil, Opacity = 0, IsHitTestVisible = false };
     private readonly Grid _bar = new();
     private readonly Grid _ctl = new() { Height = 52, Margin = new Thickness(0, 27, 0, 0) };
     private readonly Border _pop = new() { Background = Nx.Pop, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 1, 93), Visibility = Visibility.Collapsed };
@@ -67,7 +68,12 @@ internal sealed class PlayerOverlay : Grid
         SizeChanged += (_, _) => Rebuild();
         vm.MediaStarted += _ => { SetPop(null); Rebuild(); Show(); };
         vm.PropertyChanged += OnVm;
+        // L'anteprima ha già lo sfondo scuro, e il velo le passerebbe sopra.
+        vm.Player.ScrubChanged += () => (Preview.Visibility, _ui.Background) = _vm.Player.Previewing ? (Visibility.Visible, Brushes.Transparent) : (Visibility.Collapsed, Veil);
     }
+
+    /// <summary>Il riquadro del punto che si sta scegliendo, sopra la barra: il video lo riempie da sotto.</summary>
+    public Border Preview { get; } = new() { Width = 320, Height = 180, BorderBrush = Nx.Text, BorderThickness = new Thickness(2), Visibility = Visibility.Collapsed };
 
     private readonly DispatcherTimer _details = new() { Interval = TimeSpan.FromSeconds(1) };
     private double W => Math.Max(400, ActualWidth);
@@ -207,7 +213,7 @@ internal sealed class PlayerOverlay : Grid
         if (_seek?.Dragging == true) return;
         var live = !_vm.IsVod;
         _bar.Children.Clear();
-        _bar.Children.Add(live ? LiveBar() : _seek = new SeekBar(_vm, Show));
+        _bar.Children.Add(live ? LiveBar() : _seek = new SeekBar(_vm, Show, Preview));
         if (live) _seek = null;
 
         _ctl.Children.Clear();
@@ -721,19 +727,22 @@ internal sealed class PlayerOverlay : Grid
         private readonly TextBlock _left = Nx.T("--:--", 16, line: 20, margin: new Thickness(18, 0, 0, 0));
         private readonly TextBlock _tipText = Nx.T(null, 16);
         private readonly Border _tip;
+        private readonly Border _preview;
         private double _drag;
         public bool Dragging { get; private set; }
 
-        public SeekBar(MainViewModel vm, Action any)
+        public SeekBar(MainViewModel vm, Action any, Border preview)
         {
-            _vm = vm;
+            (_vm, _preview) = (vm, preview);
             Margin = new Thickness(0, 0, 8, 0);
             ColumnDefinitions.Add(new ColumnDefinition());
             ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _tip = new Border { Background = Nx.Pop, CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 4, 10, 4), Child = _tipText, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             Canvas.SetBottom(_tip, 30);
             Children.Add(_line);
-            Children.Add(new Canvas { Children = { _tip }, IsHitTestVisible = false });
+            Canvas.SetBottom(_preview, 72);
+            (_preview.Parent as Canvas)?.Children.Remove(_preview);
+            Children.Add(new Canvas { Children = { _preview, _tip }, IsHitTestVisible = false });
             _left.VerticalAlignment = VerticalAlignment.Center;
             SetColumn(_left, 1);
             Children.Add(_left);
@@ -747,14 +756,24 @@ internal sealed class PlayerOverlay : Grid
                 _line.CaptureMouse();
                 Drag(At(e));
             };
-            _line.MouseMove += (_, e) => { var v = At(e); Tip(v); if (Dragging) { Drag(v); any(); } };
+            _line.MouseMove += (_, e) =>
+            {
+                var v = At(e);
+                Tip(v);
+                if (!Dragging) return;
+                // Un clic va al punto e basta; trascinando se ne vede il fotogramma.
+                if (v != _drag) _vm.Player.ScrubTo((long)(v * _vm.DurationMs));
+                Drag(v);
+                any();
+            };
             _line.MouseLeftButtonUp += (_, _) => _line.ReleaseMouseCapture();
             // Anche se il trascinamento si interrompe da fuori, la barra non resta bloccata.
             _line.LostMouseCapture += (_, _) =>
             {
                 if (!Dragging) return;
                 Dragging = _vm.IsSeeking = false;
-                _vm.SeekTo((long)(_drag * _vm.DurationMs));
+                var to = (long)(_drag * _vm.DurationMs);
+                if (_vm.Player.Scrub == null) _vm.SeekTo(to); else { _vm.Player.EndScrub(true); _vm.PositionMs = to; }
                 if (!_line.IsMouseOver) _tip.Visibility = Visibility.Collapsed;
             };
             Update();
@@ -769,7 +788,11 @@ internal sealed class PlayerOverlay : Grid
             _tipText.Text = TextHelpers.FormatTime((long)(v * _vm.DurationMs));
             _tip.Visibility = Visibility.Visible;
             _tip.Measure(new Size(200, 60));
-            Canvas.SetLeft(_tip, v * _line.ActualWidth - _tip.DesiredSize.Width / 2);
+            // Mentre si trascina, il minutaggio sta sotto il fotogramma.
+            var x = v * _line.ActualWidth;
+            if (Dragging) x = Math.Clamp(x, _preview.Width / 2, Math.Max(_preview.Width / 2, _line.ActualWidth - _preview.Width / 2));
+            Canvas.SetLeft(_preview, x - _preview.Width / 2);
+            Canvas.SetLeft(_tip, x - _tip.DesiredSize.Width / 2);
         }
 
         public void Update() { if (!Dragging) Draw(_vm.DurationMs > 0 ? Math.Min(1, (double)_vm.PositionMs / _vm.DurationMs) : 0); }

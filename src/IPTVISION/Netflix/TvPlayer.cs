@@ -15,12 +15,13 @@ namespace IPTVISION.Netflix;
 
 /// <summary>
 /// Il player della modalità TV, come Netflix: in alto Indietro e Ricomincia, in basso il tasto tondo con la linea e sotto le
-/// pastiglie di audio e sottotitoli; ◀▶ scorrono il tempo e OK conferma. In diretta ▲▼ cambiano canale, ◀ apre l'elenco.
+/// pastiglie, dal nome fisso perché ci stiano sempre tutte: le lingue si scelgono nel pannello. ◀▶ scorrono il tempo e OK
+/// conferma. In diretta ▲▼ cambiano canale, ◀ apre l'elenco.
 /// Sta nella finestra trasparente sopra il video: attesa, notifiche e numero digitato sono quelli di MainWindow.xaml.
 /// </summary>
 internal sealed class TvPlayer : Grid
 {
-    private sealed record Btn(string Label, string? Icon, Action Run, bool On = false);
+    private sealed record Btn(string Label, string? Icon, Action Run);
     /// <summary>Una voce dei pannelli; Run null = titolo di un gruppo.</summary>
     private sealed record Opt(string Label, string? Sub = null, bool On = false, Action? Run = null, Channel? Channel = null);
 
@@ -36,10 +37,13 @@ internal sealed class TvPlayer : Grid
     private readonly Grid _names = new(), _end = new(), _side = new() { Width = 400, HorizontalAlignment = HorizontalAlignment.Left, Background = Nx.B("#F20B0A08"), Visibility = Visibility.Collapsed, RenderTransform = new TranslateTransform() };
     private readonly TextBlock _said = new() { Width = 1, Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly DispatcherTimer _hide = new();
+    private readonly Border _dark = Dark();
+    /// <summary>Il riquadro del punto che si sta scegliendo, sopra la linea: il video lo riempie da sotto.</summary>
+    public Border Preview { get; } = new() { Width = 288, Height = 162, BorderBrush = Nx.Text, BorderThickness = new Thickness(2) };
 
     private bool _shown, _bar;      // qualcosa sopra il video; comandi col fuoco
     private int _row = 1, _col;     // 0 in alto, 1 play, 2 pastiglie
-    private long? _scrub;
+    private long? _scrub => _vm.Player.Scrub;
     private string? _panel;
     private int _pick, _stop;       // scelta nel pannello e sul conto alla rovescia
     private long _lastSeek;
@@ -55,14 +59,15 @@ internal sealed class TvPlayer : Grid
         TextElement.SetFontFamily(this, Nx.Inter);
         TextElement.SetForeground(this, Nx.Text);
         _ui.Children.Add(new Border { Height = 150, VerticalAlignment = VerticalAlignment.Top, Background = Nx.Linear(180, 1, 150, ("#B3000000", 0), ("#00000000", 1)) });
-        _ui.Children.Add(Dark());
+        _ui.Children.Add(_dark);
         foreach (var e in new UIElement[] { _names, _line, _comandi }) _ui.Children.Add(e);
         foreach (var e in new UIElement[] { _ui, _end, _side, _said }) _stage.Children.Add(e);
         Children.Add(_stage);
         _hide.Tick += (_, _) => { _hide.Stop(); if (_panel == null && _scrub == null && _vm.IsPlaying) Shut(); };
         SizeChanged += (_, _) => Fit();
-        vm.MediaStarted += _ => { if (!_vm.IsTvMode) return; (_stop, _scrub) = (0, null); Close(); Info(); };
+        vm.MediaStarted += _ => { if (!_vm.IsTvMode) return; _stop = 0; Close(); Info(); };
         vm.PropertyChanged += OnVm;
+        vm.Player.ScrubChanged += () => { if (_vm.IsTvMode && _vm.IsWatching) Info(); };
     }
 
     private static Border Dark() => new() { Height = 290, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Background = Nx.Linear(180, 1, 290, ("#00000000", 0), ("#E6000000", 1)) };
@@ -112,7 +117,8 @@ internal sealed class TvPlayer : Grid
     private void Shut()
     {
         _hide.Stop();
-        (_shown, _bar, _scrub) = (false, false, null);
+        _vm.Player.EndScrub(false);
+        (_shown, _bar) = (false, false);
         Nx.Anim(_ui, OpacityProperty, null, 0, .25);
         Draw();
     }
@@ -131,21 +137,17 @@ internal sealed class TvPlayer : Grid
     private void Draw()
     {
         if (!_vm.IsTvMode || !_vm.IsWatching) return;
-        var p = _vm.Player;
         _top = [new("Indietro", "arrow_back", _back)];
         if (_vm.IsVod) _top.Add(new("Ricomincia", "replay", () => { _vm.SeekTo(0); Info(); }));
         if (Ch is { } ch) _top.Add(new(ch.IsFavorite ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti", ch.IsFavorite ? "star" : "star_border", () => { _vm.ToggleFavoriteCommand.Execute(ch); Draw(); }));
 
-        var audio = p.GetAudioTracks();
-        var sub = p.GetSubtitleTracks().FirstOrDefault(t => t.Id >= 0 && t.Id == p.CurrentSubtitle).Name;
         _pills = [];
         if (Ch != null) _pills.Add(new("Canali", null, () => Open("channels")));
         if (Ep != null) _pills.Add(new("Episodi", null, () => Open("episodes")));
         if (_vm.PrecedingEpisode != null) _pills.Add(new("Precedente", "skip_previous", () => _vm.PreviousEpisodeCommand.Execute(null)));
         if (_vm.FollowingEpisode != null) _pills.Add(new("Prossimo", "skip_next", () => _vm.NextEpisodeCommand.Execute(null)));
         if (_vm.LiveQualities().Count > 0) _pills.Add(new("Qualità", null, () => Open("quality")));
-        if (audio.Count == 2 || (audio.Count == 3 && Ep == null)) _pills.AddRange(audio.Select(t => new Btn(t.Name, null, () => { p.CurrentAudioTrack = t.Id; Draw(); }, t.Id == p.CurrentAudioTrack)));
-        _pills.Add(new(sub == null ? "Audio e sottotitoli" : "Sottotitoli: " + sub, null, () => Open("tracks")));
+        _pills.Add(new("Audio e sottotitoli", null, () => Open("tracks")));
         if (_vm.IsVod) _pills.Add(new("Velocità " + SpeedText(_normal.Speed), null, () => Open("speed")));
         _col = Math.Clamp(_col, 0, Math.Max(0, (_row == 0 ? _top : _pills).Count - 1));
 
@@ -166,7 +168,7 @@ internal sealed class TvPlayer : Grid
             for (var i = 0; i < _pills.Count; i++)
             {
                 var n = i;
-                var c = Choice.Pill(_pills[i].Label, _pills[i].On ? "check" : _pills[i].Icon, 33, 13).Set(_row == 2 && i == _col).Tap(() => { (_row, _col) = (2, n); _pills[n].Run(); });
+                var c = Choice.Pill(_pills[i].Label, _pills[i].Icon, 33, 13).Set(_row == 2 && i == _col).Tap(() => { (_row, _col) = (2, n); _pills[n].Run(); });
                 c.Margin = new Thickness(i > 0 ? 8 : 0, 0, 0, 0);
                 row.Children.Add(c);
             }
@@ -200,6 +202,8 @@ internal sealed class TvPlayer : Grid
     private void Line()
     {
         _line.Children.Clear();
+        // L'anteprima ha già lo sfondo scuro, e questa velatura le passerebbe sopra.
+        _dark.Visibility = _vm.Player.Previewing ? Visibility.Hidden : Visibility.Visible;
         var now = Ch == null ? null : _vm.CurrentNow;
         if (now != null) _line.Children.Add(Tv.T(now.Title, 22, 800, width: 800).At(74, H - 168));
         if (!_vm.IsVod && now == null && !(_bar && _row == 1)) { _line.Children.Add(Tv.T("In diretta", 14, 700).At(74, H - 110)); return; }
@@ -221,13 +225,15 @@ internal sealed class TvPlayer : Grid
         area.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_vm.IsVod && len > 0) _vm.SeekTo((long)(e.GetPosition(area).X / w * len)); };
         _line.Children.Add(area.At(204, y + 13));
         if (_scrub is not { } s) return;
-        // Mentre si scorre: il punto scelto, in grande.
+        // Mentre si scorre: il punto scelto, in grande, col suo fotogramma.
         _line.Children.Add(new Ellipse { Width = 15, Height = 15, Fill = Nx.Text }.At(204 + w * part - 15 * part, y + 17.5));
-        Middle(TextHelpers.FormatTime(s), 40, 800, null, H - 210);
+        var x0 = Math.Clamp(204 + w * part - Preview.Width / 2, 48, Tv.W - 48 - Preview.Width);
+        if (_vm.Player.Previewing) _line.Children.Add(Preview.At(x0, H - 382));
+        Middle(TextHelpers.FormatTime(s), 40, 800, null, H - 214);
         Middle("OK per riprendere da qui", 13, 500, Nx.Soft, H - 158);
 
         void Time(string text, double x, double width) { var t = Tv.T(text, 14, 600, width: width); t.TextAlignment = TextAlignment.Center; _line.Children.Add(t.At(x, y + 16)); }
-        void Middle(string text, double size, int weight, Brush? color, double top) { var t = Tv.T(text, size, weight, color, width: Tv.W); t.TextAlignment = TextAlignment.Center; _line.Children.Add(t.At(0, top)); }
+        void Middle(string text, double size, int weight, Brush? color, double top) { var t = Tv.T(text, size, weight, color, width: Preview.Width); t.TextAlignment = TextAlignment.Center; _line.Children.Add(t.At(x0, top)); }
     }
 
     /// <summary>Fine episodio: il conto alla rovescia, o prima il pulsante per saltare i titoli di coda.</summary>
@@ -291,7 +297,7 @@ internal sealed class TvPlayer : Grid
                 _opts = Speeds.Select(s => new Opt(SpeedText(s), s == 1 ? "Normale" : null, s == _normal.Speed, () => _normal.Speed = s)).ToList();
                 break;
         }
-        if (fresh) _pick = panel == "tracks" ? 1 : Math.Max(0, _opts.FindIndex(o => o.On));
+        if (fresh) _pick = Math.Max(panel == "tracks" ? 1 : 0, _opts.FindIndex(o => o.On));
         var step = panel == "channels" ? 52.0 : 41;
         _list = new TvColumn(_opts.Count, step, 3, _pick, i => Row(_opts[i], step).Tap(() => { if (_opts[i].Run == null) return; _pick = i; Ok(); })) { Width = 358, Height = H - 68, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 68, 0, 0) };
         var head = Tv.T(title, 18, 700);
@@ -338,9 +344,9 @@ internal sealed class TvPlayer : Grid
         var t = Stopwatch.GetTimestamp();
         _streak = Stopwatch.GetElapsedTime(_lastSeek, t).TotalMilliseconds < 300 ? _streak + 1 : 0;
         _lastSeek = t;
-        _scrub = Math.Clamp((_scrub ?? _vm.PositionMs) + d * (_streak < 6 ? 10_000L : _streak < 18 ? 30_000 : 60_000), 0, Math.Max(0, _vm.DurationMs - 1000));
-        Info();
-        Tv.Say(_said, TextHelpers.FormatTime(_scrub.Value));
+        var to = Math.Clamp((_scrub ?? _vm.PositionMs) + d * (_streak < 6 ? 10_000L : _streak < 18 ? 30_000 : 60_000), 0, Math.Max(0, _vm.DurationMs - 1000));
+        _vm.Player.ScrubTo(to);
+        Tv.Say(_said, TextHelpers.FormatTime(to));
     }
 
     private void Zap(int d) => (_vm.IsVod ? d > 0 ? _vm.NextEpisodeCommand : _vm.PreviousEpisodeCommand : (ICommand)(d > 0 ? _vm.NextChannelCommand : _vm.PreviousChannelCommand)).Execute(null);
@@ -374,7 +380,7 @@ internal sealed class TvPlayer : Grid
         switch (k)
         {
             case Key.Escape:
-                if (_scrub != null) { _scrub = null; Info(); } else if (_bar) Shut(); else _back();
+                if (_scrub != null) _vm.Player.EndScrub(false); else if (_bar) Shut(); else _back();
                 return true;
             case Key.Space: _vm.TogglePlayCommand.Execute(null); Info(); return true;
             case Key.PageUp: Zap(1); return true;
@@ -423,9 +429,8 @@ internal sealed class TvPlayer : Grid
         else if (_vm.NumberEntry != null) _vm.CommitNumber();
         else if (_scrub is { } s)
         {
-            _vm.SeekTo(s);
-            _scrub = null;
-            if (_vm.IsPaused) _vm.TogglePlayCommand.Execute(null);
+            _vm.Player.EndScrub(true, play: true);
+            _vm.PositionMs = s;
             Info();
         }
         else if (!_bar && _vm.ShowNextEpisodeButton) _vm.NextEpisodeCommand.Execute(null);
@@ -444,7 +449,8 @@ internal sealed class TvPlayer : Grid
     public void Reset(bool on)
     {
         Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        (_bar, _scrub, _panel, _side.Visibility) = (false, null, null, Visibility.Collapsed);
+        _vm.Player.EndScrub(false);
+        (_bar, _panel, _side.Visibility) = (false, null, Visibility.Collapsed);
         if (on) Info();
     }
 }

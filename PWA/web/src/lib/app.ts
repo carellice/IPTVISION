@@ -1133,7 +1133,7 @@ export function toggleMark(t: Marked, to: Mark) {
 
 /** Removes a film from "Continua a guardare" (every version of the same title). */
 export function removeMovieFromContinue(e: Entry<Movie>) {
-  if (jf.isJellyfin(e.item.key)) { forgetJellyfin(e.item.key); return }
+  if (jf.isJellyfin(e.item.key)) { leaveJellyfin(jf.forget(e.item.key)); return }
   const positions = { ...app.pos.positions }
   for (const m of e.variants) {
     delete positions[m.key]
@@ -1146,7 +1146,7 @@ export function removeMovieFromContinue(e: Entry<Movie>) {
 }
 
 export function removeSeriesFromContinue(e: Entry<Series>) {
-  if (jf.isJellyfin(e.item.key)) { forgetJellyfin(`e:${lastEpisode(e.item.seriesId)?.id}`); return }
+  if (jf.isJellyfin(e.item.key)) { leaveJellyfin(jf.dropSeries(e.item.key)); return }
   const last = { ...app.pos.lastEpisode }
   for (const s of e.variants) {
     delete last[String(s.seriesId)]
@@ -1158,8 +1158,8 @@ export function removeSeriesFromContinue(e: Entry<Series>) {
   emit()
 }
 
-function forgetJellyfin(key: string) {
-  jf.forget(key).catch((e: Error) => toast(e.message, true))
+function leaveJellyfin(done: Promise<void>) {
+  done.catch((e: Error) => toast(e.message, true))
   app.positionsVersion++
   emit()
 }

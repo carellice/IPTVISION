@@ -621,8 +621,7 @@ internal fun TitleSheet(vm: AppViewModel, t: Title, onDismiss: () -> Unit) {
         row(Icons.Outlined.Info, if (t.isMovie) "Dettagli" else "Episodi e info") { vm.openTitle(t) }
         val mine = vm.inMyList(t)
         row(if (mine) Icons.Default.Check else Icons.Default.Add, if (mine) "Togli dalla mia lista" else "La mia lista") { vm.toggleMyList(t) }
-        // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
-        if (t.movie != null || t.show!!.item.jellyfin == null || vm.toContinue(t.show.item)) row(Icons.Outlined.DeleteOutline, "Rimuovi da Continua a guardare") { if (t.movie != null) vm.removeMovieFromContinue(t.movie) else vm.removeSeriesFromContinue(t.show!!) }
+        row(Icons.Outlined.DeleteOutline, "Rimuovi da Continua a guardare") { vm.removeFromContinue(t) }
         VSpace(12.dp)
     }
 }

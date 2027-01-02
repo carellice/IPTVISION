@@ -1,7 +1,6 @@
 package com.carellice.iptvision.ui
 
 import android.view.KeyEvent
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -69,27 +68,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.coerceIn
 import androidx.media3.common.C as MC
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Playing
 import com.carellice.iptvision.data.Channel
 import com.carellice.iptvision.data.TextHelpers
 import com.carellice.iptvision.player.PlaybackState
+import com.carellice.iptvision.player.PlayerController
 import kotlinx.coroutines.delay
 
 // Il player sulla TV, come Netflix: in alto Indietro e Ricomincia, in basso il tasto tondo con la linea e sotto le
-// pastiglie di audio e sottotitoli; ◀▶ scorrono il tempo e OK conferma. In diretta ▲▼ cambiano canale, ◀ apre l'elenco.
+// pastiglie, dal nome fisso perché ci stiano sempre tutte: le lingue si scelgono nel pannello. ◀▶ scorrono il tempo, col
+// fotogramma del punto d'arrivo, e OK conferma. In diretta ▲▼ cambiano canale, ◀ apre l'elenco.
 
-private class Btn(val label: String, val icon: ImageVector?, val on: Boolean = false, val run: () -> Unit)
+private class Btn(val label: String, val icon: ImageVector?, val run: () -> Unit)
 
 /** Una voce dei pannelli; [run] null = titolo di un gruppo. */
 private class Opt(val label: String, val sub: String? = null, val on: Boolean = false, val channel: Channel? = null, val run: (() -> Unit)?)
 
-@OptIn(UnstableApi::class)
 @Composable
 fun TvPlayer(vm: AppViewModel) {
     val p = vm.playing ?: return
@@ -105,7 +102,7 @@ fun TvPlayer(vm: AppViewModel) {
     var bar by remember { mutableStateOf(false) }        // comandi col fuoco; altrimenti solo le informazioni
     var row by remember { mutableIntStateOf(1) }         // 0 in alto, 1 play, 2 pastiglie
     var col by remember { mutableIntStateOf(0) }
-    var scrub by remember { mutableStateOf<Long?>(null) }
+    val scrub = pc.scrub                                 // il punto che si sta scegliendo
     var pokes by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableIntStateOf(0) }
@@ -116,7 +113,7 @@ fun TvPlayer(vm: AppViewModel) {
 
     fun info() { shown = true; pokes++ }
     fun open(name: String, at: Int) { panel = name; pick = at }
-    fun shut() { shown = false; bar = false; scrub = null }
+    fun shut() { shown = false; bar = false; pc.endScrub(false) }
 
     val item = when (p) { is Playing.Live -> "c${p.channel.streamId}"; is Playing.Film -> p.movie.key; is Playing.Ep -> p.episode.key }
     LaunchedEffect(item) { info(); stop = 0 }
@@ -141,8 +138,7 @@ fun TvPlayer(vm: AppViewModel) {
         if (vm.previousEpisode() != null) Btn("Precedente", Icons.Default.SkipPrevious) { vm.playEpisodeOffset(-1) } else null,
         if (vm.nextEpisode() != null) Btn("Prossimo", Icons.Default.SkipNext) { vm.playEpisodeOffset(+1) } else null,
         if (vm.liveQualities().isNotEmpty()) Btn("Qualità", null) { open("quality", 0) } else null,
-    ) + (if (audio.size in 2..(if (ep != null) 2 else 3)) audio.map { t -> Btn(t.label, null, t.selected) { pc.selectTrack(t) } } else emptyList()) + listOfNotNull(
-        Btn(if (sub == null) "Audio e sottotitoli" else "Sottotitoli: ${sub.label}", null) { open("tracks", 1) },
+        Btn("Audio e sottotitoli", null) { open("tracks", 1 + audio.indexOfFirst { it.selected }.coerceAtLeast(0)) },
         if (ch == null) Btn("Velocità ${speedText(pc.speed)}", null) { open("speed", speeds.indexOf(pc.speed).coerceAtLeast(0)) } else null,
     )
     val opts: List<Opt> = when (panel) {
@@ -165,7 +161,7 @@ fun TvPlayer(vm: AppViewModel) {
         streak = if (t - lastSeek < 300) streak + 1 else 0
         lastSeek = t
         val step = when { streak < 6 -> 10_000L; streak < 18 -> 30_000L; else -> 60_000L }
-        scrub = ((scrub ?: pc.positionMs) + d * step).coerceIn(0, (pc.durationMs - 1000).coerceAtLeast(0))
+        pc.scrubTo(((pc.scrub ?: pc.positionMs) + d * step).coerceIn(0, (pc.durationMs - 1000).coerceAtLeast(0)))
         info()
     }
 
@@ -181,7 +177,7 @@ fun TvPlayer(vm: AppViewModel) {
                     Key.Back, Key.DirectionRight -> panel = null
                     else -> {}
                 }
-                k == Key.Back -> if (scrub != null) scrub = null else if (bar) shut() else vm.back()
+                k == Key.Back -> if (scrub != null) pc.endScrub(false) else if (bar) shut() else vm.back()
                 code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE || k == Key.Spacebar -> { pc.togglePause(); info() }
                 code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { pc.seekBy(30_000); info() }
                 code == KeyEvent.KEYCODE_MEDIA_REWIND -> { pc.seekBy(-30_000); info() }
@@ -211,7 +207,7 @@ fun TvPlayer(vm: AppViewModel) {
             when {
                 count != null -> if (stop == 0) vm.playEpisodeOffset(+1) else { vm.cancelCountdown(); vm.back() }
                 panel != null -> { opts.getOrNull(pick)?.run?.invoke(); if (panel != "tracks") { panel = null; if (!bar) info() } }
-                scrub != null -> { pc.seekTo(scrub!!); scrub = null; if (pc.state == PlaybackState.Paused) pc.togglePause() }
+                scrub != null -> pc.endScrub(true, play = true)
                 soon && !bar -> vm.playEpisodeOffset(+1)
                 !bar -> { shown = true; bar = true; row = 1; col = 0 }
                 row == 1 -> pc.togglePause()
@@ -223,24 +219,12 @@ fun TvPlayer(vm: AppViewModel) {
     )
 
     Box(Modifier.fillMaxSize().background(Color.Black).remote { pad }.focusRequester(focus).focusable()) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    setKeepContentOnPlayerReset(true)
-                    isFocusable = false
-                    player = pc.player
-                }
-            },
-            onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize(),
-        )
+        VideoPicture(pc, Modifier.offset(scrubLeft(pc), 158.dp).size(ScrubWidth, 162.dp))
         AnimatedVisibility(shown, enter = fadeIn(tween(200)), exit = fadeOut(tween(250))) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
+                // L'anteprima ha già lo sfondo scuro, e questa velatura le passerebbe sopra.
+                if (!pc.previewing) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
                 TopRow(top, if (bar && row == 0 && scrub == null) col else -1, bar && scrub == null)
                 Names(vm, p)
                 Timeline(vm, p, bar && row == 1, scrub)
@@ -260,7 +244,7 @@ fun TvPlayer(vm: AppViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TvPill("Prossimo episodio", Icons.Default.PlayArrow, stop == 0); TvPill("Annulla", null, stop == 1) }
             }
         }
-        if (soon && !bar && panel == null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (shown) 130.dp else 40.dp)) { TvPill("Prossimo episodio", Icons.Default.PlayArrow, true) }
+        if (soon && !bar && panel == null && scrub == null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (shown) 130.dp else 40.dp)) { TvPill("Prossimo episodio", Icons.Default.PlayArrow, true) }
         AnimatedVisibility(panel != null, enter = slideInHorizontally(tween(260)) { -it } + fadeIn(), exit = slideOutHorizontally(tween(220)) { -it } + fadeOut()) {
             var last by remember { mutableStateOf(opts) }
             if (panel != null) last = opts
@@ -268,6 +252,12 @@ fun TvPlayer(vm: AppViewModel) {
         }
     }
 }
+
+private val ScrubWidth = 288.dp
+
+/** L'anteprima e il suo minutaggio stanno sopra il punto della linea, senza uscire dai margini. */
+private fun scrubLeft(pc: PlayerController) =
+    (204.dp + 600.dp * ((pc.scrub ?: 0L).toFloat() / pc.durationMs.coerceAtLeast(1)) - ScrubWidth / 2).coerceIn(48.dp, 960.dp - 48.dp - ScrubWidth)
 
 private val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private fun speedText(s: Float) = (if (s % 1f == 0f) "${s.toInt()}" else "$s".replace('.', ',')) + "x"
@@ -323,7 +313,7 @@ private fun Timeline(vm: AppViewModel, p: Playing, on: Boolean, scrub: Long?) {
             NxText(if (p is Playing.Live) now?.let { TextHelpers.clock(it.stop) } ?: "" else if (pc.durationMs > 0) TextHelpers.formatTime(pc.durationMs - at) else "--:--", 14, 600, align = TextAlign.Center, modifier = Modifier.width(86.dp))
         }
         // Mentre si scorre: il punto scelto, in grande.
-        if (scrub != null) Column(Modifier.offset(0.dp, 330.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (scrub != null) Column(Modifier.offset(scrubLeft(pc), 326.dp).width(ScrubWidth), horizontalAlignment = Alignment.CenterHorizontally) {
             NxText(TextHelpers.formatTime(scrub), 40, 800)
             NxText("OK per riprendere da qui", 13, 500, Nx.Soft)
         }
@@ -340,7 +330,7 @@ private fun Pills(l: List<Btn>, at: Int, visible: Boolean) {
                 Modifier.height(33.dp).clip(CircleShape).background(Color(0x806B6350)).background(C.Text.copy(alpha = k)).padding(horizontal = 14.dp)
                     .semantics { if (i == at) { contentDescription = b.label; liveRegion = LiveRegionMode.Polite } },
                 verticalAlignment = Alignment.CenterVertically,
-            ) { if (b.on) { Icon(Icons.Default.Check, "Scelto", tint = ink, modifier = Modifier.size(16.dp)); HSpace(6.dp) }; b.icon?.let { Icon(it, null, tint = ink, modifier = Modifier.size(18.dp)); HSpace(6.dp) }; NxText(b.label, 13, 600, ink) }
+            ) { b.icon?.let { Icon(it, null, tint = ink, modifier = Modifier.size(18.dp)); HSpace(6.dp) }; NxText(b.label, 13, 600, ink) }
         }
     }
 }

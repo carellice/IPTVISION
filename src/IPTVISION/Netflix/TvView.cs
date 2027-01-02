@@ -44,6 +44,8 @@ internal sealed class TvView : Grid
     public required FrameworkElement SettingsPage { get; init; }
     /// <summary>Apre la scelta delle playlist per un titolo o un canale.</summary>
     public required Action<object> Playlists { get; init; }
+    /// <summary>Chiede se togliere un titolo da "Continua a guardare".</summary>
+    public required Action<Title> DropTitle { get; init; }
     /// <summary>"Segna come" per un film, una serie o un episodio.</summary>
     public required Action<ArtworkItem> Marks { get; init; }
 

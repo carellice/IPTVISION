@@ -75,6 +75,7 @@ import com.carellice.iptvision.Playing
 import com.carellice.iptvision.data.Episode
 import com.carellice.iptvision.data.TextHelpers
 import com.carellice.iptvision.player.PlaybackState
+import com.carellice.iptvision.player.PlayerController
 import com.carellice.iptvision.player.TrackOption
 
 // Comandi del player sul telefono, disposti come quelli di Netflix; PlayerScreen decide quando mostrarli.
@@ -88,7 +89,9 @@ private val Side: Dp @Composable get() = if (wide) 32.dp else 62.dp
 internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open: (PlayerPage?) -> Unit, getLevel: (Boolean) -> Float, setLevel: (Boolean, Float) -> Unit, onAny: () -> Unit, onLock: () -> Unit) {
     val pc = vm.player
     val live = p as? Playing.Live
-    Box(Modifier.fillMaxSize().background(Color(0x8C000000))) {
+    val scrub = pc.scrub
+    // Con l'anteprima del punto scelto lo sfondo è già scuro, e al centro c'è lei.
+    Box(Modifier.fillMaxSize().background(if (pc.previewing) Color.Transparent else Color(0x8C000000))) {
         Row(Modifier.fillMaxWidth().padding(start = Side - 12.dp, end = Side - 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             NxIcon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") { vm.back() }
             HSpace(18.dp)
@@ -110,13 +113,13 @@ internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open
             NxIcon(Icons.Outlined.LockOpen, "Blocca comandi", 24.dp, onClick = onLock)
         }
 
-        LevelBar(Icons.Outlined.LightMode, "Luminosità", { getLevel(false) }, { setLevel(false, it) }, onAny, Modifier.align(Alignment.CenterStart).padding(start = Side + 14.dp))
-        if (!vm.settings.playerGestures) LevelBar(Icons.AutoMirrored.Outlined.VolumeUp, "Volume", { getLevel(true) }, { setLevel(true, it) }, onAny, Modifier.align(Alignment.CenterEnd).padding(end = Side + 14.dp))
+        if (scrub == null) LevelBar(Icons.Outlined.LightMode, "Luminosità", { getLevel(false) }, { setLevel(false, it) }, onAny, Modifier.align(Alignment.CenterStart).padding(start = Side + 14.dp))
+        if (scrub == null && !vm.settings.playerGestures) LevelBar(Icons.AutoMirrored.Outlined.VolumeUp, "Volume", { getLevel(true) }, { setLevel(true, it) }, onAny, Modifier.align(Alignment.CenterEnd).padding(end = Side + 14.dp))
 
         val paused = pc.state == PlaybackState.Paused
         // Mentre carica, al centro c'è la rotella.
         val waiting = pc.state == PlaybackState.Connecting || pc.state == PlaybackState.Buffering || pc.state == PlaybackState.Reconnecting
-        Row(Modifier.align(Alignment.Center).fillMaxWidth(0.52f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (scrub == null) Row(Modifier.align(Alignment.Center).fillMaxWidth(0.52f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (live != null) Big(Icons.Outlined.KeyboardArrowDown, "Canale precedente", 48) { onAny(); vm.zap(-1) } else Skip(false) { onAny(); pc.seekBy(-10_000) }
             if (waiting) Box(Modifier.size(84.dp)) else Big(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) "Riproduci" else "Pausa", 68) { onAny(); pc.togglePause() }
             if (live != null) Big(Icons.Outlined.KeyboardArrowUp, "Canale successivo", 48) { onAny(); vm.zap(+1) } else Skip(true) { onAny(); pc.seekBy(10_000) }
@@ -131,7 +134,7 @@ internal fun PhoneControls(vm: AppViewModel, p: Playing, page: PlayerPage?, open
                     ProgressLine(now?.progressAt(System.currentTimeMillis() / 1000) ?: 1f, Modifier.weight(1f), height = 4.dp); HSpace(16.dp); LiveDot()
                 }
                 if (now != null) NxText(now.timeRange, 12, color = Nx.Soft, modifier = Modifier.padding(top = 6.dp))
-            } else SeekBar(pc.positionMs, pc.durationMs, pc.bufferedPercent, onAny) { pc.seekTo(it) }
+            } else SeekBar(pc, onAny)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceEvenly) {
                 if (live != null) Labeled(Icons.Outlined.LiveTv, "Canali") { open(PlayerPage.Channels) }
                 // Con i due pulsanti degli episodi lo spazio è poco: della velocità resta il numero.
@@ -204,24 +207,24 @@ private fun LevelBar(icon: ImageVector, desc: String, get: () -> Float, set: (Fl
 
 /** Barra del tempo: parte vista oro col pallino, a destra quanto manca. Trascinando si vede il punto d'arrivo. */
 @Composable
-private fun SeekBar(pos: Long, dur: Long, buffered: Float, onAny: () -> Unit, onSeek: (Long) -> Unit) {
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val seek by rememberUpdatedState { f: Float -> if (dur > 0) onSeek((f * dur).toLong()) }
-    val any by rememberUpdatedState(onAny)
-    val at = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+private fun SeekBar(pc: PlayerController, onAny: () -> Unit) {
+    val dur = pc.durationMs
+    val drag = pc.scrub
+    val to by rememberUpdatedState { f: Float -> if (dur > 0) pc.scrubTo((f.coerceIn(0f, 1f) * (dur - 1000)).toLong().coerceAtLeast(0)); onAny() }
+    val at = if (dur > 0) ((drag ?: pc.positionMs).toFloat() / dur).coerceIn(0f, 1f) else 0f
     if (drag != null) NxText(TextHelpers.formatTime((at * dur).toLong()), 18, 700, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.weight(1f).height(36.dp).pointerInput(Unit) {
             awaitEachGesture {
                 val d = awaitFirstDown(); d.consume()
-                drag = (d.position.x / size.width).coerceIn(0f, 1f); any()
-                drag(d.id) { it.consume(); drag = (it.position.x / size.width).coerceIn(0f, 1f); any() }
-                drag?.let { seek(it) }; drag = null
+                to(d.position.x / size.width)
+                drag(d.id) { it.consume(); to(it.position.x / size.width) }
+                pc.endScrub(true)
             }
         }) {
             val h = 4.dp.toPx(); val y = (size.height - h) / 2; val r = CornerRadius(h / 2)
             drawRoundRect(Color(0x59FFFAF0), Offset(0f, y), Size(size.width, h), r)
-            drawRoundRect(Color(0x59FFFAF0), Offset(0f, y), Size(size.width * (buffered / 100f).coerceIn(0f, 1f), h), r)
+            drawRoundRect(Color(0x59FFFAF0), Offset(0f, y), Size(size.width * pc.bufferedPercent.coerceIn(0f, 1f), h), r)
             drawRoundRect(C.Accent, Offset(0f, y), Size(size.width * at, h), r)
             drawCircle(C.Accent, (if (drag != null) 11.dp else 8.5.dp).toPx(), Offset(size.width * at, size.height / 2))
         }

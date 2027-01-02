@@ -277,14 +277,43 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
 
     // ---------- La pagina ----------
 
+    /// <summary>L'episodio per cui ogni serie sta in "Continua a guardare": quello iniziato, anche da un attimo, o il prossimo consigliato da Jellyfin.</summary>
+    private readonly Dictionary<string, (string Id, bool Started)> _upNext = [];
+
+    private const string Prefs = "/DisplayPreferences/dvision";
+    /// <summary>I prossimi episodi tolti da "Continua a guardare" ("serie:episodio"): nelle preferenze dell'utente su Jellyfin, così valgono su ogni dispositivo.</summary>
+    private static string[] Hidden(JsonElement o) => o.Obj("CustomPrefs")?.Str("hidden")?.Split(',') ?? [];
+
+    private async Task<string[]> Hidden()
+    {
+        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso.
+        try { return Hidden(await Get(Prefs, "client=dvision")); } catch (JellyfinException) { return []; }
+    }
+
+    /// <summary>Toglie una serie da "Continua a guardare": l'episodio a metà non è più iniziato, e non torna finché la serie non va avanti.</summary>
+    public void DropSeries(string key, Action<string> failed)
+    {
+        if (!_upNext.TryGetValue(key, out var up)) return;
+        var (ep, started) = up;
+        Resume = Resume.Where(t => t.Key != key).ToList();
+        Write(async () =>
+        {
+            var mine = $"{Prefs}?userId={Account.UserId}&client=dvision";
+            var all = Hidden(await Call(HttpMethod.Get, mine)).Append($"{Guid(key)}:{ep}").TakeLast(100);
+            await Call(HttpMethod.Post, mine, new JsonObject { ["CustomPrefs"] = new JsonObject { ["hidden"] = string.Join(",", all) } });
+        }, failed);
+        if (started) positions.ForgetPosition($"e:j:{ep}"); else Refresh(again: true);
+    }
+
     /// <summary>Film iniziati, episodi iniziati e i prossimi delle serie che si seguono, ogni serie una volta.</summary>
     private async Task<IReadOnlyList<Title>> LoadResume()
     {
         var started = List("/UserItems/Resume", $"{Card}&mediaTypes=Video&limit=40", i => i);
         // Come la pagina di Jellyfin: una serie lasciata da più di un anno non torna su.
         var next = List("/Shows/NextUp", $"limit=40&enableResumable=false&enableTotalRecordCount=false&nextUpDateCutoff={DateTime.UtcNow.AddYears(-1):yyyy-MM-ddTHH:mm:ssZ}", i => i);
-        await Task.WhenAll(started, next);
-        List<JsonElement> all = [.. started.Result, .. next.Result];
+        var gone = Hidden();
+        await Task.WhenAll(started, next, gone);
+        List<JsonElement> all = [.. started.Result, .. next.Result.Where(i => !gone.Result.Contains($"{i.Str("SeriesId")}:{i.Str("Id")}"))];
         var ids = all.Select(i => i.Str("SeriesId")).OfType<string>().Distinct().ToList();
         var series = ids.Count == 0 ? [] : (await List("/Items", $"{Card}&ids={string.Join(",", ids)}", ToTitle)).ToDictionary(t => Guid(t.Key));
         var list = new List<Title>();
@@ -292,7 +321,11 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
         {
             var t = i.Str("SeriesId") is { } s && series.TryGetValue(s, out var show) ? show : i.Str("Type") == "Episode" ? null : ToTitle(i);
             if (t == null || list.Any(x => x.Key == t.Key)) continue;
-            if (t.Item is Series of) positions.SetLastEpisode(of.SeriesId, ToEpisode(i, of.SeriesId).Id, Date(i.Obj("UserData")?.Str("LastPlayedDate")));
+            if (t.Item is Series of)
+            {
+                _upNext[t.Key] = (i.Str("Id") ?? "", i.Obj("UserData")?.Num("PlaybackPositionTicks") > 0);
+                positions.SetLastEpisode(of.SeriesId, ToEpisode(i, of.SeriesId).Id, Date(i.Obj("UserData")?.Str("LastPlayedDate")));
+            }
             list.Add(t);
         }
         return list;

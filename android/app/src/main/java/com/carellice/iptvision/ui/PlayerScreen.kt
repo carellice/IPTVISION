@@ -10,7 +10,9 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -47,9 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
@@ -58,6 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.onClick
@@ -76,13 +81,36 @@ import androidx.media3.ui.PlayerView
 import com.carellice.iptvision.AppViewModel
 import com.carellice.iptvision.Playing
 import com.carellice.iptvision.player.PlaybackState
+import com.carellice.iptvision.player.PlayerController
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class Overlay { None, Info, Controls }
 
+/** Il video. Mentre si sceglie un punto ne mostra il fotogramma, in piccolo dove dice [small]; dietro resta quello da cui si è partiti. */
 @OptIn(UnstableApi::class)
+@Composable
+internal fun VideoPicture(pc: PlayerController, small: Modifier) {
+    val preview = pc.previewing
+    if (preview) pc.still?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().drawWithContent { drawContent(); drawRect(Color(0x99000000)) }, contentScale = ContentScale.Fit) }
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                useController = false
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                setKeepContentOnPlayerReset(true)
+                isFocusable = false
+                player = pc.player
+                pc.view = this
+            }
+        },
+        onRelease = { it.player = null; if (pc.view === it) pc.view = null },
+        modifier = if (preview) small.border(2.dp, C.Text) else Modifier.fillMaxSize(),
+    )
+}
+
 @Composable
 fun PlayerScreen(vm: AppViewModel) {
     val p = vm.playing ?: return
@@ -237,20 +265,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 detectTapGestures { o -> onTap(if (live) 0 else if (o.x < size.width / 3) -1 else if (o.x > size.width * 2 / 3) 1 else 0) }
             },
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    setKeepContentOnPlayerReset(true)
-                    isFocusable = false
-                    player = pc.player
-                }
-            },
-            onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize(),
-        )
+        VideoPicture(pc, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp).size(224.dp, 126.dp))
 
         val waiting = @Composable { if (pc.state == PlaybackState.Connecting || pc.state == PlaybackState.Buffering || pc.state == PlaybackState.Reconnecting) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

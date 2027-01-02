@@ -344,7 +344,11 @@ internal sealed class TvShelves : TvPage
     {
         if (At(Row) is not { } s) return;
         if (s.Items.ElementAtOrDefault(ColOf(s)) is Channel c) V.Open(c, ListOf(s, c));
-        else if (_s == Section.MyList && s.Items.ElementAtOrDefault(ColOf(s)) is Title t) V.Playlists(t.Item);
+        else if (s.Items.ElementAtOrDefault(ColOf(s)) is Title t)
+        {
+            if (s.Id == "cont") V.DropTitle(t);
+            else if (_s == Section.MyList) V.Playlists(t.Item);
+        }
     }
 
     /// <summary>I canali tra cui passa ▲▼ nel player: tutta la categoria, non solo i 40 della riga.</summary>

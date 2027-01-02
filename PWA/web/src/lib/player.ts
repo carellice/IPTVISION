@@ -92,6 +92,9 @@ export class PlayerController {
   private lastFrameAt = 0
   private retryTimer: number | undefined
   private session = 0
+  /** Where the film was when the user started to pick another point; null while nobody is picking. */
+  private from: number | null = null
+  private want = 0
 
   get isActive() { return this.source != null }
   get isLive() { return this.source?.kind === 'live' }
@@ -155,11 +158,13 @@ export class PlayerController {
     video.addEventListener('playing', () => { this.note(`playing dopo ${((Date.now() - this.startedAt) / 1000).toFixed(1)} s`) })
     video.addEventListener('playing', () => { this.everPlayed = true; this.lastProgressAt = Date.now(); this.setState('Playing') })
     video.addEventListener('pause', () => { if (this.source && this.userPaused) this.setState('Paused') })
-    video.addEventListener('waiting', () => { if (this.state !== 'Reconnecting') this.setState(this.everPlayed ? 'Buffering' : 'Connecting') })
+    video.addEventListener('seeked', () => this.chase())
+    video.addEventListener('waiting', () => { if (this.state !== 'Reconnecting' && this.from == null) this.setState(this.everPlayed ? 'Buffering' : 'Connecting') })
     video.addEventListener('ended', () => this.ended())
     video.addEventListener('error', () => {
       if (this.source) this.note(`errore video ${video.error?.code ?? '?'} ${video.error?.message ?? ''}`)
-      if (!this.source || this.ts) return
+      // While a point is picked the server closes the stream to make its picture.
+      if (!this.source || this.ts || this.from != null) return
       // The browser can't decode the video: the next attempt has it re-encoded by the server.
       const code = video.error?.code
       if ((code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) && this.useH264()) {
@@ -179,6 +184,7 @@ export class PlayerController {
     this.attempt = 0
     this.everPlayed = false
     this.userPaused = false
+    this.from = null
     this.positionMs = resumeMs
     this.durationMs = 0
     this.probe = null
@@ -311,7 +317,7 @@ export class PlayerController {
   }
 
   private ended() {
-    if (!this.source) return
+    if (!this.source || this.from != null) return
     // A live channel that "ends" is a dropped stream: it is reopened.
     if (this.isLive) { this.scheduleRetry('flusso terminato'); return }
     // The conversion stopped early (connection dropped): carry on from there.
@@ -355,6 +361,7 @@ export class PlayerController {
   private watchdog() {
     const video = this.video
     if (!this.source || !video) return
+    if (this.from != null) { this.lastProgressAt = Date.now(); return }
     const pos = video.currentTime * 1000
     if (!this.isLive) {
       this.positionMs = this.currentPosition()
@@ -413,6 +420,44 @@ export class PlayerController {
     return this.everPlayed && t - this.startedAt > 8_000 && t - this.lastFrameAt > 4_000
   }
 
+  // --- picking another point ---
+  // The picture of the point comes from the server, which for IPTV closes the stream being watched: many accounts
+  // have one connection. The provider's own MP4 needs nothing: the browser moves the video itself there.
+
+  private get moves() { return this.source?.kind !== 'jellyfin' && !!this.probe?.direct }
+
+  /** The address of the picture at [ms]; null where there is none: for IPTV only while dragging, not just pointing at the bar. */
+  frame(ms: number): string | null {
+    const src = this.source
+    if (!src || src.kind === 'live' || !this.probe?.video || this.moves || (src.kind !== 'jellyfin' && this.from == null)) return null
+    // shortcut: one picture every 10 seconds, so that going back and forth finds them already loaded; finer if scenes are missed.
+    return `/api/frame/${src.kind}/${encodeURIComponent(src.id)}?ext=${src.ext}&at=${Math.round(Math.max(0, Math.min(ms, this.durationMs - 5000)) / 10_000) * 10}`
+  }
+
+  /** The user is dragging the bar over [ms]: the film waits. */
+  scrub(ms: number) {
+    const video = this.video
+    if (this.isLive || !this.source || !video) return
+    if (this.from == null) {
+      this.from = this.currentPosition()
+      video.pause()
+      // A converted stream starts again from the chosen point anyway.
+      if (!this.probe?.direct) clearTimeout(this.retryTimer)
+    }
+    this.want = ms
+    this.chase()
+  }
+
+  /** One jump at a time: the next one starts when the picture of the last has come. */
+  private chase() {
+    const video = this.video
+    if (this.from == null || !this.moves || !video || video.seeking || Math.abs(video.currentTime - this.want / 1000) < 0.5) return
+    video.currentTime = this.want / 1000
+  }
+
+  /** Dragging interrupted: back to where the film was. */
+  cancelScrub() { if (this.from != null) this.seekTo(this.from) }
+
   togglePause() {
     const video = this.video
     if (!this.source || !video) return
@@ -437,9 +482,12 @@ export class PlayerController {
     const video = this.video
     if (this.isLive || !this.source || !video) return
     const target = Math.max(0, ms)
+    const picked = this.from != null
+    this.from = null
     this.positionMs = target
     if (this.probe?.direct) {
       video.currentTime = target / 1000
+      if (picked) this.go(video)
     } else {
       this.resumeMs = target
       this.start()
@@ -460,6 +508,7 @@ export class PlayerController {
     clearTimeout(this.retryTimer)
     this.session++
     this.source = null
+    this.from = null
     this.release()
     this.attempt = 0
     this.setState('Idle')
@@ -469,6 +518,7 @@ export class PlayerController {
   currentPosition(): number {
     const video = this.video
     if (!this.source || !video) return 0
+    if (this.from != null) return this.from
     if (this.state === 'Connecting' || this.state === 'Reconnecting') return this.isLive ? 0 : this.resumeMs
     return Math.round((this.offsetSec + video.currentTime) * 1000)
   }

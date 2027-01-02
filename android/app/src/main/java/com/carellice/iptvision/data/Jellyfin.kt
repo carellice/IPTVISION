@@ -255,20 +255,44 @@ class Jellyfin(
 
     // ---------- La pagina ----------
 
+    /** L'episodio per cui ogni serie sta in "Continua a guardare": quello iniziato (true), anche da un attimo, o il prossimo consigliato da Jellyfin. */
+    private val upNext = HashMap<String, Pair<String, Boolean>>()
+
+    /** I prossimi episodi tolti da "Continua a guardare" ("serie:episodio"): nelle preferenze dell'utente su Jellyfin, così valgono su ogni dispositivo. */
+    private fun hidden(o: JSONObject) = o.optJSONObject("CustomPrefs")?.str("hidden")?.split(",").orEmpty()
+
+    /** Toglie una serie da "Continua a guardare": l'episodio a metà non è più iniziato, e non torna finché la serie non va avanti. */
+    fun dropSeries(key: String, failed: (String) -> Unit) {
+        val (ep, started) = upNext[key] ?: return
+        resume = resume.filter { it.key != key }
+        write(failed) {
+            val mine = mapOf("userId" to account.userId, "client" to "dvision")
+            val all = (hidden(call("GET", PREFS, mine)) + "${guid(key)}:$ep").takeLast(100).joinToString(",")
+            call("POST", PREFS, mine, JSONObject().put("CustomPrefs", JSONObject().put("hidden", all)))
+        }
+        if (started) positions.forgetPosition("e:j:$ep") else refresh(again = true)
+    }
+
     /** Film iniziati, episodi iniziati e i prossimi delle serie che si seguono, ogni serie una volta. */
     private suspend fun loadResume(): List<Title> = coroutineScope {
         val started = async { list("/UserItems/Resume", CARD + mapOf("mediaTypes" to "Video", "limit" to 40)) { it } }
         // Come la pagina di Jellyfin: una serie lasciata da più di un anno non torna su.
         val year = isoDate(System.currentTimeMillis() - 365 * 86_400_000L)
         val next = async { list("/Shows/NextUp", mapOf("limit" to 40, "enableResumable" to false, "enableTotalRecordCount" to false, "nextUpDateCutoff" to year)) { it } }
-        val all = started.await() + next.await()
+        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso.
+        val off = async { try { hidden(get(PREFS, mapOf("client" to "dvision"))) } catch (_: JellyfinException) { emptyList() } }
+        val gone = off.await()
+        val all = started.await() + next.await().filter { "${it.str("SeriesId")}:${it.str("Id")}" !in gone }
         val ids = all.mapNotNull { it.str("SeriesId") }.distinct()
         val series = if (ids.isEmpty()) emptyMap() else list("/Items", CARD + ("ids" to ids.joinToString(","))) { it.getString("Id") to title(it) }.toMap()
         val seen = HashSet<String>()
         all.mapNotNull { i ->
             val t = i.str("SeriesId")?.let { series[it] } ?: if (i.optString("Type") == "Episode") null else title(i)
             if (t == null || !seen.add(t.key)) return@mapNotNull null
-            t.show?.let { s -> positions.setLastEpisode(s.item.seriesId, episode(i, s.item.seriesId).id, at = millis(i.optJSONObject("UserData")?.str("LastPlayedDate"))) }
+            t.show?.let { s ->
+                upNext[t.key] = i.getString("Id") to ((i.optJSONObject("UserData")?.optLong("PlaybackPositionTicks") ?: 0) > 0)
+                positions.setLastEpisode(s.item.seriesId, episode(i, s.item.seriesId).id, at = millis(i.optJSONObject("UserData")?.str("LastPlayedDate")))
+            }
             t
         }
     }
@@ -481,6 +505,7 @@ class Jellyfin(
 
     private companion object {
         const val PAGE = 200
+        const val PREFS = "/DisplayPreferences/dvision"
         const val TYPES = "Movie,Series,Video,MusicVideo"
         /** Le librerie con dei video; senza tipo sono quelle miste. */
         val VIDEO = setOf(null, "mixed", "movies", "tvshows", "homevideos", "musicvideos")

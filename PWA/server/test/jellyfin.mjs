@@ -14,8 +14,8 @@ const assert = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) failed =
 assert(candidates('192.168.1.10')[0] === 'http://192.168.1.10:8096', 'an IP alone gets the usual port')
 assert(candidates(' https://tv.example.com/jellyfin/web/index.html#!/home.html ')[0] === 'https://tv.example.com/jellyfin', 'the address of the web page works too')
 assert(candidates('casa:9000')[0] === 'http://casa:9000' && candidates('').length === 0, 'port given, nothing written')
-assert(allowed('GET', '/Items') && allowed('GET', '/videos/ab-1/hls1/main/0.ts') && allowed('POST', '/Sessions/Playing/Progress') && allowed('DELETE', '/UserFavoriteItems/ab'), 'what the apps need passes')
-assert(!allowed('DELETE', '/Items/ab') && !allowed('GET', '/Users') && !allowed('POST', '/System/Shutdown') && !allowed('GET', '/Items/../Users') && !allowed('GET', '/Items/%2e%2e/Users') && !allowed('PUT', '/Items/ab'), 'the rest does not')
+assert(allowed('GET', '/Items') && allowed('GET', '/videos/ab-1/hls1/main/0.ts') && allowed('POST', '/Sessions/Playing/Progress') && allowed('DELETE', '/UserFavoriteItems/ab') && allowed('GET', '/DisplayPreferences/dvision') && allowed('POST', '/DisplayPreferences/dvision'), 'what the apps need passes')
+assert(!allowed('DELETE', '/Items/ab') && !allowed('GET', '/Users') && !allowed('POST', '/System/Shutdown') && !allowed('GET', '/Items/../Users') && !allowed('GET', '/Items/%2e%2e/Users') && !allowed('PUT', '/Items/ab') && !allowed('POST', '/DisplayPreferences/usersettings') && !allowed('GET', '/DisplayPreferences/dvision/x'), 'the rest does not')
 
 const TOKEN = 'jellyfintoken1234567890'
 const LUCA = 'jellyfintoken0987654321'

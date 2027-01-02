@@ -266,9 +266,8 @@ public sealed partial class MainViewModel
         {
             switch (v)
             {
-                // Su Jellyfin la serie non è più a metà quando non lo è il suo episodio.
                 case Series { OnJellyfin: true } s:
-                    if (_positions.GetLastEpisode(s.SeriesId) is { } last) _positions.ForgetPosition($"e:{last.EpisodeId}");
+                    Jellyfin?.DropSeries(s.Key, ShowToast);
                     s.Progress = 0;
                     break;
                 case Movie m:

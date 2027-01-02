@@ -997,8 +997,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** La serie ha un episodio da vedere; finito l'ultimo uscito, aspetta il prossimo fuori da "Continua a guardare". */
     fun toContinue(s: Series): Boolean =
-        // Un episodio ancora da iniziare è lì perché lo consiglia Jellyfin, e non si può togliere.
-        if (s.jellyfin != null) positions.lastEpisode(s.seriesId)?.let { positions.resumeMs("e:${it.first}") > 0 } ?: false
+        if (s.jellyfin != null) jellyfin?.resume.orEmpty().any { it.key == s.key }
         else positions.lastEpisode(s.seriesId)?.let { !positions.isWatched("e:${it.first}") } ?: false
 
     /** "Continua a guardare" segue la serie in riproduzione: l'episodio in corso o, quando è finito, il successivo. */
@@ -1246,6 +1245,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun removeFromContinue(t: Title) = if (t.movie != null) removeMovieFromContinue(t.movie) else removeSeriesFromContinue(t.show!!)
+
     /** Toglie un film da "Continua a guardare" (tutte le versioni dello stesso titolo). */
     fun removeMovieFromContinue(e: Entry<Movie>) {
         if (e.item.jellyfin != null) { positions.forgetPosition(e.item.key); positionsVersion++; return }
@@ -1256,11 +1257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Toglie una serie da "Continua a guardare" (tutte le versioni dello stesso titolo). */
     fun removeSeriesFromContinue(e: Entry<Series>) {
-        if (e.item.jellyfin != null) {
-            positions.lastEpisode(e.item.seriesId)?.let { positions.forgetPosition("e:${it.first}") }
-            positionsVersion++
-            return
-        }
+        if (e.item.jellyfin != null) { jellyfin?.dropSeries(e.item.key) { notice = it }; positionsVersion++; return }
         e.variants.forEach { positions.forgetSeries(it.seriesId) }
         positions.save(force = true)
         positionsVersion++

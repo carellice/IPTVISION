@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
+using ImageSource = System.Windows.Media.ImageSource;
 
 namespace IPTVISION.Services;
 
@@ -114,8 +116,8 @@ public sealed class PlayerService : IDisposable
     public string? CurrentUrl => _url;
     public bool IsLive => _live;
 
-    /// <summary>Posizione corrente in ms (film/episodi).</summary>
-    public long Time { get { try { return Math.Max(0, Player.Time); } catch { return 0; } } }
+    /// <summary>Posizione corrente in ms (film/episodi); mentre si sceglie un altro punto resta quella da cui si è partiti.</summary>
+    public long Time { get { if (Scrub != null) return _from; try { return Math.Max(0, Player.Time); } catch { return 0; } } }
 
     /// <summary>Durata in ms, 0 se sconosciuta.</summary>
     public long Length { get { try { return Math.Max(0, Player.Length); } catch { return 0; } } }
@@ -161,11 +163,14 @@ public sealed class PlayerService : IDisposable
         _resumeMs = live ? 0 : Math.Max(0, startMs);
         Attempt = 0;
         _retryTimer.Stop();
+        _noPreview = false;
+        ClearScrub();
         Start();
     }
 
     public void Stop()
     {
+        ClearScrub();
         _url = null;
         _generation++;
         _retryTimer.Stop();
@@ -186,6 +191,7 @@ public sealed class PlayerService : IDisposable
     public void TogglePause()
     {
         if (_url == null) return;
+        if (Scrub != null) { EndScrub(true, play: true); return; }
         var pause = State != PlaybackState.Paused;
         // La diretta messa in pausa riparte da adesso, come in TV.
         if (_live && !pause) { Reload(); return; }
@@ -199,7 +205,86 @@ public sealed class PlayerService : IDisposable
         if (len > 0) ms = Math.Min(ms, len - 3000);
         ms = Math.Max(0, ms);
         _lastProgressUtc = DateTime.UtcNow;
+        // Se il flusso si sta riaprendo, o cade subito, riparte da qui.
+        _resumeMs = _lastTime = ms;
         _ = RunVlc(() => Player.Time = ms);
+    }
+
+    // ---------- Il punto scelto scorrendo ----------
+    // L'anteprima è il video stesso, in pausa e in piccolo: un secondo flusso non si può aprire, molti account IPTV ne permettono uno solo.
+
+    private long _from;
+    private long _asked;
+    private bool _wasPlaying, _noPreview, _showing;
+
+    /// <summary>Dove si vuole andare, mentre lo si sceglie.</summary>
+    public long? Scrub { get; private set; }
+    /// <summary>Il video sta facendo da anteprima di <see cref="Scrub"/>.</summary>
+    public bool Previewing { get; private set; }
+    /// <summary>Il fotogramma da cui si è partiti, da lasciare sullo sfondo.</summary>
+    public ImageSource? Still { get; private set; }
+    /// <summary>Sempre sul thread UI.</summary>
+    public event Action? ScrubChanged;
+
+    public async void ScrubTo(long ms)
+    {
+        if (_live || _url == null) return;
+        var first = Scrub == null;
+        if (first) (_from, _wasPlaying, _asked) = (Time, State != PlaybackState.Paused, -1);
+        Scrub = ms;
+        ScrubChanged?.Invoke();
+        if (first && !_noPreview)
+        {
+            ImageSource? still = null;
+            await RunVlc(() => { Player.SetPause(true); still = Snapshot(); });
+            if (Scrub == null || _noPreview) return;
+            (Still, Previewing) = (still, true);
+            ScrubChanged?.Invoke();
+        }
+        if (_showing) return;
+        _showing = true;
+        while (Previewing && Scrub is { } to && to != _asked)
+        {
+            _asked = to;
+            await RunVlc(() => { if (Previewing) Player.Time = Math.Max(0, Math.Min(to, Player.Length - 3000)); });
+            // shortcut: libVLC non dice quando il fotogramma è arrivato, quindi un salto ogni 300 ms; se il server è lento si vede solo l'ultimo.
+            await Task.Delay(300);
+        }
+        _showing = false;
+    }
+
+    /// <summary>Si va al punto scelto, o si torna dov'era; <paramref name="play"/> null = come prima.</summary>
+    public void EndScrub(bool go, bool? play = null)
+    {
+        if (Scrub is not { } to) return;
+        ClearScrub();
+        Seek(go ? to : _from);
+        var pause = !(play ?? _wasPlaying);
+        _ = RunVlc(() => Player.SetPause(pause));
+    }
+
+    private void ClearScrub()
+    {
+        if (Scrub == null) return;
+        (Scrub, Previewing, Still) = (null, false, null);
+        ScrubChanged?.Invoke();
+    }
+
+    private ImageSource? Snapshot()
+    {
+        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"dvision-{Environment.ProcessId}.png");
+        try
+        {
+            if (!Player.TakeSnapshot(0, file, 960, 0)) return null;
+            var image = new BitmapImage();
+            image.BeginInit();
+            (image.CacheOption, image.CreateOptions, image.UriSource) = (BitmapCacheOption.OnLoad, BitmapCreateOptions.IgnoreImageCache, new Uri(file));
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) { Log.Write("Fotogramma di sfondo non letto", ex); return null; }
+        finally { try { System.IO.File.Delete(file); } catch (System.IO.IOException) { } }
     }
 
     private void Start()
@@ -331,6 +416,8 @@ public sealed class PlayerService : IDisposable
     private void ScheduleRetry()
     {
         Attempt++;
+        // Un'anteprima non arriva: si torna al solo minutaggio.
+        if (Scrub != null) { (_noPreview, Previewing, Still) = (true, false, null); ScrubChanged?.Invoke(); }
         if (!_live && Attempt > 6)
         {
             // Un file on demand che non si apre dopo ~30 s non si sistemerà da solo: meglio dirlo.

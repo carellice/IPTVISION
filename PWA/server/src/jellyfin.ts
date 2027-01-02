@@ -106,8 +106,8 @@ export const sourceUrl = (a: JellyfinAccount, id: string) => `${a.url}/Videos/${
 // able to delete films from the library or to touch the settings of Jellyfin.
 const id = '[\\w-]+'
 const ALLOWED: Record<string, RegExp> = {
-  GET: /^\/(UserViews|Items|UserItems|Shows|Genres|Videos)(\/|$)/i,
-  POST: new RegExp(`^/(Items/${id}/PlaybackInfo|Sessions/Playing(/Progress|/Stopped)?|UserPlayedItems/${id}|UserFavoriteItems/${id})$`, 'i'),
+  GET: /^\/((UserViews|Items|UserItems|Shows|Genres|Videos)(\/|$)|DisplayPreferences\/dvision$)/i,
+  POST: new RegExp(`^/(Items/${id}/PlaybackInfo|DisplayPreferences/dvision|Sessions/Playing(/Progress|/Stopped)?|UserPlayedItems/${id}|UserFavoriteItems/${id})$`, 'i'),
   DELETE: new RegExp(`^/(UserPlayedItems/${id}|UserFavoriteItems/${id}|Videos/ActiveEncodings)$`, 'i'),
 }
 ALLOWED.HEAD = ALLOWED.GET

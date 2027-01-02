@@ -309,8 +309,8 @@ public sealed partial class MainViewModel
         return key != null && ResumeMs(key) > 0 ? ProgressOf(key) : 0;
     }
 
-    /// <summary>In "Continua a guardare", da dove si può togliere: un episodio ancora da iniziare è lì perché lo consiglia Jellyfin.</summary>
-    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : i.OnJellyfin ? StartedAt(new Title(i)) > 0 : ToContinue((Series)i);
+    /// <summary>In "Continua a guardare", da dove si può togliere.</summary>
+    public bool InContinue(ArtworkItem i) => i is Movie m ? ResumeMs(m.Key) > 0 : i.OnJellyfin ? Jellyfin?.Resume.Any(t => t.Key == ((Series)i).Key) == true : ToContinue((Series)i);
 
     /// <summary>"12:30 di 1:45:00", o null se il film non è iniziato.</summary>
     public string? LeftText(string key) =>

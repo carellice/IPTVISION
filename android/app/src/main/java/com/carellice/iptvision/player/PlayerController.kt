@@ -1,9 +1,12 @@
 package com.carellice.iptvision.player
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -25,8 +28,10 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.ui.PlayerView
 import com.carellice.iptvision.data.Jellyfin
 import com.carellice.iptvision.data.Log
 import com.carellice.iptvision.data.VpnGate
@@ -111,12 +116,13 @@ class PlayerController(context: Context) {
                 Log.i("Player: stato $s, live=$isLive, tentativo $attempt")
                 when (s) {
                     Player.STATE_ENDED -> {
-                        if (url == null) return
+                        if (url == null || scrub != null) return
                         // Un canale in diretta che "finisce" è un flusso caduto: si riapre.
                         if (isLive) scheduleRetry("flusso terminato") else { state = PlaybackState.Idle; onEnded?.invoke() }
                     }
-                    Player.STATE_BUFFERING -> if (state != PlaybackState.Reconnecting) state = if (everPlayed) PlaybackState.Buffering else PlaybackState.Connecting
-                    Player.STATE_READY -> updatePlayState()
+                    Player.STATE_BUFFERING -> if (state != PlaybackState.Reconnecting && scrub == null) state = if (everPlayed) PlaybackState.Buffering else PlaybackState.Connecting
+                    // Un salto che cade sul fotogramma già mostrato non ne avvisa: si capisce da qui che è arrivato.
+                    Player.STATE_READY -> { updatePlayState(); scrubShown() }
                     else -> {}
                 }
             }
@@ -132,6 +138,8 @@ class PlayerController(context: Context) {
                 val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                 scheduleRetry("errore di riproduzione", switch = source == null || !network)
             }
+
+            override fun onRenderedFirstFrame() = scrubShown()
 
             override fun onTracksChanged(tracks: Tracks) { tracksVersion++; applySource(tracks) }
 
@@ -192,6 +200,8 @@ class PlayerController(context: Context) {
 
     fun play(url: String, live: Boolean, resumeMs: Long = 0, alternates: List<String> = emptyList(), source: Jellyfin.Source? = null) {
         main.removeCallbacks(retry)
+        clearScrub()
+        noPreview = false
         this.source = source
         preset = null
         if (source == null) textOff?.let { off ->
@@ -239,8 +249,10 @@ class PlayerController(context: Context) {
     private fun scheduleRetry(reason: String, switch: Boolean = true) {
         if (url == null) return
         main.removeCallbacks(retry)
+        // Un'anteprima non arriva: si torna al solo minutaggio, e si riapre da dove si era.
+        if (scrub != null) noPreview = true
         if (!isLive) {
-            val p = player.currentPosition
+            val p = currentPosition()
             if (p > 0) resumeMs = p
             if (attempt >= 6) { stop(); onFailed?.invoke(); return }
         }
@@ -265,7 +277,7 @@ class PlayerController(context: Context) {
             if (url == null) return
             val pos = player.currentPosition
             if (!isLive) {
-                positionMs = pos
+                positionMs = currentPosition()
                 durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
             }
             bufferedPercent = player.bufferedPercentage / 100f
@@ -319,8 +331,70 @@ class PlayerController(context: Context) {
         main.post(watchdog)
     }
 
+    // ---------- Il punto scelto scorrendo ----------
+    // L'anteprima è il player stesso, in pausa e in piccolo: un secondo flusso non si può aprire, molti account
+    // IPTV ne permettono uno solo, e sulle TV spesso il decoder è uno.
+
+    /** Dove si vuole andare, mentre lo si sceglie. */
+    var scrub by mutableStateOf<Long?>(null); private set
+    /** Il video sta facendo da anteprima di [scrub]. */
+    var previewing by mutableStateOf(false); private set
+    /** Il fotogramma da cui si è partiti, da lasciare sullo sfondo. */
+    var still by mutableStateOf<Bitmap?>(null); private set
+    /** La vista che mostra il video. */
+    var view: PlayerView? = null
+    private var from = 0L
+    private var wasPlaying = false
+    private var asked = -1L
+    private var waiting = false
+    private var noPreview = false
+    private val arrived: Runnable = Runnable { waiting = false; showScrub() }
+    private fun scrubShown() { if (waiting) { main.removeCallbacks(arrived); arrived.run() } }
+
+    fun scrubTo(ms: Long) {
+        if (isLive || url == null) return
+        val first = scrub == null
+        if (first) { from = player.currentPosition; wasPlaying = player.playWhenReady }
+        scrub = ms
+        if (!first) { showScrub(); return }
+        userPaused = true
+        player.playWhenReady = false
+        val s = view?.videoSurfaceView as? SurfaceView
+        val b = if (s != null && s.width > 1 && s.height > 1 && s.holder.surface.isValid) Bitmap.createBitmap(s.width / 2, s.height / 2, Bitmap.Config.ARGB_8888) else null
+        val start = { image: Bitmap? -> if (scrub != null && !previewing) { still = image; previewing = true; showScrub() } }
+        try { if (b == null) start(null) else PixelCopy.request(s!!, b, { r -> start(b.takeIf { r == PixelCopy.SUCCESS }) }, main) } catch (_: IllegalArgumentException) { start(null) }
+    }
+
+    /** Un salto alla volta: il prossimo parte quando del precedente si è visto il fotogramma, così chi scorre veloce ne salta qualcuno. */
+    private fun showScrub() {
+        val to = scrub ?: return
+        if (!previewing || waiting || noPreview || to == asked) return
+        asked = to
+        waiting = true
+        // shortcut: si vede il fotogramma chiave più vicino, anche qualche secondo in là; se serve quello esatto si toglie, ma arriva più tardi.
+        player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        player.seekTo(to)
+        main.postDelayed(arrived, 3000)
+    }
+
+    /** Si va al punto scelto ([go]) o si torna dov'era. */
+    fun endScrub(go: Boolean, play: Boolean = wasPlaying) {
+        val to = if (go) scrub ?: return else if (scrub != null) from else return
+        clearScrub()
+        userPaused = !play
+        seekTo(to)
+        player.playWhenReady = play
+    }
+
+    private fun clearScrub() {
+        main.removeCallbacks(arrived)
+        scrub = null; previewing = false; still = null; waiting = false; asked = -1
+        player.setSeekParameters(null)
+    }
+
     fun togglePause() {
         if (url == null) return
+        if (scrub != null) { endScrub(true, play = true); return }
         userPaused = player.playWhenReady
         player.playWhenReady = !userPaused
         if (userPaused) state = PlaybackState.Paused
@@ -329,6 +403,7 @@ class PlayerController(context: Context) {
     fun seekBy(deltaMs: Long) {
         if (isLive || url == null) return
         val d = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        scrub?.let { scrubTo((it + deltaMs).coerceIn(0, maxOf(0, d - 1000))); return }
         player.seekTo((player.currentPosition + deltaMs).coerceIn(0, maxOf(0, d - 1000)))
         positionMs = player.currentPosition
     }
@@ -337,10 +412,13 @@ class PlayerController(context: Context) {
         if (isLive || url == null) return
         player.seekTo(maxOf(0, ms))
         positionMs = ms
+        // Se il flusso si sta riaprendo, riparte da qui.
+        resumeMs = maxOf(0, ms)
     }
 
     fun stop() {
         main.removeCallbacks(retry)
+        clearScrub()
         url = null
         changeSpeed(1f)
         player.stop()
@@ -349,7 +427,7 @@ class PlayerController(context: Context) {
         attempt = 0
     }
 
-    fun currentPosition() = if (url == null) 0 else player.currentPosition
+    fun currentPosition() = if (url == null) 0 else if (scrub != null) from else player.currentPosition
     fun currentDuration() = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
     fun tracks(type: Int): List<TrackOption> {

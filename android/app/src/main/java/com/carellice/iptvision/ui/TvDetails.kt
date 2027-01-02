@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -228,7 +229,8 @@ private fun TvPlate(
                     }
                     // Con molti comandi la colonna sale: spariscono prima cast e trama.
                     val up by animateFloatAsState((i - 5).coerceAtLeast(0).toFloat(), Tv.move(), label = "up")
-                    Column(Modifier.graphicsLayer { translationY = -up * 38.dp.toPx() }.padding(start = 22.dp, top = 30.dp).width(420.dp)) {
+                    // Più alta dello schermo resta tale: senza, gli ultimi comandi si schiacciano nello spazio che avanza.
+                    Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { translationY = -up * 38.dp.toPx() }.padding(start = 22.dp, top = 30.dp).width(420.dp)) {
                         Logo(art, name, ready || tm == null, false)
                         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             NxText(meta.filterNotNull().filter { it.isNotBlank() }.joinToString("  •  "), 13, 600)

@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         PlayerHost.Children.Add(_player);
         _tvPlayer = new TvPlayer(vm, _player, LeavePlayer);
         PlayerHost.Children.Add(_tvPlayer);
-        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings, Playlists = i => PlaylistDialogs.Choose(vm, _dialogs, i), Marks = i => PlaylistDialogs.ChooseMark(vm, _dialogs, i) };
+        _tv = new TvView(vm, vm.ExitTvMode, Close, StartVoiceSearch) { SettingsPage = _settings, Playlists = i => PlaylistDialogs.Choose(vm, _dialogs, i), Marks = i => PlaylistDialogs.ChooseMark(vm, _dialogs, i), DropTitle = t => _browse.AskRemove(t, false) };
         _tvGate = new TvGate(vm);
         _avatars = new AvatarView(vm);
         foreach (var (view, z) in new (UIElement, int)[] { (_tv, 50), (_tvGate, 61) })
@@ -82,6 +82,8 @@ public partial class MainWindow : Window
 
         // libVLC disegna direttamente nella finestra nativa: nessuna copia dei fotogrammi.
         Video.HandleReady += hwnd => _vm.Player.Player.Hwnd = hwnd;
+        // Dopo che i comandi si sono disposti: il video va sotto il loro riquadro.
+        _vm.Player.ScrubChanged += () => Dispatcher.BeginInvoke(PlaceVideo, DispatcherPriority.Loaded);
 
         vm.PropertyChanged += OnViewModelChanged;
 
@@ -212,6 +214,22 @@ public partial class MainWindow : Window
         VideoHost.IsVisibleChanged += (_, _) => UpdateOverlayBounds();
         LayoutUpdated += (_, _) => UpdateOverlayBounds();
         UpdateOverlayBounds();
+    }
+
+    /// <summary>Il video a tutto schermo, o dentro il riquadro dell'anteprima.</summary>
+    private void PlaceVideo()
+    {
+        var box = _vm.IsTvMode ? _tvPlayer.Preview : _player.Preview;
+        Still.Source = _vm.Player.Still;
+        if (!_vm.Player.Previewing || _overlay == null || !box.IsDescendantOf(_overlay))
+        {
+            (Video.Width, Video.Height, Video.Margin) = (double.NaN, double.NaN, default);
+            (Video.HorizontalAlignment, Video.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+            return;
+        }
+        var r = box.TransformToAncestor(_overlay).TransformBounds(new Rect(box.RenderSize));
+        (Video.Width, Video.Height, Video.Margin) = (r.Width, r.Height, new Thickness(r.X, r.Y, 0, 0));
+        (Video.HorizontalAlignment, Video.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
     }
 
     private void UpdateOverlayBounds()

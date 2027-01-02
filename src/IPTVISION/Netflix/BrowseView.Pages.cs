@@ -254,7 +254,7 @@ internal sealed partial class BrowseView
         return blocks;
     }
 
-    private void AskRemove(Title t, bool mine) => _dialogs.Alert(mine ? "Rimuovere dalla mia lista?" : "Rimuovere da Continua a guardare?", t.Name, "Rimuovi", Nx.Danger,
+    public void AskRemove(Title t, bool mine) => _dialogs.Alert(mine ? "Rimuovere dalla mia lista?" : "Rimuovere da Continua a guardare?", t.Name, "Rimuovi", Nx.Danger,
         () => { if (mine) Vm.ToggleMyList(t.Item); else Vm.RemoveFromContinue(t.Item); });
 
     private Block ChartRow(Chart c, bool? series, Func<Title, CardBase> card) => c.Top
@@ -547,7 +547,7 @@ internal sealed partial class BrowseView
         var best = j.Recent.Where(t => t.Card is { Backdrop: not null, Overview.Length: > 0 }).ToList();
         blocks.Add(Hero(Section.Jellyfin, [], best.Count > 0 ? best : j.Recent, fresh));
         if (j.Error is { } err) blocks.Add(Note(err, Nx.Danger));
-        if (j.Resume.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", j.Resume, t => new TitleCard(this, t, CardW, play: true, onRemove: Vm.InContinue(t.Item) ? () => AskRemove(t, false) : null)));
+        if (j.Resume.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", j.Resume, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         if (j.Mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", j.Mine, t => new TitleCard(this, t, CardW, onRemove: () => AskRemove(t, true))));
         if (j.Recent.Count > 0) blocks.Add(RowOf("recent", "Aggiunti di recente", j.Recent, t => new TitleCard(this, t, CardW, badge: fresh.Contains(t.Key) ? "Aggiunto di recente" : null)));
         blocks.AddRange(shelves.Where(x => !j.IsThin(x)).Select(x => new Block($"{x.Id}|{version}", RowView.HeightFor(Math.Round(CardW * .5625)), () => JellyfinRow(j, x))));

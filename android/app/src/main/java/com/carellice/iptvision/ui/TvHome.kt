@@ -442,6 +442,16 @@ internal fun TvShelves(
     val shelf = shelves.getOrNull(row - first)
     var info by remember { mutableStateOf(false) } // pulsante del titolo grande
     var finding by remember { mutableStateOf(false) } // pulsante della ricerca
+    var drop by remember { mutableStateOf<Title?>(null) }
+    drop?.let { t ->
+        FormDialog("Rimuovere da Continua a guardare?", { drop = null }) {
+            Column(Modifier.ignoreStrayOk(), Arrangement.spacedBy(12.dp)) {
+                NxText(t.name, 14, color = C.Text2, lines = 2)
+                ActionButton("Rimuovi", null, primary = true, modifier = Modifier.fillMaxWidth().initialFocus(true, vm.isTv)) { drop = null; vm.removeFromContinue(t) }
+                ActionButton("Annulla", null, modifier = Modifier.fillMaxWidth()) { drop = null }
+            }
+        }
+    }
     fun colOf(s: Shelf) = (TvMemory.col["$page|${s.id}"] ?: 0).coerceIn(0, (s.items.size - 1).coerceAtLeast(0))
     val item = shelf?.items?.getOrNull(colOf(shelf))
     fun move(to: Int) { val s = shelves.getOrNull(to - first); if (s != null) TvMemory.row[page] = s.id else TvMemory.row.remove(page); version++ }
@@ -469,10 +479,10 @@ internal fun TvShelves(
                 else if (hero is Title) { if (info) vm.openTitle(hero) else vm.playNow(hero) }
                 else if (hero is Channel) { val l = vm.channelsFor(hero.categoryId ?: ALL_ID); if (info) vm.push(Screen.ChannelDetail(hero, l)) else vm.playChannel(hero, l) }
             },
-            // OK tenuto premuto su un canale: la sua scheda; su un titolo del proprio D Vision: le sue playlist.
+            // OK tenuto premuto su un canale: la sua scheda; su un titolo iniziato: toglierlo; su uno del proprio D Vision: le sue playlist.
             hold = when (item) {
                 is Channel -> ({ vm.push(Screen.ChannelDetail(item, shelf!!.items.filterIsInstance<Channel>())) })
-                is Title -> ({ vm.choosePlaylists(item) }).takeIf { page == Section.MyList.name }
+                is Title -> if (shelf?.id == "cont") ({ drop = item }) else ({ vm.choosePlaylists(item) }).takeIf { page == Section.MyList.name }
                 else -> null
             },
         )

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DropMenu, LazyRow, Row, RowSkeleton, TitleCard, keyOf } from '../components/cards.tsx'
 import { ActionButton, Empty, IconButton, Loading, useWide } from '../components/ui.tsx'
 import { VirtualGrid } from '../components/virtual.tsx'
-import { app, closeCategory, lastEpisode, openCategory, resumeMs, sortOf, useApp } from '../lib/app.ts'
+import { app, closeCategory, openCategory, sortOf, useApp } from '../lib/app.ts'
 import { type Shelf, jf, loadGrid, loadRow, refreshJellyfin } from '../lib/jellyfin.ts'
 import type { Title } from '../lib/tmdb.ts'
 import { SortButton } from './Browse.tsx'
@@ -19,8 +19,7 @@ export function JellyfinSection() {
 const Browse = ({ on }: { on?: string }) => <DropMenu label="Sfoglia" onPick={(id) => openCategory('Jellyfin', id)} items={(jf.shelves ?? []).map((s) => ({ id: s.id, name: s.title, on: s.id === on }))} />
 
 const isRecent = (t: Title) => t.kind === 'movie' && Date.now() / 1000 - t.entry.item.added < 14 * 86400
-/** Halfway: an episode still to start is there because Jellyfin suggests it, and cannot be removed. */
-const halfway = (t: Title) => resumeMs(t.kind === 'movie' ? keyOf(t) : `e:${lastEpisode(t.entry.item.seriesId)?.id}`) > 0
+
 
 function JellyfinPage() {
   const [remove, setRemove] = useState<Removing | null>(null)
@@ -46,7 +45,7 @@ function JellyfinPage() {
       {heading}
       <Hero section="Jellyfin" charts={[]} spare={best} recent={fresh} pending={false} />
       {error && <div style={{ color: 'var(--danger)', fontSize: 14, padding: '20px var(--pad) 0' }}>{error}</div>}
-      {resume.length > 0 && <Row id="Jellyfin:cont" title="Continua a guardare">{resume.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={halfway(t) ? () => setRemove({ t, from: 'continue' }) : undefined} />)}</Row>}
+      {resume.length > 0 && <Row id="Jellyfin:cont" title="Continua a guardare">{resume.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>}
       {mine.length > 0 && <Row id="Jellyfin:mine" title="La mia lista">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</Row>}
       {recent.length > 0 && <Row id="Jellyfin:recent" title="Aggiunti di recente">{recent.map((t) => <TitleCard key={keyOf(t)} t={t} badge={fresh.has(keyOf(t)) ? 'Aggiunto di recente' : null} />)}</Row>}
       {/* A genre with three titles is not worth a row: it stays in "Sfoglia". */}

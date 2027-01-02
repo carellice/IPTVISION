@@ -503,6 +503,13 @@ route('GET', '/api/keyframe/jellyfin/:id', async (_req, res, p, url) => {
   json(res, 200, { at: await play.keyframe(sourceOf(['jellyfin', p[0]], url), intParam(url, 'at')) })
 })
 
+route('GET', '/api/frame/:kind/:id', async (_req, res, p, url, user) => {
+  const picture = await play.frame(user.token, sourceOf(p, url), intParam(url, 'at'), p[0] !== 'jellyfin')
+  if (!picture) throw new HttpError(404, 'Fotogramma non disponibile')
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' })
+  res.end(picture)
+})
+
 route('GET', '/api/play/:kind/:id', (req, res, p, url, user) => {
   play.vod(req, res, user.token, sourceOf(p, url),
     intParam(url, 'start'), intParam(url, 'audio'), url.searchParams.get('hevc') === '1', url.searchParams.get('video') === 'h264')

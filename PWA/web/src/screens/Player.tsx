@@ -275,7 +275,33 @@ function toggleFull() {
   else document.documentElement.requestFullscreen?.().catch(() => {})
 }
 
-/** The bar to move in the film, with the time under the pointer and the time left at its end. */
+/** The picture at [url], one at a time: who moves fast skips some, and the last one stays until the next comes. */
+function useFrame(url: string | null) {
+  const [shown, setShown] = useState<string | null>(null)
+  const want = useRef(url)
+  const busy = useRef(false)
+  want.current = url
+  useEffect(() => {
+    if (!url) { setShown(null); return }
+    if (busy.current) return
+    const load = (u: string) => {
+      busy.current = true
+      const next = (ok: boolean) => {
+        busy.current = false
+        if (ok && want.current) setShown(u)
+        if (want.current && want.current !== u) load(want.current)
+      }
+      const i = new Image()
+      i.onload = () => next(true)
+      i.onerror = () => next(false)
+      i.src = u
+    }
+    load(url)
+  }, [url])
+  return url && shown
+}
+
+/** The bar to move in the film, with the time and the picture under the pointer and the time left at its end. */
 function Seek({ video, onAny }: { video: RefObject<HTMLVideoElement>; onAny: () => void }) {
   const [drag, setDrag] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
@@ -292,17 +318,18 @@ function Seek({ video, onAny }: { video: RefObject<HTMLVideoElement>; onAny: () 
     return Math.min(1, Math.max(0, (x - r.left) / r.width))
   }
   const tip = drag ?? over
+  const picture = useFrame(tip != null && dur > 0 ? player.frame(tip * dur) : null)
   return (
     <div className="bar">
       <div ref={track} className="nx-seek" role="slider" aria-label="Posizione" aria-valuemin={0} aria-valuemax={Math.round(dur / 1000)} aria-valuenow={Math.round((value * dur) / 1000)} aria-valuetext={formatTime(value * dur)}
         onPointerDown={(e) => { if (dur <= 0) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX)); onAny() }}
-        onPointerMove={(e) => { const v = at(e.clientX); if (e.pointerType === 'mouse') setOver(v); if (drag != null) { setDrag(v); onAny() } }}
+        onPointerMove={(e) => { const v = at(e.clientX); if (e.pointerType === 'mouse') setOver(v); if (drag != null && v !== drag) { setDrag(v); player.scrub(v * dur); onAny() } }}
         onPointerLeave={() => setOver(null)}
         onPointerUp={() => { if (drag != null) player.seekTo(drag * dur); setDrag(null) }}
-        onPointerCancel={() => setDrag(null)}>
+        onPointerCancel={() => { player.cancelScrub(); setDrag(null) }}>
         <div className="t"><i className="b" style={{ width: `${loaded * 100}%` }} /><i style={{ width: `${value * 100}%` }} /></div>
         <div className="k" style={{ left: `${value * 100}%` }} />
-        {tip != null && dur > 0 && <div className="tip" style={{ left: `${tip * 100}%` }}>{formatTime(tip * dur)}</div>}
+        {tip != null && dur > 0 && <div className="tip" style={{ left: picture ? `clamp(122px, ${tip * 100}%, calc(100% - 122px))` : `${tip * 100}%` }}>{picture && <img src={picture} alt="" />}{formatTime(tip * dur)}</div>}
       </div>
       <span>{dur > 0 ? formatTime(dur * (1 - value)) : '--:--'}</span>
     </div>
