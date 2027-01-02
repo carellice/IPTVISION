@@ -114,12 +114,12 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
 
     private fun account(name: String) = try { p.getString(name, null)?.let { JellyfinAccount.from(JSONObject(it)) } } catch (_: org.json.JSONException) { null }
 
-    /** Il Jellyfin collegato su questo dispositivo; col server di casa vale quello dell'account ([homeJellyfin]). */
+    /** Il Jellyfin collegato su questo dispositivo; col server di casa vale quello del profilo ([homeJellyfin]). */
     var jellyfin: JellyfinAccount?
         get() = account("jellyfin")
         set(v) = p.edit().putString("jellyfin", v?.toJson()?.toString()).apply()
 
-    /** Quello del server di casa, uguale su tutti i dispositivi: tenuto qui perché la pagina ci sia subito all'apertura. */
+    /** Quello del profilo sul server di casa, uguale su tutti i dispositivi: tenuto qui perché la pagina ci sia subito all'apertura. */
     var homeJellyfin: JellyfinAccount?
         get() = account("homeJellyfin")
         set(v) = p.edit().putString("homeJellyfin", v?.toJson()?.toString()).apply()

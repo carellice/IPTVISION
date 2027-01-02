@@ -75,7 +75,7 @@ server non risponde; intanto si possono guardare solo i titoli scaricati.
 
 Se in casa c'è già un server [Jellyfin](https://jellyfin.org) (10.9 o successivo), si collega da
 **Impostazioni → Account e server → Jellyfin** di un dispositivo qualsiasi: la pagina **Jellyfin**
-compare nel browser e in tutte le app collegate all'account, con gli stessi titoli a metà e la stessa
+compare nel browser e in tutte le app dove si usa quel profilo, con gli stessi titoli a metà e la stessa
 lista. Il server di casa è solo un client:
 
 - la password di Jellyfin serve una volta per entrare e non viene salvata; l'accesso ricevuto resta
@@ -84,7 +84,7 @@ lista. Il server di casa è solo un client:
   CasaOS si usa l'IP del server, non `localhost`;
 - pagine, immagini e video passano dal server di casa, quindi fuori casa non serve aprire anche
   Jellyfin; quando il browser non legge un file, la conversione la fa Jellyfin;
-- ogni profilo può collegare il suo. Un profilo nuovo parte con quello del profilo principale.
+- ogni profilo collega il suo, con la sua utenza (dal server 2.59.0). Un profilo nuovo parte senza.
 
 Le app native lo mostrano dalla versione 1.68.0; serve il server 2.55.0 o successivo.
 

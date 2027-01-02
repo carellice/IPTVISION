@@ -1410,7 +1410,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (foreground && section == Section.Jellyfin && screen == Screen.Home && !VpnGate.blocked) jellyfin?.refresh()
     }
 
-    /** Col server di casa Jellyfin è dell'account: lo ricevono tutti i dispositivi collegati. */
+    /** Col server di casa Jellyfin è del profilo: lo ritrova su tutti i dispositivi collegati. */
     fun connectJellyfin(address: String, user: String, pass: String, onDone: () -> Unit) = jellyfinCall(onDone) {
         val home = settings.homeServer
         if (home == null) settings.jellyfin = JellyfinApi.login(address, user, pass, settings.jellyfinDevice)
@@ -1445,12 +1445,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** "jellyfin" nello stato del server di casa: i suoi dati, null se non si è mai collegato, false se lo si è tolto. */
+    /** "jellyfin" nello stato del server di casa: i suoi dati, null se nel profilo principale non si è mai collegato, false se non c'è. */
     private fun applyServerJellyfin(o: JSONObject) {
         jellyfinUnknown = !o.has("jellyfin")
         settings.homeJellyfin = JellyfinAccount.from(o.optJSONObject("jellyfin"))
         applyJellyfin()
-        // Era collegato solo su questo dispositivo: diventa dell'account.
+        // Era collegato solo su questo dispositivo: diventa del profilo principale.
         val mine = settings.jellyfin ?: return
         if (jellyfinUnknown || !o.isNull("jellyfin") || jellyfinOffered) return
         jellyfinOffered = true

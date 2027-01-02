@@ -2,7 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { getMeta, setMeta, removeProfileData, touch } from './db.ts'
 
 // Profiles of an account, like Netflix: each one has its own favorites, "Continua a guardare",
-// "La mia lista" and "Nascondi XXX". The main profile (id 0) always exists and owns the data from
+// "La mia lista", "Nascondi XXX" and Jellyfin. The main profile (id 0) always exists and owns the data from
 // before profiles. A profile can have a 4 to 8 digit PIN, asked when switching to it.
 // The list lives in the account database (meta "profiles"); call these inside withUser().
 

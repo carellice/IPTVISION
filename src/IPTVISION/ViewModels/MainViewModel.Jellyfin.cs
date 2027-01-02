@@ -49,7 +49,7 @@ public sealed partial class MainViewModel
         if (Section == Section.Jellyfin && !IsWatching && !VpnGate.Blocked) Jellyfin?.Refresh();
     }
 
-    /// <summary>Col server di casa Jellyfin è dell'account: lo ricevono tutti i dispositivi collegati. Vero se è andata.</summary>
+    /// <summary>Col server di casa Jellyfin è del profilo: lo ritrova su tutti i dispositivi collegati. Vero se è andata.</summary>
     public Task<bool> ConnectJellyfinAsync(string address, string user, string password) => JellyfinCall("Jellyfin collegato: ha una pagina tutta sua", async () =>
     {
         if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(user)) throw new JellyfinException("Inserisci indirizzo e nome utente di Jellyfin.");
@@ -89,14 +89,14 @@ public sealed partial class MainViewModel
         finally { IsJellyfinBusy = false; }
     }
 
-    /// <summary>"jellyfin" nello stato del server di casa: i suoi dati, null se non si è mai collegato, false se lo si è tolto.</summary>
+    /// <summary>"jellyfin" nello stato del server di casa: i suoi dati, null se nel profilo principale non si è mai collegato, false se non c'è.</summary>
     private async void ApplyServerJellyfin(JsonObject state)
     {
         _jellyfinUnknown = !state.ContainsKey("jellyfin");
         _settings.HomeJellyfin = JellyfinAccount.From(state["jellyfin"]);
         ScheduleSave();
         ApplyJellyfin();
-        // Era collegato solo su questo PC: diventa dell'account.
+        // Era collegato solo su questo PC: diventa del profilo principale.
         if (_jellyfinUnknown || state["jellyfin"] != null || _jellyfinOffered || _settings.Jellyfin is not { } mine || _settings.HomeServer is not { } home) return;
         _jellyfinOffered = true;
         try { ApplyServerJellyfin(await ServerApi.SetJellyfinAsync(home, Token, new JsonObject { ["url"] = mine.Url, ["token"] = mine.Token })); }

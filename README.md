@@ -82,7 +82,7 @@ Se hai già un server [Jellyfin](https://jellyfin.org), i suoi film e le sue ser
 - Episodi con stagioni e **Speciali**, titoli simili, tracce audio e sottotitoli (anche quelli in un file a parte), con le lingue scelte in Jellyfin.
 - Il punto a cui sei arrivato, i titoli visti e i preferiti stanno in Jellyfin: li ritrovi in ogni app che lo usa.
 - La ricerca mostra anche i titoli di Jellyfin, a parte da quelli della lista.
-- Con il **server di casa** basta collegarlo una volta: la pagina compare su tutti i dispositivi dell'account, e funziona anche fuori casa perché tutto passa dal server. Ogni profilo può avere il suo. Serve il server 2.55.0 o successivo.
+- Con il **server di casa** ogni profilo ha il suo Jellyfin, con la sua utenza: si collega una volta entrando in quel profilo e la pagina compare su tutti i dispositivi dove lo si usa, mentre gli altri profili non la vedono finché non collegano il loro. Funziona anche fuori casa, perché tutto passa dal server. Serve il server 2.59.0 o successivo.
 
 Serve Jellyfin 10.9 o successivo. I titoli di Jellyfin non si scaricano e non entrano nelle playlist.
 
@@ -122,7 +122,7 @@ Se sullo stesso dispositivo c'è [D Net](https://github.com/carellice/Vuppienne)
 Su Android serve D Net 0.19.0 o più recente. Nel browser la funzione non c'è: una pagina web non può sapere se la VPN è accesa.
 
 ### 👥 Profili (server di casa)
-Con il server di casa, in **Impostazioni → Profili** (nel browser, su Windows e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare**, **La mia lista** e le playlist; nel browser e su Windows anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. La scelta compare su tutte le app: browser, Windows, telefono, tablet e TV.
+Con il server di casa, in **Impostazioni → Profili** (nel browser, su Windows e nell'app Android) si creano più profili sullo stesso account, come su Netflix: ognuno ha un nome, un PIN facoltativo di 4 cifre e i suoi preferiti, **Continua a guardare**, **La mia lista**, le playlist e il collegamento a **Jellyfin**; nel browser e su Windows anche **Nascondi XXX**. Con più di un profilo, all'apertura compare **Chi guarda?**. Il PIN si conferma da solo appena scritta la quarta cifra, senza Invio. I dati di prima restano nel profilo principale, che non si può eliminare. La scelta compare su tutte le app: browser, Windows, telefono, tablet e TV.
 
 Ogni profilo può avere un'**immagine** scelta fra più di 200 personaggi, divisi per film, serie o saga, più i **D Vision Esclusivi**. Si cambia da qualsiasi dispositivo (**Gestisci i profili** o **Modifica** nella scelta del profilo, la matita accanto al profilo sui TV) e compare da sola su tutti gli altri collegati al server. L'immagine di un profilo con PIN si cambia solo dopo essere entrati in quel profilo.
 

@@ -192,7 +192,7 @@ private fun TmdbGroup(vm: AppViewModel) {
     ActionButton(if (busy) "Controllo…" else "Salva chiave", Icons.Default.Check, primary = true, modifier = Modifier.padding(vertical = 6.dp)) { save() }
 }
 
-/** Il Jellyfin di chi usa l'app: collegato, compare la sua pagina; col server di casa su tutti i dispositivi dell'account. */
+/** Il Jellyfin di chi usa l'app: collegato, compare la sua pagina; col server di casa ogni profilo ha il suo. */
 @Composable
 private fun JellyfinGroup(vm: AppViewModel) {
     Sub("Jellyfin")
@@ -212,7 +212,7 @@ private fun JellyfinGroup(vm: AppViewModel) {
     }
     Text(
         "Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro" +
-            (if (home) ", qui e su tutti i dispositivi collegati al server di casa. " else ". ") +
+            (if (home) ", su tutti i dispositivi dove usi questo profilo. Ogni profilo collega la sua utenza: gli altri non la vedono. " else ". ") +
             "La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin.",
         color = C.Text3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
     )

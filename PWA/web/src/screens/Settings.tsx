@@ -192,7 +192,8 @@ function JellyfinAccess() {
   return (
     <>
       <Text>
-        Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro, qui e su tutti i dispositivi collegati a questo server.
+        Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro, su tutti i dispositivi dove usi questo profilo.
+        Ogni profilo collega la sua utenza: gli altri non la vedono.
         La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin.
       </Text>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 520, marginTop: 6 }}>

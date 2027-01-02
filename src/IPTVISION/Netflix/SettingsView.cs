@@ -282,7 +282,7 @@ internal sealed class SettingsView : Grid
         foreach (var e in new UIElement[] { left, error, Row(Nx.Action("Salva chiave", "check", true, Save)) }) _tmdb.Children.Add(e);
     });
 
-    /// <summary>Il Jellyfin di chi usa il programma: collegato, compare la sua pagina; col server di casa su tutti i dispositivi dell'account.</summary>
+    /// <summary>Il Jellyfin di chi usa il programma: collegato, compare la sua pagina; col server di casa ogni profilo ha il suo.</summary>
     private void OwnJellyfin() => Fill(_jellyfin, () =>
     {
         _jellyfin.Children.Add(Sub("Jellyfin"));
@@ -295,7 +295,7 @@ internal sealed class SettingsView : Grid
             _jellyfin.Children.Add(Row(Nx.Action("Apri Jellyfin", "play_arrow", false, () => _vm.Go(ViewModels.Section.Jellyfin)), Nx.Action("Scollega", "logout", false, async () => { await _vm.DisconnectJellyfinAsync(); Look(); })));
             return;
         }
-        _jellyfin.Children.Add(Text("Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro" + (_vm.IsHomeServer ? ", qui e su tutti i dispositivi collegati al server di casa" : "") +
+        _jellyfin.Children.Add(Text("Hai già un server Jellyfin? Collegalo e i suoi film e le sue serie avranno una pagina tutta loro" + (_vm.IsHomeServer ? ", su tutti i dispositivi dove usi questo profilo. Ogni profilo collega la sua utenza: gli altri non la vedono" : "") +
             ". La password serve solo per entrare e non viene salvata; quello che guardi e i preferiti restano in Jellyfin."));
         var (address, user, pass) = (new Field("Indirizzo", hint: "192.168.1.10:8096"), new Field("Nome utente di Jellyfin"), new Field("Password di Jellyfin", password: true));
         var wait = Text("Collego…");

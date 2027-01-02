@@ -403,7 +403,7 @@ route('GET', '/api/xtream/info', async (_req, res) => {
   json(res, 200, { status: info.status, expiresAt: info.expiresAt, maxConnections: info.maxConnections })
 })
 
-// --- Jellyfin: the access to the user's media server, one for every device of the account --------------------
+// --- Jellyfin: the access to the user's media server, one per profile on all its devices --------------------
 
 route('POST', '/api/jellyfin', async (req, res, _p, _u, user) => {
   const login = await readJson<jellyfin.Login>(req)
@@ -414,13 +414,13 @@ route('POST', '/api/jellyfin', async (req, res, _p, _u, user) => {
     if (e instanceof jellyfin.JellyfinError) throw new HttpError(400, e.message)
     throw e
   }
-  jellyfin.signOut(data.ownJellyfin())
+  jellyfin.signOut(data.jellyfinAccount())
   data.setJellyfinAccount(account)
   json(res, 200, stateView(user))
 })
 
 route('DELETE', '/api/jellyfin', (_req, res, _p, _u, user) => {
-  jellyfin.signOut(data.ownJellyfin())
+  jellyfin.signOut(data.jellyfinAccount())
   data.setJellyfinAccount(null)
   json(res, 200, stateView(user))
 })

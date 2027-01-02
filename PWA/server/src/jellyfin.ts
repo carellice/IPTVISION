@@ -7,7 +7,7 @@ import type { JellyfinAccount } from './db.ts'
 
 // Jellyfin: the user's own media server. D Vision is only one of its clients: this server keeps the
 // access (the token, never the password) and passes the requests of the browser and of the native apps on
-// to it, so every device of the account sees the same library, even away from home or over https.
+// to it, so every device of the profile sees the same library, even away from home or over https.
 // Positions, watched titles and favorites stay in Jellyfin.
 
 const VERSION = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')).version as string

@@ -1,5 +1,5 @@
 // Jellyfin end to end with a fake one: access checked and kept here (never given out), the same for every device
-// and profile, requests passed on with its token, dangerous ones stopped, films read through the server.
+// of a profile and different for each profile, requests passed on with its token, dangerous ones stopped, films read through the server.
 // Run: node test/jellyfin.mjs (in PWA/server).
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -18,6 +18,7 @@ assert(allowed('GET', '/Items') && allowed('GET', '/videos/ab-1/hls1/main/0.ts')
 assert(!allowed('DELETE', '/Items/ab') && !allowed('GET', '/Users') && !allowed('POST', '/System/Shutdown') && !allowed('GET', '/Items/../Users') && !allowed('GET', '/Items/%2e%2e/Users') && !allowed('PUT', '/Items/ab'), 'the rest does not')
 
 const TOKEN = 'jellyfintoken1234567890'
+const LUCA = 'jellyfintoken0987654321'
 const ID = '0123456789abcdef0123456789abcdef'
 let version = '10.10.7'
 let expired = false
@@ -30,10 +31,10 @@ const jf = createServer((req, res) => {
   if (url.pathname === '/System/Info/Public') return json({ ProductName: 'Jellyfin Server', ServerName: 'Salotto', Version: version })
   if (url.pathname === '/Users/AuthenticateByName') {
     let body = ''
-    req.on('data', (d) => { body += d }).on('end', () => { const b = JSON.parse(body); if (b.Pw === 'giusta') json({ User: { Id: 'u1', Name: b.Username }, AccessToken: TOKEN }); else json({}, 401) })
+    req.on('data', (d) => { body += d }).on('end', () => { const b = JSON.parse(body); if (b.Pw === 'giusta') json(b.Username === 'luca' ? { User: { Id: 'u2', Name: 'luca' }, AccessToken: LUCA } : { User: { Id: 'u1', Name: b.Username }, AccessToken: TOKEN }); else json({}, 401) })
     return
   }
-  if (expired || !(auth.includes(`Token="${TOKEN}"`) || url.searchParams.get('ApiKey') === TOKEN)) return json({}, 401)
+  if (expired || !(auth.includes(`Token="${TOKEN}"`) || auth.includes(`Token="${LUCA}"`) || url.searchParams.get('ApiKey') === TOKEN)) return json({}, 401)
   if (url.pathname === '/Users/Me') return json({ Id: 'u1', Name: 'anna' })
   if (url.pathname === `/Videos/${ID}/stream`) {
     res.writeHead(req.headers.range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Content-Range': 'bytes 2-3/10', 'Content-Length': 2 }); res.end('CD'); return
@@ -85,15 +86,22 @@ try {
   ;[s, d] = await call(`/jellyfin/${phone}/Items`); assert(s === 409 && /scaduto/.test(d.error), 'access over: said, without leaving the server')
   expired = false
 
-  // Another profile inherits it, and can do without or have its own.
-  ;[, d] = await call('/api/profiles', 'POST', { name: 'Anna' }, phone); const anna = d.profiles.at(-1).id
-  ;[, d] = await call(`/api/profiles/${anna}/use`, 'POST', {}, phone); assert(d.state.jellyfin?.username === 'anna', 'a new profile starts with the main one\'s')
-  ;[, d] = await call('/api/jellyfin', 'DELETE', null, phone); assert(d.jellyfin === false && loggedOut() === 0, 'removed only there')
-  ;[, d] = await call('/api/state', 'GET', null, tv); assert(d.jellyfin?.username === 'anna', 'the main profile keeps it')
-  ;[s] = await call(`/jellyfin/${phone}/Items`); assert(s === 409, 'and that profile no longer reaches it')
+  // Every profile has its own: a new one starts without, and never sees the others'.
+  ;[, d] = await call('/api/profiles', 'POST', { name: 'Luca' }, phone); const luca = d.profiles.at(-1).id
+  ;[, d] = await call(`/api/profiles/${luca}/use`, 'POST', {}, phone); assert(d.state.jellyfin === false, 'a new profile starts without, and asks no app for its own')
+  ;[s] = await call(`/jellyfin/${phone}/Items`); assert(s === 409, 'nor does it reach the one of the main profile')
+  ;[s, d] = await call('/api/jellyfin', 'POST', { url: J, username: 'luca', password: 'giusta' }, phone); assert(s === 200 && d.jellyfin.userId === 'u2' && loggedOut() === 0, 'it connects its own user')
+  await call(`/jellyfin/${phone}/Items`); assert(seen.at(-1).auth.includes(`Token="${LUCA}"`), 'and its requests go with that one')
+  ;[, d] = await call('/api/state', 'GET', null, tv); await call(`/jellyfin/${tv}/Items`)
+  assert(d.jellyfin?.userId === 'u1' && seen.at(-1).auth.includes(`Token="${TOKEN}"`), 'the main profile keeps its own')
+  ;[, d] = await call('/api/profiles/0/use', 'POST', {}, phone); assert(d.state.jellyfin?.userId === 'u1', 'back to the main profile, its own again')
+  await call(`/api/profiles/${luca}/use`, 'POST', {}, phone)
+  ;[, d] = await call('/api/jellyfin', 'DELETE', null, phone); await new Promise((r) => setTimeout(r, 100))
+  assert(d.jellyfin === false && loggedOut() === 1 && seen.at(-1).auth.includes(`Token="${LUCA}"`), 'removed only there, and signed out of that one only')
+  ;[, d] = await call('/api/state', 'GET', null, tv); assert(d.jellyfin?.username === 'anna', 'the main profile is not touched')
   ;[s, d] = await call('/api/jellyfin', 'POST', { url: J, token: TOKEN }, phone); assert(s === 200 && d.jellyfin.username === 'anna', 'an app hands over its own access')
-  await call('/api/jellyfin', 'DELETE', null, phone); assert(loggedOut() === 0, 'which stays valid for the app')
-  ;[, d] = await call('/api/jellyfin', 'DELETE', null, tv); await new Promise((r) => setTimeout(r, 100)); assert(d.jellyfin === false && loggedOut() === 1, 'removed: signed out of Jellyfin too')
+  await call('/api/jellyfin', 'DELETE', null, phone); assert(loggedOut() === 1, 'which stays valid for the app')
+  ;[, d] = await call('/api/jellyfin', 'DELETE', null, tv); await new Promise((r) => setTimeout(r, 100)); assert(d.jellyfin === false && loggedOut() === 2, 'removed: signed out of Jellyfin too')
 } finally {
   server.kill(); jf.closeAllConnections(); jf.close()
   await new Promise((r) => server.once('exit', r))

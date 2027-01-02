@@ -119,7 +119,7 @@ export type UserState = {
   tmdbKey?: string
   /** The IPTV account is set (its password never leaves the server). */
   xtream: { server: string; username: string } | null
-  /** The user's Jellyfin, whose requests go through /jellyfin/. null: never set, a native app that has its own hands it over; false: removed; absent on servers before 2.55. */
+  /** The user's Jellyfin, whose requests go through /jellyfin/. One per profile. null: never set on the main profile, a native app that has its own hands it over; false: not there; absent on servers before 2.55. */
   jellyfin?: Jellyfin | false | null
 }
 

@@ -108,7 +108,7 @@ export const app = {
   loginError: null as string | null,
 
   xtream: null as UserState['xtream'],
-  /** The user's Jellyfin, the same on every device; its titles are in jellyfin.ts. */
+  /** The Jellyfin of this profile, the same on every device; its titles are in jellyfin.ts. */
   jellyfin: null as Jellyfin | null,
   hideAdult: true,
   favorites: new Set<number>(),

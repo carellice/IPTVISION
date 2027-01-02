@@ -125,9 +125,9 @@ state and favorites are never stored here: they are read from Jellyfin and writt
 | Android client | `data/Jellyfin.kt` |
 | Windows client | `Services/Jellyfin.cs`, `ViewModels/MainViewModel.Jellyfin.cs` |
 
-`GET /api/state` carries `jellyfin`: `{url, userId, username, serverName}` when connected, `null` when it
-never was (an app that has its own hands it over with `POST /api/jellyfin {url, token}`), `false` when it
-was removed. The key is missing on servers older than 2.55.0. The Jellyfin token stays on the server.
+Every profile has its own (until 2.58.0 the others inherited the main profile's). `GET /api/state` carries
+`jellyfin`: `{url, userId, username, serverName}` when connected, `null` when the main profile never had it
+(an app that has its own hands it over with `POST /api/jellyfin {url, token}`), `false` otherwise. The key is missing on servers older than 2.55.0. The Jellyfin token stays on the server.
 
 ## Device features
 
