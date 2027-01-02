@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
         if (Detail is ArtworkItem { OnJellyfin: true }) CloseDetail();
         JellyfinShelf = null;
         (JellyfinHits, _jellyfinAsked) = ([], default);
-        Jellyfin = account == null ? null : new Jellyfin(account, address!, _settings.JellyfinDevice, _positions.Jellyfin, NotifyBrowse);
+        Jellyfin = account == null ? null : new Jellyfin(account, address!, _settings, _positions.Jellyfin, NotifyBrowse);
         if (Section != Section.Jellyfin) return;
         if (Jellyfin == null) Go(Section.Home); else Jellyfin.Refresh();
     }

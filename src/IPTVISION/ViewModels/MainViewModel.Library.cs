@@ -267,7 +267,8 @@ public sealed partial class MainViewModel
             switch (v)
             {
                 case Series { OnJellyfin: true } s:
-                    Jellyfin?.DropSeries(s.Key, ShowToast);
+                    Jellyfin?.DropSeries(s.Key);
+                    ScheduleSave();
                     s.Progress = 0;
                     break;
                 case Movie m:

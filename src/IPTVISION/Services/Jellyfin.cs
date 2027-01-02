@@ -142,7 +142,7 @@ public static partial class JellyfinApi
 /// "/jellyfin/gettone" del server di casa. <paramref name="positions"/> è la parte di <see cref="PositionStore"/> che ricorda
 /// i suoi titoli; <paramref name="changed"/> quando c'è qualcosa di nuovo da mostrare.
 /// </summary>
-public sealed class Jellyfin(JellyfinAccount account, string address, string device, PositionStore positions, Action changed)
+public sealed class Jellyfin(JellyfinAccount account, string address, AppSettings settings, PositionStore positions, Action changed)
 {
     /// <summary>Un titolo o un episodio di Jellyfin, dalla sua chiave.</summary>
     public static bool Is(string key) => key.StartsWith("j:", StringComparison.Ordinal) || key.StartsWith("e:j:", StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
     public Grid? Open { get; private set; }
     public string? Error { get; private set; }
 
-    private Task<JsonElement> Call(HttpMethod method, string path, JsonObject? body = null) => JellyfinApi.CallAsync(method, Address + path, device, _token, body);
+    private Task<JsonElement> Call(HttpMethod method, string path, JsonObject? body = null) => JellyfinApi.CallAsync(method, Address + path, settings.JellyfinDevice, _token, body);
 
     private async Task<JsonElement> Get(string path, string query = "")
     {
@@ -285,24 +285,41 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
     /// <summary>I prossimi episodi tolti da "Continua a guardare" ("serie:episodio"): nelle preferenze dell'utente su Jellyfin, così valgono su ogni dispositivo.</summary>
     private static string[] Hidden(JsonElement o) => o.Obj("CustomPrefs")?.Str("hidden")?.Split(',') ?? [];
 
+    /// <summary>Quelli che là non sono ancora arrivati, perché il server di casa è spento o non ancora aggiornato: intanto valgono su questo PC.</summary>
+    private List<string> Waiting() => settings.JellyfinHidden.Where(h => h.StartsWith(Account.UserId + "/", StringComparison.Ordinal)).ToList();
+    private static string Bare(string waiting) => waiting[(waiting.IndexOf('/') + 1)..];
+
+    private async Task SendHidden()
+    {
+        var fresh = Waiting();
+        if (fresh.Count == 0) return;
+        var mine = $"{Prefs}?userId={Account.UserId}&client=dvision";
+        var all = Hidden(await Call(HttpMethod.Get, mine)).Concat(fresh.Select(Bare)).Distinct().TakeLast(100);
+        await Call(HttpMethod.Post, mine, new JsonObject { ["CustomPrefs"] = new JsonObject { ["hidden"] = string.Join(",", all) } });
+        settings.JellyfinHidden.RemoveAll(fresh.Contains);
+    }
+
     private async Task<string[]> Hidden()
     {
-        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso.
-        try { return Hidden(await Get(Prefs, "client=dvision")); } catch (JellyfinException) { return []; }
+        var here = Waiting().Select(Bare).ToArray();
+        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso, e quando passano si mandano.
+        try
+        {
+            var there = Hidden(await Get(Prefs, "client=dvision"));
+            Write(SendHidden);
+            return [.. there, .. here];
+        }
+        catch (JellyfinException) { return here; }
     }
 
     /// <summary>Toglie una serie da "Continua a guardare": l'episodio a metà non è più iniziato, e non torna finché la serie non va avanti.</summary>
-    public void DropSeries(string key, Action<string> failed)
+    public void DropSeries(string key)
     {
         if (!_upNext.TryGetValue(key, out var up)) return;
         var (ep, started) = up;
         Resume = Resume.Where(t => t.Key != key).ToList();
-        Write(async () =>
-        {
-            var mine = $"{Prefs}?userId={Account.UserId}&client=dvision";
-            var all = Hidden(await Call(HttpMethod.Get, mine)).Append($"{Guid(key)}:{ep}").TakeLast(100);
-            await Call(HttpMethod.Post, mine, new JsonObject { ["CustomPrefs"] = new JsonObject { ["hidden"] = string.Join(",", all) } });
-        }, failed);
+        settings.JellyfinHidden = [.. settings.JellyfinHidden.TakeLast(99), $"{Account.UserId}/{Guid(key)}:{ep}"];
+        Write(SendHidden);
         if (started) positions.ForgetPosition($"e:j:{ep}"); else Refresh(again: true);
     }
 

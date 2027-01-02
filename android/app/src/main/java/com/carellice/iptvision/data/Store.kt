@@ -128,6 +128,11 @@ class Settings(context: Context, private val defaultAutoPlay: Boolean) {
     val jellyfinDevice: String
         get() = p.getString("jellyfinDevice", null) ?: "dvision-${java.util.UUID.randomUUID()}".also { p.edit().putString("jellyfinDevice", it).apply() }
 
+    /** Le serie tolte da "Continua a guardare" di Jellyfin che là non sono ancora arrivate ("utente/serie:episodio"). */
+    var jellyfinHidden: List<String>
+        get() = p.getString("jellyfinHidden", null)?.split(",").orEmpty()
+        set(v) = p.edit().putString("jellyfinHidden", v.takeLast(100).joinToString(",").ifEmpty { null }).apply()
+
     /** L'account IPTV del dispositivo prima di collegare il server: torna quando lo si scollega. */
     fun stashOwnAccount() {
         p.edit().putString("own_server", server).putString("own_username", username).putString("own_password", password).apply()

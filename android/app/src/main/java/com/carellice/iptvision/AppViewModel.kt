@@ -1270,7 +1270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Toglie una serie da "Continua a guardare" (tutte le versioni dello stesso titolo). */
     fun removeSeriesFromContinue(e: Entry<Series>) {
-        if (e.item.jellyfin != null) { jellyfin?.dropSeries(e.item.key) { notice = it }; positionsVersion++; return }
+        if (e.item.jellyfin != null) { jellyfin?.dropSeries(e.item.key); positionsVersion++; return }
         e.variants.forEach { positions.forgetSeries(it.seriesId) }
         positions.save(force = true)
         positionsVersion++
@@ -1408,7 +1408,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (account == jellyfin?.account && base == jellyfin?.base) return
         jellyfin?.stopped()
         jellyfinPositions.clear()
-        jellyfin = account?.let { Jellyfin(it, base!!, settings.jellyfinDevice, jellyfinPositions, viewModelScope) { positionsVersion++ } }
+        jellyfin = account?.let { Jellyfin(it, base!!, settings, jellyfinPositions, viewModelScope) { positionsVersion++ } }
         jellyfinOpen = null
         // Le schede aperte erano dell'altro server.
         stack.removeAll { it is Screen.MovieDetail && it.movie.jellyfin != null || it is Screen.SeriesDetail && it.series.jellyfin != null }

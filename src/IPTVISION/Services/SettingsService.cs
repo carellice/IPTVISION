@@ -68,6 +68,8 @@ public sealed class AppSettings
     public JellyfinAccount? HomeJellyfin { get; set; }
     /// <summary>Come si presenta questo PC a Jellyfin: sempre lo stesso nome.</summary>
     public string JellyfinDevice { get; set; } = "dvision-" + Guid.NewGuid();
+    /// <summary>Le serie tolte da "Continua a guardare" di Jellyfin che là non sono ancora arrivate ("utente/serie:episodio").</summary>
+    public List<string> JellyfinHidden { get; set; } = [];
 
     /// <summary>Liste IPTV salvate; quella in uso è anche in Server/Username/ProtectedPassword.</summary>
     public List<SavedList> Lists { get; set; } = [];

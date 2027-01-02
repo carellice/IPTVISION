@@ -150,7 +150,7 @@ object JellyfinApi {
  * [positions] è la parte di [PositionStore] che ricorda i suoi titoli; [changed] quando cambia quella.
  */
 class Jellyfin(
-    val account: JellyfinAccount, val base: String, private val device: String,
+    val account: JellyfinAccount, val base: String, private val settings: Settings,
     private val positions: PositionStore, private val scope: CoroutineScope, private val changed: () -> Unit,
 ) {
     /** Una riga della pagina: una libreria di Jellyfin o un genere. */
@@ -179,7 +179,7 @@ class Jellyfin(
     fun similarTo(key: String): List<Title> = similar.let { (k, l) -> if (k == key) l else emptyList() }
 
     private suspend fun call(method: String, path: String, params: Map<String, Any>, body: JSONObject? = null) =
-        JellyfinApi.call(method, "$base$path".toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, "$v") } }.build(), device, account.token, body)
+        JellyfinApi.call(method, "$base$path".toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, "$v") } }.build(), settings.jellyfinDevice, account.token, body)
 
     private suspend fun get(path: String, params: Map<String, Any> = emptyMap()): JSONObject {
         writes?.join()
@@ -263,15 +263,23 @@ class Jellyfin(
     /** I prossimi episodi tolti da "Continua a guardare" ("serie:episodio"): nelle preferenze dell'utente su Jellyfin, così valgono su ogni dispositivo. */
     private fun hidden(o: JSONObject) = o.optJSONObject("CustomPrefs")?.str("hidden")?.split(",").orEmpty()
 
+    /** Quelli che là non sono ancora arrivati, perché il server di casa è spento o non ancora aggiornato: intanto valgono su questo dispositivo. */
+    private fun waiting() = settings.jellyfinHidden.filter { it.startsWith("${account.userId}/") }
+
+    private suspend fun sendHidden() {
+        val new = waiting().ifEmpty { return }
+        val mine = mapOf("userId" to account.userId, "client" to "dvision")
+        val all = (hidden(call("GET", PREFS, mine)) + new.map { it.substringAfter('/') }).distinct().takeLast(100).joinToString(",")
+        call("POST", PREFS, mine, JSONObject().put("CustomPrefs", JSONObject().put("hidden", all)))
+        settings.jellyfinHidden -= new.toSet()
+    }
+
     /** Toglie una serie da "Continua a guardare": l'episodio a metà non è più iniziato, e non torna finché la serie non va avanti. */
-    fun dropSeries(key: String, failed: (String) -> Unit) {
+    fun dropSeries(key: String) {
         val (ep, started) = upNext[key] ?: return
         resume = resume.filter { it.key != key }
-        write(failed) {
-            val mine = mapOf("userId" to account.userId, "client" to "dvision")
-            val all = (hidden(call("GET", PREFS, mine)) + "${guid(key)}:$ep").takeLast(100).joinToString(",")
-            call("POST", PREFS, mine, JSONObject().put("CustomPrefs", JSONObject().put("hidden", all)))
-        }
+        settings.jellyfinHidden += "${account.userId}/${guid(key)}:$ep"
+        write { sendHidden() }
         if (started) positions.forgetPosition("e:j:$ep") else refresh(again = true)
     }
 
@@ -281,8 +289,9 @@ class Jellyfin(
         // Come la pagina di Jellyfin: una serie lasciata da più di un anno non torna su.
         val year = isoDate(System.currentTimeMillis() - 365 * 86_400_000L)
         val next = async { list("/Shows/NextUp", mapOf("limit" to 40, "enableResumable" to false, "enableTotalRecordCount" to false, "nextUpDateCutoff" to year)) { it } }
-        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso.
-        val off = async { try { hidden(get(PREFS, mapOf("client" to "dvision"))) } catch (_: JellyfinException) { emptyList() } }
+        // Un server di casa non ancora aggiornato non le fa passare: la pagina si vede lo stesso, e quando passano si mandano.
+        val here = waiting().map { it.substringAfter('/') }
+        val off = async { try { hidden(get(PREFS, mapOf("client" to "dvision"))).also { write { sendHidden() } } + here } catch (_: JellyfinException) { here } }
         val gone = off.await()
         val all = started.await() + next.await().filter { "${it.str("SeriesId")}:${it.str("Id")}" !in gone }
         val ids = all.mapNotNull { it.str("SeriesId") }.distinct()
