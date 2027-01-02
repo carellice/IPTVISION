@@ -32,6 +32,8 @@ public static partial class Tmdb
     private const string Saga = "saga:";
     /// <summary>L'elenco di tutte le collezioni; una aperta da lì è "sagas/" e il suo codice, e Indietro torna all'elenco.</summary>
     public const string Sagas = "sagas";
+    /// <summary>Davanti al codice di una collezione aperta dalla ricerca coi titoli di Jellyfin.</summary>
+    public const string SagaJellyfin = Saga + "jellyfin/";
 
     public sealed class TmdbException(string message) : Exception(message);
 
@@ -262,6 +264,26 @@ public static partial class Tmdb
 
     /// <summary>"Harry Potter - Collezione" si chiama Harry Potter.</summary>
     private static string SagaName(string name) => SagaRx().Replace(name, "") is { Length: > 0 } s ? s : name;
+
+    [GeneratedRegex(@"\b(collezion[ei]|saga)( di)?\b")] private static partial Regex SagaWordRx();
+
+    /// <summary>
+    /// Le collezioni che rispondono alla ricerca, per nome o per iniziali ("mcu"). "Saga di Harry Potter" cerca Harry Potter, "collezioni" le dà tutte;
+    /// se no al massimo 12: stanno prima dei film e delle serie.
+    /// </summary>
+    public static IReadOnlyList<T> SearchSagas<T>(IReadOnlyList<T> all, string q, Func<T, string> title)
+    {
+        var asked = TextHelpers.Normalize(q);
+        if (asked.Length < 2) return [];
+        var words = SagaWordRx().Replace(asked, " ").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return all;
+        return all.Where(s =>
+        {
+            var name = TextHelpers.Normalize(title(s));
+            var key = name + " " + string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w[0]));
+            return words.All(w => key.Contains(w, StringComparison.Ordinal));
+        }).Take(12).ToList();
+    }
 
     /// <summary>Dal primo uscito; quelli ancora senza data in fondo.</summary>
     private static List<Card> InOrder(IEnumerable<(JsonElement O, Kind Kind)> films) =>

@@ -263,8 +263,8 @@ fun TvShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
 }
 
 @Composable
-private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: String?, active: Boolean, away: Boolean, onVoiceSearch: () -> Unit) = if (section != Section.Jellyfin && Tmdb.isSaga(open)) TvSagaGrid(vm, front, section, open!!, active, away) else when (section) {
-    Section.Search -> TvSearch(vm, front, active, away, onVoiceSearch)
+private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: String?, active: Boolean, away: Boolean, onVoiceSearch: () -> Unit) = if (section != Section.Jellyfin && Tmdb.isSaga(open) && !open!!.startsWith(Tmdb.SAGA_JELLYFIN)) TvSagaGrid(vm, front, section, open, active, away) else when (section) {
+    Section.Search -> if (open == null) TvSearch(vm, front, active, away, onVoiceSearch) else TvJellyfin(vm, front, open, active, away)
     Section.Discover -> if (open == null) TitleShelves(vm, front, null, active, away) else TvTitleGrid(vm, front, open.startsWith("m:"), open.drop(2), active, away)
     Section.Movies -> if (open == null) TitleShelves(vm, front, Tmdb.Kind.Movie, active, away) else TvTitleGrid(vm, front, true, open, active, away)
     Section.Series -> if (open == null) TitleShelves(vm, front, Tmdb.Kind.Tv, active, away) else TvTitleGrid(vm, front, false, open, active, away)
@@ -346,7 +346,7 @@ internal object SeeAll
 
 internal fun sagaShelf(vm: AppViewModel, sagas: List<Saga>) = Shelf("sagas", "Collezioni", { vm.openCategory(vm.section, Tmdb.SAGAS) }) { sagas.take(40) }.takeIf { sagas.isNotEmpty() }
 
-private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; is Saga -> o.row.id; is Pair<*, *> -> o.first!!; else -> "all" }
+private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; is Saga -> o.open; is Pair<*, *> -> o.first!!; else -> "all" }
 
 @Composable
 private fun TitleShelves(vm: AppViewModel, front: Front, kind: Tmdb.Kind?, active: Boolean, away: Boolean) {
@@ -860,13 +860,14 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
     val scope = vm.searchScope
     val results = remember(asked, scope, vm.live, vm.movies, vm.series) { vm.search(asked, scope) }
     val jellyfin = rememberJellyfin(vm, q, scope)
-    val list: List<Any> = remember(results, jellyfin, asked, scope, cat.charts, cat.recent, vm.live, vm.positionsVersion) {
+    val sagas = rememberFoundSagas(vm, asked, scope)
+    val list: List<Any> = remember(results, jellyfin, sagas, asked, scope, cat.charts, cat.recent, vm.live, vm.positionsVersion) {
         if (scope == SearchScope.Seen) vm.seenTitles().matching(asked).sortedBy { it.name }.map { it.title }
         else if (asked.isBlank()) when (scope) {
             SearchScope.Channels -> vm.channelsFor(ALL_ID).take(40)
             else -> (cat.charts.flatMap { it.second } + cat.recent).distinctBy { it.key }.filter { scope == SearchScope.All || (it.kind == Tmdb.Kind.Movie) == (scope == SearchScope.Movies) }.take(40)
         }
-        else results.channels.take(4) + jellyfin.take(4) + results.movies.map { it.title() } + results.series.map { it.title() } + jellyfin.drop(4) + results.channels.drop(4)
+        else sagas.take(4) + results.channels.take(4) + jellyfin.take(4) + results.movies.map { it.title() } + results.series.map { it.title() } + jellyfin.drop(4) + results.channels.drop(4) + sagas.drop(4)
     }
     val tips: List<Pair<String, () -> Unit>> = remember(results, asked, cat.cats, vm.live) {
         if (asked.isBlank()) listOf("Cosa guardo?" to { vm.openQuiz() }, "Mi sento fortunato" to { vm.openQuiz(lucky = true) }, "Tutti i canali" to { vm.section = Section.Live; vm.openCategory(Section.Live, ALL_ID) }) +
@@ -875,7 +876,8 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
     }
     val channels = remember(list) { list.filterIsInstance<Channel>() }
     // zona 0: tasti (0..2 la fila in alto: spazio, cancella, voce), 1: suggerimenti, 2: risultati, 3: cosa cercare
-    var zone by remember { mutableIntStateOf(0) }
+    // Tornando da una collezione si è ancora sui risultati.
+    var zone by remember { mutableIntStateOf(TvMemory.col.remove("${Section.Search.name}|zone") ?: 0) }
     var kr by remember { mutableIntStateOf(1) }
     var kc by remember { mutableIntStateOf(0) }
     var sc by remember { mutableIntStateOf(scope.ordinal) }
@@ -920,7 +922,11 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
                     0 -> if (kr == 0) when (kc) { 0 -> if (q.isNotEmpty() && !q.endsWith(" ")) vm.setQuery("$q "); 1 -> vm.setQuery(q.dropLast(1)); else -> onVoiceSearch() } else vm.setQuery(q + Keys[(kr - 1) * 6 + kc])
                     1 -> tips.getOrNull(tip)?.second?.invoke()
                     3 -> vm.changeScope(SearchScope.entries[sc])
-                    else -> when (val o = list.getOrNull(at)) { is Title -> vm.openTitle(o); is Channel -> vm.playChannel(o, channels) }
+                    else -> when (val o = list.getOrNull(at)) {
+                        is Title -> vm.openTitle(o)
+                        is Channel -> vm.playChannel(o, channels)
+                        is Saga -> { TvMemory.col["${Section.Search.name}|zone"] = 2; vm.openCategory(Section.Search, o.open) }
+                    }
                 }
             },
             // OK tenuto premuto: su cancella svuota la ricerca, su un canale apre la sua scheda.
@@ -953,12 +959,12 @@ private fun TvSearch(vm: AppViewModel, front: Front, active: Boolean, away: Bool
         else if (list.isEmpty()) NxText(if (q.isBlank()) "Nessun titolo." else "Nessun risultato per \"$q\".", 15, color = C.Text2, modifier = Modifier.offset(286.dp, 100.dp))
         if (q == asked) key(asked, scope) {
             TvGrid(list, at.coerceIn(0, (list.size - 1).coerceAtLeast(0)), zone == 2 && !away, 4, 286.dp, 94.dp, 153.dp, 207.dp) { Box(Modifier.fillMaxWidth().height(207.dp).clip(RoundedCornerShape(5.dp))) {
-                PosterFace(vm, it, named = true)
+                if (it is Saga) SagaFound(it, RoundedCornerShape(5.dp)) else PosterFace(vm, it, named = true)
                 // I titoli di Jellyfin stanno insieme agli altri: si riconoscono dal nome in alto.
                 if (it is Title && isJellyfin(it.key)) Tags(listOf("Jellyfin"), Modifier.align(Alignment.TopEnd).padding(6.dp))
             } }
         }
-        val said = when (zone) { 0 -> if (kr == 0) listOf("Spazio", "Cancella", "Ricerca vocale")[kc] else "${Keys[(kr - 1) * 6 + kc]}"; 1 -> tips.getOrNull(tip)?.first; 3 -> SearchScope.entries[sc].label; else -> when (val o = list.getOrNull(at)) { is Title -> o.name; is Channel -> o.name; else -> null } }
+        val said = when (zone) { 0 -> if (kr == 0) listOf("Spazio", "Cancella", "Ricerca vocale")[kc] else "${Keys[(kr - 1) * 6 + kc]}"; 1 -> tips.getOrNull(tip)?.first; 3 -> SearchScope.entries[sc].label; else -> when (val o = list.getOrNull(at)) { is Title -> o.name; is Channel -> o.name; is Saga -> "Collezione ${o.row.title}"; else -> null } }
         if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite })
     }
 }

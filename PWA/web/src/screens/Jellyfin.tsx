@@ -3,20 +3,21 @@ import { DropMenu, LazyRow, Row, RowSkeleton, TitleCard, keyOf } from '../compon
 import { ActionButton, Empty, Loading } from '../components/ui.tsx'
 import { app, leaveCategory, openCategory, sortOf, useApp } from '../lib/app.ts'
 import { type Shelf, findSagas, jf, loadGrid, loadRow, refreshJellyfin } from '../lib/jellyfin.ts'
+import type { Section } from '../lib/library.ts'
 import { SAGAS, type Title, isSaga } from '../lib/tmdb.ts'
 import { Hero, Page, RemoveDialog, type Removing, SagaList, SagaRow, TitleGrid, useTmdbRows } from './Discover.tsx'
 
 // The page of the user's Jellyfin, there only when it is set in Impostazioni: the same rows, cards and grids of the Home.
 
-export function JellyfinSection() {
+export function JellyfinSection({ section = 'Jellyfin' }: { section?: Section }) {
   useApp()
   const { sagas } = useTmdbRows()
   const ready = jf.shelves != null
   useEffect(() => { if (ready) void findSagas(sagas) }, [ready, sagas])
-  const open = app.open.Jellyfin
+  const open = app.open[section]
   if (open === SAGAS) return <SagaList section="Jellyfin" sagas={jf.sagas} />
   const shelf = [...(jf.shelves ?? []), ...jf.sagas.map((s) => s.shelf)].find((s) => s.id === open?.split('/').at(-1))
-  return shelf ? <ShelfGrid key={shelf.id} shelf={shelf} /> : <JellyfinPage />
+  return shelf ? <ShelfGrid key={shelf.id} shelf={shelf} section={section} /> : <JellyfinPage />
 }
 
 const Browse = ({ on }: { on?: string }) => <DropMenu label="Sfoglia" onPick={(id) => openCategory('Jellyfin', id)} items={(jf.shelves ?? []).map((s) => ({ id: s.id, name: s.title, on: s.id === on }))} />
@@ -68,10 +69,10 @@ function ShelfRow({ s, titles }: { s: Shelf; titles: Title[] | undefined }) {
 }
 
 /** Every title of a library or of a genre. */
-function ShelfGrid({ shelf }: { shelf: Shelf }) {
+function ShelfGrid({ shelf, section }: { shelf: Shelf; section: Section }) {
   const sort = sortOf('Jellyfin')
   const mine = jf.grid?.id === shelf.id && jf.grid.sort === sort ? jf.grid : null
   useEffect(() => { if (!mine) void loadGrid(shelf, sort) }, [shelf, sort])
-  return <TitleGrid title={shelf.title} list={mine?.titles ?? []} back={() => leaveCategory('Jellyfin')} menu={<Browse on={shelf.id} />} sort={isSaga(shelf.id) ? undefined : 'Jellyfin'}
+  return <TitleGrid title={shelf.title} list={mine?.titles ?? []} back={() => leaveCategory(section)} menu={section === 'Jellyfin' && <Browse on={shelf.id} />} sort={isSaga(shelf.id) ? undefined : 'Jellyfin'}
     empty={!mine || mine.loading ? <Loading text="Caricamento…" /> : <Empty text={jf.error ?? 'Nessun contenuto.'} />} />
 }

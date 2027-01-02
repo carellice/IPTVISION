@@ -169,6 +169,8 @@ export type TmdbRow = { id: string; title: string; items: Tmdb[]; top?: boolean;
 const SAGA = 'saga:'
 /** The list of all the collections; one opened from there is "sagas/" and its id, and Back returns to the list. */
 export const SAGAS = 'sagas'
+/** Before the id of a collection opened from the search with the titles of Jellyfin. */
+export const SAGA_JELLYFIN = `${SAGA}jellyfin/`
 export const isSaga = (id: string | null | undefined) => id != null && (id.startsWith(SAGA) || id.startsWith(SAGAS))
 
 type Source = [Kind, string, Record<string, string | number>?]

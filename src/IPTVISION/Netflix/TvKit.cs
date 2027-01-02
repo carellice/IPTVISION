@@ -153,7 +153,7 @@ internal static class Tv
             var cover = Crop(s.Poster, w, h);
             cover.Children.Add(new Border
             {
-                VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(7, 34, 7, 7), Child = Nx.Column(T(s.Row.Title, 13, 700, lines: 3, height: 1.15), T($"{s.Count} titoli", 11, color: Nx.Soft, top: 2)),
+                VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(7, 34, 7, 7), Child = Nx.Column(T(s.Row.Title, 13, 700, lines: 3, height: 1.15), T(named ? s.Size : $"{s.Count} titoli", 11, color: Nx.Soft, top: 2)),
                 Background = Shade(false, ("#00000000", 0), ("#B3000000", .45), ("#F2000000", 1)).Background,
             });
             return cover;

@@ -6,6 +6,22 @@ export function normalize(s: string): string {
   return s.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replaceAll('Σ', 'σ').toLowerCase().trim()
 }
 
+/**
+ * The collections that answer a search, by name or by initials ("mcu"). "Saga di Harry Potter" looks for Harry Potter, "collezioni" gives them all;
+ * otherwise 12 at most: they come before films and series.
+ */
+export function searchSagas<T>(all: T[], q: string, title: (t: T) => string): T[] {
+  const asked = normalize(q)
+  if (asked.length < 2) return []
+  const words = asked.replace(/\b(collezion[ei]|saga)( di)?\b/g, ' ').split(' ').filter((w) => w !== '')
+  if (!words.length) return all
+  return all.filter((s) => {
+    const name = normalize(title(s))
+    const key = `${name} ${name.split(' ').map((w) => w[0]).join('')}`
+    return words.every((w) => key.includes(w))
+  }).slice(0, 12)
+}
+
 const letterOrDigit = (c: string) => /[\p{L}\p{N}]/u.test(c)
 
 export function initials(name: string): string {

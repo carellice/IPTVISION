@@ -244,6 +244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 sectionVisit++
                 if (v == Section.Movies || v == Section.Series || v == Section.Discover || v == Section.MyList || v == Section.Seen) refreshContinue()
                 if (v == Section.Search && searchScope == SearchScope.Seen) searchScope = SearchScope.All
+                if (v == Section.Search) searchOpen = null
                 if (v == Section.Jellyfin) jellyfin?.refresh()
             }
             sectionState = v
@@ -328,6 +329,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var categoriesOpen by mutableStateOf<String?>(null)
     /** Pagina di Jellyfin: la libreria o il genere aperto. */
     private var jellyfinOpen by mutableStateOf<String?>(null)
+    /** Ricerca: la collezione aperta dai risultati, così Indietro torna lì. */
+    private var searchOpen by mutableStateOf<String?>(null)
 
     /** Le categorie di film, serie o canali con almeno un contenuto. */
     fun categoriesOf(s: Section): List<CategoryHit> {
@@ -349,6 +352,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Section.Discover -> discoverOpen
         Section.Categories -> categoriesOpen
         Section.Jellyfin -> jellyfinOpen
+        Section.Search -> searchOpen
         else -> null
     }
 
@@ -361,6 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Discover -> discoverOpen = id
             Section.Categories -> categoriesOpen = id
             Section.Jellyfin -> jellyfinOpen = id
+            Section.Search -> searchOpen = id
             else -> {}
         }
     }
@@ -376,6 +381,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Section.Discover -> discoverOpen = null
             Section.Categories -> categoriesOpen = null
             Section.Jellyfin -> jellyfinOpen = null
+            Section.Search -> searchOpen = null
             else -> {}
         }
     }
@@ -1809,6 +1815,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setQuery(q: String) {
         searchQuery = q
+        searchOpen = null
         if (q.isNotBlank() && searchScope != SearchScope.Channels) { ensureMovies(); ensureSeries() }
     }
 

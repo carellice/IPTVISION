@@ -4,6 +4,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.carellice.iptvision.AppViewModel
+import com.carellice.iptvision.SearchScope
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Entry
 import com.carellice.iptvision.data.Movie
@@ -111,8 +113,9 @@ internal fun rememberMatched(vm: AppViewModel, movies: Library<Movie>?, series: 
     return matched
 }
 
-/** Una collezione di TMDB con i titoli che ci sono davvero: si apre come una categoria, col suo codice. */
-internal class Saga(val row: Tmdb.Row, val count: Int) {
+/** Una collezione di TMDB con i titoli che ci sono davvero: si apre come una categoria, col suo codice. Con [jellyfin] è tra i risultati della ricerca, coi titoli di lì. */
+internal class Saga(val row: Tmdb.Row, val count: Int, val jellyfin: Boolean = false) {
+    val open get() = if (jellyfin) Tmdb.SAGA_JELLYFIN + row.id else row.id
     val poster get() = Tmdb.img(row.poster ?: row.items.firstNotNullOfOrNull { it.poster })
     val backdrop get() = Tmdb.img(row.backdrop ?: row.items.firstNotNullOfOrNull { it.backdrop }, "w780")
 }
@@ -123,6 +126,27 @@ internal fun sagasOf(matched: List<Pair<Tmdb.Row, List<Title>>>?, kind: Tmdb.Kin
 
 internal fun kindOf(section: Section) = when (section) { Section.Movies -> Tmdb.Kind.Movie; Section.Series -> Tmdb.Kind.Tv; else -> null }
 
+/** Le collezioni che rispondono alla ricerca: quelle della lista, poi quelle di Jellyfin. */
+@Composable
+internal fun rememberFoundSagas(vm: AppViewModel, q: String, scope: SearchScope): List<Saga> {
+    val asking = q.trim().length > 1 && scope != SearchScope.Channels && scope != SearchScope.Seen
+    val matched = rememberMatched(vm, vm.movies, vm.series)
+    val own = vm.jellyfin?.takeIf { asking }?.let { rememberSagas(vm, it) }.orEmpty()
+    return remember(matched, own, q, scope) {
+        if (!asking) return@remember emptyList()
+        val kind = when (scope) { SearchScope.Movies -> Tmdb.Kind.Movie; SearchScope.Series -> Tmdb.Kind.Tv; else -> null }
+        Tmdb.searchSagas(sagasOf(matched, kind) + own.filter { s -> kind == null || s.row.items.count { it.kind == kind } > 1 }.map { Saga(it.row, it.count, jellyfin = true) }, q) { it.row.title }
+    }
+}
+
+/** Una collezione tra i risultati della ricerca: bordo acceso ed etichetta, così non si confonde con un film. */
+@Composable
+internal fun SagaFound(s: Saga, shape: androidx.compose.ui.graphics.Shape) = androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    SagaFace(s)
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().border(7.dp, C.Accent.copy(alpha = 0.3f), shape).border(2.5.dp, C.Accent, shape))
+    NxText("COLLEZIONE", 9, 900, C.OnAccent, modifier = Modifier.align(Alignment.TopStart).background(C.Accent, androidx.compose.foundation.shape.RoundedCornerShape(bottomEnd = 6.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
+}
+
 /** La locandina di una collezione, col nome sopra e quanti titoli ha. */
 @Composable
 internal fun SagaFace(s: Saga) = androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -132,7 +156,7 @@ internal fun SagaFace(s: Saga) = androidx.compose.foundation.layout.Box(Modifier
             .padding(start = 7.dp, end = 7.dp, top = 34.dp, bottom = 7.dp),
     ) {
         NxText(s.row.title, 13, 700, lines = 3, lineHeight = 1.15f)
-        NxText("${s.count} titoli", 11, color = Nx.Soft, modifier = Modifier.padding(top = 2.dp))
+        NxText("${s.count} titoli" + if (s.jellyfin) " su Jellyfin" else "", 11, color = Nx.Soft, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

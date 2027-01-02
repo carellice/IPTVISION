@@ -373,9 +373,9 @@ public partial class MainWindow : Window
         {
             case Key.Escape:
                 if (_vm.Detail != null) _vm.CloseDetail();
+                else if (_vm.SagaOpen != null) _vm.OpenSaga(MainViewModel.SagaBefore(_vm.SagaOpen));
                 else if (_vm.IsSearchOpen && _vm.SearchText.Length > 0) _vm.SearchText = "";
                 else if (_vm.IsSearchOpen || _vm.IsSettingsOpen || _vm.IsDownloadsOpen) _vm.GoBack();
-                else if (_vm.SagaOpen != null) _vm.OpenSaga(MainViewModel.SagaBefore(_vm.SagaOpen));
                 else if (_vm.IsCategoryOpen && (!_vm.IsSingleChannelList || _vm.IsFromCategories) && _vm.Section is Section.Live or Section.Movies or Section.Series) _vm.CloseCategoryCommand.Execute(null);
                 else if (_vm.Section == Section.Jellyfin && _vm.JellyfinShelf != null) _vm.OpenJellyfinShelf(null);
                 else if (_fullscreen) ToggleFullscreen();

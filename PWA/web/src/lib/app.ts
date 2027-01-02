@@ -282,6 +282,7 @@ export const pageScroll = new Map<Section, number>()
 
 export function setSection(s: Section) {
   if (s !== app.section) pageScroll.clear()
+  if (s === 'Search' && s !== app.section) app.open = { ...app.open, Search: null }
   app.section = s
   if (s === 'Movies') ensureMovies()
   if (s === 'Series') ensureSeries()
@@ -1253,6 +1254,8 @@ export function ensureShortEpg(ch: Channel) {
 
 export function setQuery(q: string) {
   app.searchQuery = q
+  // Typing leaves the collection opened from the results.
+  app.open = { ...app.open, Search: null }
   if (q.trim() !== '' && app.searchScope !== 'Channels') { ensureMovies(); ensureSeries() }
   emit()
 }

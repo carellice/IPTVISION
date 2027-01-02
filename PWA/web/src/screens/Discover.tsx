@@ -11,7 +11,7 @@ import {
   type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, leaveCategory, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seenEntries, seriesFor, seriesIn, setCategoryKind, setSection, toggleMyList, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, PLAYLIST_ID, type Section } from '../lib/library.ts'
-import { type CatalogIndex, type Kind, SAGAS, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, isSaga, loadRows, loadSagas, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
+import { type CatalogIndex, type Kind, SAGAS, SAGA_JELLYFIN, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, isSaga, loadRows, loadSagas, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
 import { ChannelDetail, LiveSection, PlaylistRow, SortButton } from './Browse.tsx'
 
 // Home, Serie, Film, Nuovi e popolari and Il mio D Vision: a big title on top and rows of cards under it.
@@ -136,17 +136,17 @@ export function KindSection({ kind }: { kind: Kind }) {
   return open ? <CategoryGrid key={open} section={section} kind={kind} id={open} /> : <TitlesPage key={kind} section={section} kind={kind} />
 }
 
-type Saga = { row: TmdbRow; count: number }
+export type Saga = { row: TmdbRow; count: number }
 
-/** A collection: it opens like a category. */
-function SagaCard({ section, saga: { row, count }, open }: { section: Section; saga: Saga; open: string }) {
+/** A collection: it opens like a category. Lit up among the results of a search (`found`), not to be taken for a film. */
+export function SagaCard({ section, saga: { row, count }, open, found }: { section: Section; saga: Saga; open: string; found?: boolean }) {
   const wide = useWide()
   const art = (kind: 'poster' | 'backdrop') => row[kind] ?? row.items.find((t) => t[kind])?.[kind]
   return (
-    <div className={'nx-card' + (wide ? '' : ' poster')} role="button" tabIndex={0} aria-label={`Collezione ${row.title}, ${count} titoli`}
+    <div className={'nx-card' + (wide ? '' : ' poster') + (found ? ' saga' : '')} role="button" tabIndex={0} aria-label={`Collezione ${row.title}, ${count} titoli`}
       onClick={() => openCategory(section, open)} onKeyDown={(e) => { if (e.key === 'Enter') openCategory(section, open) }}>
       <Pic src={wide ? img(art('backdrop'), 'w500') : img(art('poster'))} />
-      <div className="name">{row.title}<small>{count} titoli</small></div>
+      <div className="name">{row.title}<small>{count} titoli{found && open.startsWith(SAGA_JELLYFIN) && ' su Jellyfin'}</small></div>
     </div>
   )
 }
@@ -164,14 +164,14 @@ export function SagaList({ section, sagas }: { section: Section; sagas: Saga[] }
 }
 
 /** The collections with more than one title here; among the series they are few, almost all are of films. */
-function useSagas(rows: TmdbRow[], kind?: Kind): (Saga & { titles: Title[] })[] {
+export function useSagas(rows: TmdbRow[], kind?: Kind): (Saga & { titles: Title[] })[] {
   const { movies, series } = app
   return useMemo(() => (movies || series ? matchRows(movies, series, rows).out : [])
     .flatMap((r, i) => (r.titles.filter((t) => !kind || t.kind === kind).length > 1 ? [{ row: rows[i], count: r.titles.length, titles: r.titles }] : [])), [movies, series, rows, kind])
 }
 
 /** The titles of a collection, from the first released, or all the collections. */
-function SagaPage({ section, kind, open }: { section: Section; kind?: Kind; open: string }) {
+export function SagaPage({ section, kind, open }: { section: Section; kind?: Kind; open: string }) {
   const sagas = useSagas(useTmdbRows().sagas, kind)
   const saga = sagas.find((s) => s.row.id === open.split('/').at(-1))
   return saga ? <TitleGrid key={open} title={saga.row.title} list={saga.titles} back={() => leaveCategory(section)} /> : <SagaList section={section} sagas={sagas} />

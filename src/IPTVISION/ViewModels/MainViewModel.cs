@@ -603,6 +603,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         if (OpenSeries != null && !string.IsNullOrEmpty(value)) OpenSeries = null;
+        if (Section == Section.Search) SagaOpen = null;
         RunSearch();
         UpdateViewFlags();
     }

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Channel } from '../../../shared/model.ts'
+import { searchSagas } from '../../../shared/text.ts'
 import { ChannelCard, TitleCard, useBack } from '../components/cards.tsx'
 import { Empty, Icon, IconButton, Pill, TextField, toast, useWide } from '../components/ui.tsx'
 import { app, changeScope, moviesFor, openCategoryHit, openQuiz, search, seriesFor, setQuery, useApp } from '../lib/app.ts'
-import { searchJellyfin } from '../lib/jellyfin.ts'
+import { findSagas, jf, searchJellyfin } from '../lib/jellyfin.ts'
 import { ALL_ID, type SearchScope, scopeLabel } from '../lib/library.ts'
-import { type Title } from '../lib/tmdb.ts'
+import { type Kind, SAGA_JELLYFIN, type Title } from '../lib/tmdb.ts'
 import { ChannelDetail } from './Browse.tsx'
+import { type Saga, SagaCard, SagaPage, useSagas, useTmdbRows } from './Discover.tsx'
+import { JellyfinSection } from './Jellyfin.tsx'
 
 // One search for channels, films and series together: the field is in the header, here are the results as cards.
 
@@ -46,7 +49,28 @@ function useJellyfin(q: string, scope: SearchScope): Title[] {
   return found
 }
 
+/** The collections that answer: the ones of the list, then the ones of Jellyfin. */
+function useFoundSagas(q: string, scope: SearchScope): (Saga & { open: string })[] {
+  const { sagas: rows } = useTmdbRows()
+  const kind: Kind | undefined = scope === 'Movies' ? 'movie' : scope === 'Series' ? 'tv' : undefined
+  const list = useSagas(rows, kind)
+  const own = jf.sagas
+  const asking = q.length > 1 && scope !== 'Channels'
+  const server = app.jellyfin
+  useEffect(() => { if (asking && server) void findSagas(rows) }, [asking, server, rows])
+  return useMemo(() => (asking ? searchSagas([
+    ...list.map((s) => ({ ...s, open: s.row.id })),
+    ...own.filter((s) => !kind || s.row.items.filter((t) => t.type === kind).length > 1).map((s) => ({ ...s, open: SAGA_JELLYFIN + s.row.id })),
+  ], q, (s) => s.row.title) : []), [asking, list, own, kind, q])
+}
+
 export function SearchSection() {
+  useApp()
+  const open = app.open.Search
+  return !open ? <Results /> : open.startsWith(SAGA_JELLYFIN) ? <JellyfinSection section="Search" /> : <SagaPage section="Search" open={open} />
+}
+
+function Results() {
   useApp()
   const wide = useWide()
   const q = app.searchQuery
@@ -57,6 +81,7 @@ export function SearchSection() {
   const titles = useMemo(() => mix(results.movies.map((entry) => ({ kind: 'movie', entry, tmdb: null })), results.series.map((entry) => ({ kind: 'tv', entry, tmdb: null }))), [results])
   const empty = q.trim() === ''
   const jellyfin = useJellyfin(q.trim(), scope)
+  const sagas = useFoundSagas(q.trim(), scope)
   // Nothing typed yet: something to start from.
   const ideas = useMemo<Title[]>(() => (empty ? mix(moviesFor(ALL_ID).slice(0, 15).map((entry) => ({ kind: 'movie', entry, tmdb: null })), seriesFor(ALL_ID).slice(0, 15).map((entry) => ({ kind: 'tv', entry, tmdb: null }))) : []), [empty, app.movies, app.series])
   const chip = { borderRadius: 6 }
@@ -81,11 +106,12 @@ export function SearchSection() {
         </div>
       )}
       {(app.moviesLoading || app.seriesLoading) && scope !== 'Channels' && <div style={{ color: 'var(--text3)', fontSize: 14, padding: '12px var(--pad) 0' }}>Carico anche film e serie…</div>}
+      {sagas.length > 0 && <Block title="Collezioni"><div className="nx-grid">{sagas.map((s) => <SagaCard key={s.open} section="Search" saga={s} open={s.open} found />)}</div></Block>}
       {results.channels.length > 0 && <Block title="Canali"><div className="nx-grid wide">{results.channels.map((ch) => <ChannelCard key={ch.streamId} ch={ch} playlist={results.channels} onInfo={(c, playlist) => setInfo({ ch: c, playlist })} />)}</div></Block>}
       {jellyfin.length > 0 && <Block title="Su Jellyfin"><Cards titles={jellyfin} /></Block>}
-      {titles.length > 0 && <Block title={results.channels.length > 0 || jellyfin.length > 0 ? 'Film e serie' : null}><Cards titles={titles} /></Block>}
+      {titles.length > 0 && <Block title={sagas.length > 0 || results.channels.length > 0 || jellyfin.length > 0 ? 'Film e serie' : null}><Cards titles={titles} /></Block>}
       {ideas.length > 0 && <Block title="Film e serie consigliati"><Cards titles={ideas} /></Block>}
-      {!empty && results.total === 0 && jellyfin.length === 0 && !app.moviesLoading && !app.seriesLoading && <Empty text={`La ricerca di "${q}" non ha prodotto risultati.`} />}
+      {!empty && results.total === 0 && jellyfin.length === 0 && sagas.length === 0 && !app.moviesLoading && !app.seriesLoading && <Empty text={`La ricerca di "${q}" non ha prodotto risultati.`} />}
       {info && <ChannelDetail {...info} onClose={() => setInfo(null)} />}
     </div>
   )

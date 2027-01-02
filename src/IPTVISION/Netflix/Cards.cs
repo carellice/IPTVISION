@@ -145,10 +145,12 @@ internal sealed class TitleCard : TitlePicture
 internal sealed class SagaCard : CardBase
 {
     private readonly Saga _s;
+    private readonly bool _found;
 
-    public SagaCard(BrowseView v, Saga s, double w, string open) : base(w, Math.Round(w * .5625), 12)
+    /// <param name="found">Tra i risultati della ricerca, dove va distinta da un film.</param>
+    public SagaCard(BrowseView v, Saga s, double w, string open, bool found = false) : base(w, Math.Round(w * .5625), 12)
     {
-        _s = s;
+        (_s, _found) = (s, found);
         v.Bind(this, $"Collezione {s.Row.Title}, {s.Count} titoli", () => v.Vm.OpenSaga(open), null, null);
     }
 
@@ -158,7 +160,20 @@ internal sealed class SagaCard : CardBase
         Children.Add(new Border
         {
             VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12, 34, 12, 10), Background = Nx.Linear(180, Width, 90, ("#00000000", 0), ("#D9000000", 1)),
-            Child = Nx.Column(Nx.T(_s.Row.Title, 17, FontWeights.ExtraBold, line: 19, clamp: 2), Nx.T($"{_s.Count} titoli", 12, FontWeights.Medium, Nx.Text2, margin: new Thickness(0, 3, 0, 0))),
+            Child = Nx.Column(Nx.T(_s.Row.Title, 17, FontWeights.ExtraBold, line: 19, clamp: 2), Nx.T(_found ? _s.Size : $"{_s.Count} titoli", 12, FontWeights.Medium, Nx.Text2, margin: new Thickness(0, 3, 0, 0))),
+        });
+        if (_found) Light(this, 12);
+    }
+
+    /// <summary>Bordo acceso ed etichetta: tra i risultati della ricerca una collezione non si confonde con un film.</summary>
+    internal static void Light(Panel card, double radius)
+    {
+        foreach (var (size, opacity) in new[] { (8d, .3), (3d, 1d) })
+            card.Children.Add(new Border { BorderBrush = Nx.Accent, BorderThickness = new Thickness(size), CornerRadius = new CornerRadius(radius), Opacity = opacity, IsHitTestVisible = false });
+        card.Children.Add(new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Background = Nx.Accent, CornerRadius = new CornerRadius(radius, 0, 6, 0), Padding = new Thickness(9, 4, 8, 4), IsHitTestVisible = false,
+            Child = Nx.T("COLLEZIONE", 10, FontWeights.Black, Nx.OnAccent),
         });
     }
 }

@@ -137,6 +137,7 @@ public sealed partial class MainViewModel
         if (Jellyfin is not { } j || asked.Text.Length < 2 || asked.Scope is SearchScope.Channels or SearchScope.Seen) { JellyfinHits = []; return; }
         await Task.Delay(300);
         if (asked != _jellyfinAsked) return;
+        _ = FindJellyfinSagas();
         var found = await j.Search(asked.Text, asked.Scope switch { SearchScope.Movies => "Movie", SearchScope.Series => "Series", _ => "Movie,Series" });
         if (asked != _jellyfinAsked) return;
         JellyfinHits = found;

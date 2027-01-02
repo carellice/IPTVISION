@@ -823,13 +823,15 @@ internal sealed partial class BrowseView
         if (Vm.IsSearchCatalogLoading) blocks.Add(Note("Carico anche film e serie…", Nx.Text3));
         var channels = hits.Select(h => h.Item).OfType<Channel>().ToList();
         var titles = Mix(Vm.Titles(hits.Select(h => h.Item).OfType<Movie>()), Vm.Titles(hits.Select(h => h.Item).OfType<Series>()));
+        var sagas = Vm.IsSearchActive ? Vm.FoundSagas() : [];
+        if (sagas.Count > 0) { blocks.Add(Heading("Collezioni", 24)); blocks.AddRange(Grid("s", sagas, s => s.Open + s.Count, (s, w) => new SagaCard(this, s, w, s.Open, found: true), GridColumns)); }
         if (channels.Count > 0) { blocks.Add(Heading("Canali", 24)); blocks.AddRange(Grid("c", channels, c => c.StreamId.ToString(), (c, w) => new ChannelCard(this, c, w, channels), GridColumns)); }
         // Prima dei titoli della lista, che possono essere centinaia: sono i film di casa.
         var own = Vm.IsSearchActive ? Vm.JellyfinHits : [];
         if (own.Count > 0) { blocks.Add(Heading("Su Jellyfin", 24)); blocks.AddRange(Grid("j", own, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns)); }
         if (titles.Count > 0)
         {
-            if (channels.Count + own.Count > 0) blocks.Add(Heading("Film e serie", 24)); else blocks.Add(new Block("gap", 24, () => new Border()));
+            if (sagas.Count + channels.Count + own.Count > 0) blocks.Add(Heading("Film e serie", 24)); else blocks.Add(new Block("gap", 24, () => new Border()));
             blocks.AddRange(Grid("t", titles, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns));
         }
         if (!Vm.IsSearchActive)
@@ -837,7 +839,7 @@ internal sealed partial class BrowseView
             var ideas = Mix(Vm.TitlesOf(false, null).Take(15).ToList(), Vm.TitlesOf(true, null).Take(15).ToList());
             if (ideas.Count > 0) { blocks.Add(Heading("Film e serie consigliati", 24)); blocks.AddRange(Grid("i", ideas, t => t.Key, (t, w) => new TitleCard(this, t, w), GridColumns)); }
         }
-        else if (hits.Count + own.Count == 0 && !Vm.IsSearchCatalogLoading) blocks.Add(Note($"La ricerca di \"{Vm.SearchText}\" non ha prodotto risultati."));
+        else if (hits.Count + own.Count + sagas.Count == 0 && !Vm.IsSearchCatalogLoading) blocks.Add(Note($"La ricerca di \"{Vm.SearchText}\" non ha prodotto risultati."));
         return blocks;
     }
 }

@@ -53,6 +53,8 @@ object Tmdb {
     /** L'elenco di tutte le collezioni; una aperta da lì è "sagas/" e il suo codice, e Indietro torna all'elenco. */
     const val SAGAS = "sagas"
     fun isSaga(open: String?) = open != null && (open.startsWith(SAGA) || open.startsWith(SAGAS))
+    /** Davanti al codice di una collezione aperta dalla ricerca coi titoli di Jellyfin. */
+    const val SAGA_JELLYFIN = "${SAGA}jellyfin/"
 
     class TmdbException(message: String) : IOException(message)
 
@@ -223,6 +225,24 @@ object Tmdb {
 
     /** "Harry Potter - Collezione" si chiama Harry Potter. */
     fun sagaName(name: String) = name.replace(Regex("""\s*[-–:]?\s*\b(collezione|collection)$""", RegexOption.IGNORE_CASE), "").ifBlank { name }
+
+    private val sagaWord = Regex("""\b(collezion[ei]|saga)( di)?\b""")
+
+    /**
+     * Le collezioni che rispondono alla ricerca, per nome o per iniziali ("mcu"). "Saga di Harry Potter" cerca Harry Potter, "collezioni" le dà tutte;
+     * se no al massimo 12: stanno prima dei film e delle serie.
+     */
+    fun <T> searchSagas(all: List<T>, q: String, title: (T) -> String): List<T> {
+        val asked = TextHelpers.normalize(q)
+        if (asked.length < 2) return emptyList()
+        val words = asked.replace(sagaWord, " ").split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return all
+        return all.filter { s ->
+            val name = TextHelpers.normalize(title(s))
+            val key = name + " " + name.split(' ').joinToString("") { it.take(1) }
+            words.all { it in key }
+        }.take(12)
+    }
 
     /** Dal primo uscito; quelli ancora senza data in fondo. */
     private fun inOrder(films: List<Pair<JSONObject, Kind>>) =

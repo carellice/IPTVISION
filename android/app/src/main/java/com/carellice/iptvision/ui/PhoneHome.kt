@@ -350,7 +350,7 @@ private fun Page(vm: AppViewModel, section: Section, open: String?, onVoiceSearc
     Section.Seen -> SeenPage(vm)
     Section.MyList -> MyPage(vm)
     Section.Jellyfin -> JellyfinSection(vm, open)
-    Section.Search -> SearchPage(vm, onVoiceSearch)
+    Section.Search -> if (open == null) SearchPage(vm, onVoiceSearch) else if (open.startsWith(Tmdb.SAGA_JELLYFIN)) JellyfinSection(vm, open) else SagaGrid(vm, section, open)
     Section.Downloads -> SubPage(vm, "Download") { DownloadsSection(vm) }
     Section.Settings -> SubPage(vm, "Impostazioni app") { SettingsSection(vm) }
 }
@@ -1111,6 +1111,7 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
     val scope = vm.searchScope
     val results = remember(q, scope, vm.live, vm.movies, vm.series) { vm.search(q, scope) }
     val jellyfin = rememberJellyfin(vm, q, scope)
+    val sagas = rememberFoundSagas(vm, q, scope)
     val matched = rememberMatched(vm, vm.movies, vm.series)
     val recent = rememberRecent(vm.movies)
     val tips = remember(matched, recent) { matched?.firstOrNull { it.first.id == "trend" }?.second.orEmpty().let { l -> l + recent.filter { r -> l.none { it.key == r.key } } }.take(25) }
@@ -1152,6 +1153,8 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                     items(results.categories) { c -> Chip(c.name) { vm.openCategoryHit(c) } }
                 }
             }
+            if (sagas.isNotEmpty()) full { Box(Modifier.bleed().padding(top = 14.dp)) { RowTitle("Collezioni") } }
+            gridItems(sagas, key = { it.open }) { s -> Box(Modifier.fillMaxWidth().aspectRatio(PosterRatio).clip(PosterShape).tap { fm.clearFocus(); vm.openCategory(Section.Search, s.open) }) { SagaFound(s, PosterShape) } }
             if (results.channels.isNotEmpty()) full { Box(Modifier.bleed()) { NxRow("Canali live") { items(results.channels, key = { it.streamId }) { ChannelCard(vm, it, results.channels, nameFirst = true) } } } }
             if (jellyfin.isNotEmpty()) full { Box(Modifier.bleed().padding(top = 14.dp)) { RowTitle("Su Jellyfin") } }
             gridItems(jellyfin, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
@@ -1159,7 +1162,7 @@ private fun SearchPage(vm: AppViewModel, onVoiceSearch: () -> Unit) {
             gridItems(titles, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
             full {
                 if (vm.moviesLoading || vm.seriesLoading) NxText("Carico anche film e serie…", 13, color = C.Text2, modifier = Modifier.padding(top = 14.dp))
-                else if (results.total == 0 && jellyfin.isEmpty()) Empty("Nessun risultato per \"$q\".", Modifier.fillMaxWidth().height(200.dp))
+                else if (results.total == 0 && jellyfin.isEmpty() && sagas.isEmpty()) Empty("Nessun risultato per \"$q\".", Modifier.fillMaxWidth().height(200.dp))
             }
         }
     }

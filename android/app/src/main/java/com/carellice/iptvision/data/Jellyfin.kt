@@ -351,7 +351,7 @@ class Jellyfin(
     private var sagasFor: Pair<Any, Any>? = null
 
     suspend fun findSagas(all: List<Tmdb.Row>) {
-        val from = all to (shelves ?: return)
+        val from = all to (shelves ?: Unit)
         if (sagasFor.let { it != null && it.first === from.first && it.second === from.second }) return
         val rows = all.filter { it.saga }.ifEmpty { return }
         val own = try {

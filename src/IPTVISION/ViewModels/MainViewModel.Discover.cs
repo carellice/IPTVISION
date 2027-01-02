@@ -28,6 +28,9 @@ public sealed record Chart(string Id, string Name, bool Top, IReadOnlyList<Title
 /// <summary>Una collezione di TMDB coi soli titoli che ci sono, dal primo uscito; quelli di Jellyfin si chiedono aprendola (<paramref name="Shelf"/>).</summary>
 public sealed record Saga(Tmdb.Row Row, int Count, IReadOnlyList<Title> Titles, Jellyfin.Shelf? Shelf = null)
 {
+    /// <summary>Cosa aprire dalla ricerca, dove ci sono insieme quelle della lista e quelle di Jellyfin.</summary>
+    public string Open => (Shelf != null ? Tmdb.SagaJellyfin : "") + Row.Id;
+    public string Size => $"{Count} titoli" + (Shelf != null ? " su Jellyfin" : "");
     public string? Poster => Tmdb.Img(Row.Poster ?? Row.Items.Select(c => c.Poster).FirstOrDefault(p => p != null));
     public string? Backdrop(string size) => Tmdb.Img(Row.Backdrop ?? Row.Items.Select(c => c.Backdrop).FirstOrDefault(p => p != null), size);
 }
@@ -153,6 +156,14 @@ public sealed partial class MainViewModel
         _ => _sagas,
     };
 
+    /// <summary>Le collezioni che rispondono alla ricerca: quelle della lista, poi quelle di Jellyfin.</summary>
+    public IReadOnlyList<Saga> FoundSagas()
+    {
+        if (SearchScope is SearchScope.Channels or SearchScope.Seen) return [];
+        var (s, kind) = SearchScope switch { SearchScope.Movies => (Section.Movies, Tmdb.Kind.Movie), SearchScope.Series => (Section.Series, Tmdb.Kind.Tv), _ => (Section.Search, (Tmdb.Kind?)null) };
+        return Tmdb.SearchSagas([.. SagasOf(s), .. SagasOf(Section.Jellyfin).Where(x => kind == null || x.Row.Items.Count(c => c.Kind == kind) > 1)], SearchText ?? "", x => x.Row.Title);
+    }
+
     /// <summary>La collezione aperta nella sezione (o <see cref="Tmdb.Sagas"/>); null = la pagina con le righe.</summary>
     public string? SagaOpen { get; private set; }
 
@@ -164,7 +175,7 @@ public sealed partial class MainViewModel
     /// <summary>Cosa mostra la pagina di una collezione: i suoi titoli, oppure tutte le collezioni dalla A alla Z.</summary>
     public (string Title, IReadOnlyList<object> Items, bool Loading) SagaPage(Section s, string open)
     {
-        var all = SagasOf(s);
+        var all = SagasOf(open.StartsWith(Tmdb.SagaJellyfin, StringComparison.Ordinal) ? Section.Jellyfin : s);
         if (all.FirstOrDefault(x => x.Row.Id == open.Split('/')[^1]) is not { } one) return ("Collezioni", all.OrderBy(x => x.Row.Title).ToList(), false);
         if (one.Shelf is not { } shelf || Jellyfin is not { } j) return (one.Row.Title, one.Titles, false);
         j.LoadGrid(shelf, ListSort.Default);

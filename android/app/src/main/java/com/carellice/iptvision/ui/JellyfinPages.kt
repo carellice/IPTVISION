@@ -54,8 +54,9 @@ private fun rememberBest(j: Jellyfin): List<Title> = remember(j.recent) { j.rece
 
 /** Le collezioni di TMDB che ci sono anche qui, cercate quando arrivano e a ogni rilettura della libreria. */
 @Composable
-private fun rememberSagas(vm: AppViewModel, j: Jellyfin): List<Saga> {
-    LaunchedEffect(vm.tmdbRows, j.shelves) { j.findSagas(vm.tmdbRows.orEmpty()) }
+internal fun rememberSagas(vm: AppViewModel, j: Jellyfin): List<Saga> {
+    // La ricerca non legge le librerie; la pagina di Jellyfin invece le aspetta, per non cercarle due volte.
+    LaunchedEffect(vm.tmdbRows, j.shelves) { if (j.shelves != null || vm.section == Section.Search) j.findSagas(vm.tmdbRows.orEmpty()) }
     return remember(j.sagas) { j.sagas.map { (row, _, n) -> Saga(row, n) } }
 }
 
@@ -134,7 +135,7 @@ private fun JellyfinPage(vm: AppViewModel, j: Jellyfin) {
 private fun JellyfinGrid(vm: AppViewModel, j: Jellyfin, shelf: Jellyfin.Shelf) {
     val g = rememberGrid(vm, j, shelf)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SubHead(shelf.title, { vm.leaveCategory(Section.Jellyfin) }) { if (!shelf.saga) SortButton(vm, Section.Jellyfin, compact = true) }
+        SubHead(shelf.title, { vm.leaveCategory(vm.section) }) { if (!shelf.saga) SortButton(vm, Section.Jellyfin, compact = true) }
         if (g == null || g.titles.isEmpty()) {
             val error = j.error
             if (error != null) Empty(error) else if (g?.loading == false) Empty(EMPTY) else Loading("Caricamento…")

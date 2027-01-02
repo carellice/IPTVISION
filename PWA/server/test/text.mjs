@@ -1,6 +1,6 @@
 // The keys that search and group the titles, the same as in the native apps. Run: node test/text.mjs (in PWA/server).
 import assert from 'node:assert/strict'
-import { fullPlot, groupVariants, normalize, pickByRank, variantKey } from '../../shared/text.ts'
+import { fullPlot, groupVariants, normalize, pickByRank, searchSagas, variantKey } from '../../shared/text.ts'
 
 assert.equal(normalize("  [IT] Città d'Oro – È l'ora! "), 'it citta d oro e l ora')
 assert.equal(normalize('***'), '')
@@ -16,4 +16,11 @@ assert.equal(fullPlot('', undefined), null)
 assert.equal(pickByRank([4, 3, 0], 3), 1, 'the quality chosen')
 assert.equal(pickByRank([4, 2, 0], 3), 1, 'missing: the best below it')
 assert.equal(pickByRank([4, 3], 0), 1, 'nothing below: the lowest')
+const sagas = ['Marvel Cinematic Universe', 'Harry Potter', 'Spider-Man (MCU)', 'Twilight']
+const found = (q) => searchSagas(sagas, q, (n) => n)
+assert.deepEqual(found('mcu'), ['Marvel Cinematic Universe', 'Spider-Man (MCU)'], 'by initials too')
+assert.deepEqual(found('Saga di harry pot'), ['Harry Potter'])
+assert.deepEqual(found('twilight saga'), ['Twilight'])
+assert.deepEqual(found('Collezioni'), sagas)
+assert.deepEqual([...found('a'), ...found('rocky')], [])
 console.log('ok   text')

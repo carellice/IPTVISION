@@ -929,7 +929,8 @@ internal sealed class TvSearch : TvPage
     public TvSearch(TvView v, Action voice) : base(v)
     {
         _voice = voice;
-        Vm.SearchScope = SearchScope.All;
+        // Tornando da una collezione si è ancora sui risultati di prima.
+        if (Tv.Col.Remove(Results)) _zone = 2; else Vm.SearchScope = SearchScope.All;
         System.Windows.Automation.AutomationProperties.SetName(_box, "Testo da cercare");
         _box.Text = Vm.SearchText;
         _box.CaretIndex = _box.Text.Length;
@@ -968,6 +969,7 @@ internal sealed class TvSearch : TvPage
         cap.BorderThickness = new Thickness(on ? 2 : 0);
     }
 
+    private static readonly string Results = Section.Search + "|results";
     private string Asked => Vm.SearchText;
     private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault(Memory), 0, Math.Max(0, _list.Count - 1)); set => Tv.Col[Memory] = value; }
     private string Memory => $"search|{Vm.SearchScope}|{Asked}";
@@ -998,7 +1000,8 @@ internal sealed class TvSearch : TvPage
         {
             // I titoli di Jellyfin in mezzo: quelli della lista possono essere centinaia.
             var own = Vm.JellyfinHits;
-            _list = [.. channels.Take(4), .. own.Take(4), .. Vm.Titles(hits.Select(h => h.Item).OfType<ArtworkItem>()), .. own.Skip(4), .. channels.Skip(4)];
+            var sagas = Vm.FoundSagas();
+            _list = [.. sagas.Take(4), .. channels.Take(4), .. own.Take(4), .. Vm.Titles(hits.Select(h => h.Item).OfType<ArtworkItem>()), .. own.Skip(4), .. channels.Skip(4), .. sagas.Skip(4)];
             _tips = [.. hits.Select(h => h.Item).OfType<CategoryHit>().Select(c => (c.Name, (Action)(() => V.OpenCategory(c.Mode, c.Id)))),
                 .. channels.Take(12).Select(c => (c.Name, (Action)(() => Write(c.Name))))];
         }
@@ -1031,6 +1034,7 @@ internal sealed class TvSearch : TvPage
     private static Border Cell(object o)
     {
         var face = (Grid)Tv.Face(o, 153, 207, named: true);
+        if (o is Saga) SagaCard.Light(face, 5);
         if (o is Title { Item.OnJellyfin: true }) { var from = Tv.Tags(["Jellyfin"]); from.Margin = new Thickness(6); face.Children.Add(from); }
         return new Border { Clip = Nx.Rounded(153, 207, 5), Child = face };
     }
@@ -1057,7 +1061,7 @@ internal sealed class TvSearch : TvPage
             0 => _kr == 0 ? new[] { "Spazio", "Cancella", "Ricerca vocale" }[_kc] : Keys[(_kr - 1) * 6 + _kc].ToString(),
             1 => _tips[_tip].Name,
             3 => Scopes[_sc].Name,
-            _ => Tv.NameOf(_list.ElementAtOrDefault(At)),
+            _ => (_list.ElementAtOrDefault(At) is Saga ? "Collezione " : "") + Tv.NameOf(_list.ElementAtOrDefault(At)),
         });
     }
 
@@ -1120,6 +1124,7 @@ internal sealed class TvSearch : TvPage
             default:
                 if (_list.ElementAtOrDefault(At) is Title t) V.Open(t);
                 else if (_list.ElementAtOrDefault(At) is Channel c) Vm.PlayChannel(c, _list.OfType<Channel>().ToList());
+                else if (_list.ElementAtOrDefault(At) is Saga s) { Tv.Col[Results] = 1; V.OpenSaga(s.Open); }
                 break;
         }
     }
