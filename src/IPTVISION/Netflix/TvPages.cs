@@ -115,6 +115,7 @@ internal sealed class TvShelves : TvPage
         if (cont.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => cont));
         void Extra()
         {
+            Sagas();
             if (mine.Count > 0) _shelves.Add(new Shelf("mine", "La mia lista", () => mine));
             if (recent.Count > 0) _shelves.Add(new Shelf("recent", "Aggiunti di recente", () => recent, () => V.OpenCategory(LibraryMode.Movies, CategoryItem.AllId)));
         }
@@ -143,6 +144,11 @@ internal sealed class TvShelves : TvPage
         var pick = pool.FirstOrDefault(x => x.Key == Picks.GetValueOrDefault(_s)) ?? pool[Random.Shared.Next(pool.Count)];
         Picks[_s] = pick.Key;
         _hero = pick;
+    }
+
+    private void Sagas()
+    {
+        if (Vm.SagasOf(_s) is { Count: > 0 } l) _shelves.Add(new Shelf("sagas", "Collezioni", () => l.Take(40).ToList(), () => V.OpenSaga(Tmdb.Sagas)));
     }
 
     private void Live(ref bool loading, ref string? empty)
@@ -201,6 +207,7 @@ internal sealed class TvShelves : TvPage
         if (j.Resume.Count > 0) _shelves.Add(new Shelf("cont", "Continua a guardare", () => j.Resume));
         if (j.Mine.Count > 0) _shelves.Add(new Shelf("mine", "La mia lista", () => j.Mine));
         if (j.Recent.Count > 0) _shelves.Add(new Shelf("recent", "Aggiunti di recente", () => j.Recent));
+        Sagas();
         var rows = all.Where(s => !j.IsThin(s)).ToList();
         // Le prime si chiedono subito, le altre quando si è due righe sopra.
         foreach (var s in rows.Take(2)) _ = j.Row(s);
@@ -336,6 +343,7 @@ internal sealed class TvShelves : TvPage
         {
             case Title t: V.Open(t); break;
             case Channel c: Vm.PlayChannel(c, ListOf(s, c)); break;
+            case Saga g: V.OpenSaga(g.Row.Id); break;
             case SeeAll: s.All!(); break;
         }
     }
@@ -523,6 +531,15 @@ internal sealed class ShelfRow : Canvas
             else _ = _vm.EnsureGuideAsync(ch);
             return g;
         }
+        if (o is Saga s)
+        {
+            var g = Tv.Crop(s.Backdrop("w780") ?? s.Poster, Tv.Wide, Tv.CardH);
+            g.Children.Add(Tv.Shade(false, ("#00000000", .4), ("#CC000000", 1)));
+            var name = Tv.T(s.Row.Title, 20, 900, lines: 2, height: 1.1, width: 240);
+            (name.HorizontalAlignment, name.VerticalAlignment, name.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Bottom, new Thickness(12));
+            g.Children.Add(name);
+            return g;
+        }
         var t = (Title)o;
         var box = new Grid { Width = Tv.Wide, Height = Tv.CardH, Background = Nx.Surface };
         Fill();
@@ -560,6 +577,12 @@ internal sealed class ShelfRow : Canvas
             c.Children.Add(Tv.T(Tv.Meta(_vm, o), 12, 600));
             c.Children.Add(Tv.T(now?.Title ?? ch.Name, 14, 600, top: 4));
             if (!string.IsNullOrWhiteSpace(now?.Description)) c.Children.Add(Tv.T(now.Description, 14, 500, Tv.Plot, 2, 1.36, top: 4));
+            return c;
+        }
+        if (o is Saga s)
+        {
+            c.Children.Add(Tv.T(Tv.Meta(_vm, o), 12, 600));
+            if (s.Row.Overview.Length > 0) c.Children.Add(Tv.T(s.Row.Overview, 14, 500, Tv.Plot, 3, 1.36, top: 4));
             return c;
         }
         Fill((Title)o);
@@ -678,6 +701,57 @@ internal sealed class TvGridPage : TvPage
     }
 
     public override void Hold() { if (!_sorting && _list.ElementAtOrDefault(At) is Channel c) V.Open(c, Vm.VisibleChannels); }
+}
+
+/// <summary>I titoli di una collezione, dal primo uscito, oppure tutte le collezioni dalla A alla Z.</summary>
+internal sealed class TvSagas : TvPage
+{
+    private const int Cols = 6;
+    private readonly Section _s;
+    private readonly string _open, _key;
+    private IReadOnlyList<object> _list = [];
+    private TvGrid? _grid;
+
+    public TvSagas(TvView v, Section s, string open) : base(v)
+    {
+        (_s, _open, _key) = (s, open, $"grid|{s}|{open}");
+        Refresh();
+    }
+
+    private int At { get => Math.Clamp(Tv.Col.GetValueOrDefault(_key), 0, Math.Max(0, _list.Count - 1)); set => Tv.Col[_key] = value; }
+
+    public override void Refresh()
+    {
+        (var title, _list, var loading) = Vm.SagaPage(_s, _open);
+        Children.Clear();
+        Children.Add(Tv.T(title, 18, 600).At(Tv.Edge + 1, 60));
+        var w = (Tv.W - Tv.Edge * 2 - 5 * (Cols - 1)) / Cols;
+        _grid = new TvGrid(_list, At, Cols, w, 200, 205, o => new Border { Clip = Nx.Rounded(w, 200, 5), Child = Tv.Face(o, w, 200) }, i => { var same = i == At; At = i; Sync(); if (same) Ok(); }) { Width = Tv.W - Tv.Edge, Height = Tv.H - 88 };
+        Children.Add(_grid.At(Tv.Edge, 88));
+        if (_list.Count == 0) Children.Add(Tv.T(loading ? "Caricamento…" : "Nessun contenuto.", 15, color: Nx.Text2).At(Tv.Edge + 1, 104));
+        Sync();
+    }
+
+    protected override void Sync()
+    {
+        _grid?.Set(At, Active);
+        if (Active) V.Say(Tv.NameOf(_list.ElementAtOrDefault(At)));
+    }
+
+    public override bool Press(Key k)
+    {
+        if (k == Key.Escape) { Tv.Col.Remove(_key); return false; }
+        if (Tv.Step(k, At, Cols, _list.Count) is not { } n) return k != Key.Up;
+        At = n;
+        Sync();
+        return true;
+    }
+
+    public override void Ok()
+    {
+        if (_list.ElementAtOrDefault(At) is Title t) V.Open(t);
+        else if (_list.ElementAtOrDefault(At) is Saga s) V.OpenSaga($"{Tmdb.Sagas}/{s.Row.Id}");
+    }
 }
 
 /// <summary>Una libreria o un genere di Jellyfin: titolo, ordinamento e griglia.</summary>

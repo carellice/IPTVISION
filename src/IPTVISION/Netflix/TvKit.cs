@@ -129,10 +129,11 @@ internal static class Tv
     {
         Title t => Dots(t.IsSeries ? "Serie" : "Film", genre, (t.Year ?? t.Card?.Year) is { Length: >= 4 } y ? y[..4] : null, Stars(t.Rating)),
         Channel c => vm.GuideOf(c).Now is var now ? Dots("In diretta", now != null ? c.Name : null, now?.TimeRange) : "",
+        Saga s => Dots("Collezione", $"{s.Count} titoli"),
         _ => "",
     };
 
-    public static string NameOf(object? o) => o switch { Title t => t.Name, Channel c => c.Name, Episode e => e.DisplayTitle, Programme p => p.Title, SeeAll => "Vedi tutto", _ => "" };
+    public static string NameOf(object? o) => o switch { Title t => t.Name, Channel c => c.Name, Saga s => s.Row.Title, Episode e => e.DisplayTitle, Programme p => p.Title, SeeAll => "Vedi tutto", _ => "" };
 
     /// <summary>La locandina di un riquadro; per un canale il logo, per l'ultimo la freccia.</summary>
     public static FrameworkElement Face(object o, double w, double h, double size = 14, bool named = false)
@@ -146,6 +147,16 @@ internal static class Tv
             label.TextAlignment = TextAlignment.Center;
             art.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Bottom, Background = Nx.B("#99000000"), Padding = new Thickness(8, 7, 8, 7), Child = label });
             return art;
+        }
+        if (o is Saga s)
+        {
+            var cover = Crop(s.Poster, w, h);
+            cover.Children.Add(new Border
+            {
+                VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(7, 34, 7, 7), Child = Nx.Column(T(s.Row.Title, 13, 700, lines: 3, height: 1.15), T($"{s.Count} titoli", 11, color: Nx.Soft, top: 2)),
+                Background = Shade(false, ("#00000000", 0), ("#B3000000", .45), ("#F2000000", 1)).Background,
+            });
+            return cover;
         }
         if (o is not Title t)
         {

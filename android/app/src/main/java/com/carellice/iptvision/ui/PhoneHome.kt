@@ -332,11 +332,14 @@ private fun Page(vm: AppViewModel, section: Section, open: String?, onVoiceSearc
     Section.Discover -> when {
         open == null -> TitlesPage(vm, null)
         open == NEW_ID -> NewPage(vm)
+        Tmdb.isSaga(open) -> SagaGrid(vm, section, open)
         else -> TitleGrid(vm, open.startsWith("m:"), open.drop(2)) { vm.closeCategory(section) }
     }
     Section.Movies, Section.Series -> {
         val film = section == Section.Movies
-        if (open == null) TitlesPage(vm, if (film) Tmdb.Kind.Movie else Tmdb.Kind.Tv) else TitleGrid(vm, film, open) { vm.closeCategory(section) }
+        if (open == null) TitlesPage(vm, if (film) Tmdb.Kind.Movie else Tmdb.Kind.Tv)
+        else if (Tmdb.isSaga(open)) SagaGrid(vm, section, open)
+        else TitleGrid(vm, film, open) { vm.closeCategory(section) }
     }
     Section.Live -> if (open == null) LivePage(vm) else ChannelsPage(vm, section, open)
     Section.Categories -> when {
@@ -526,6 +529,20 @@ internal fun PosterCard(vm: AppViewModel, t: Title, modifier: Modifier = Modifie
 }
 
 @Composable
+internal fun SagaRow(vm: AppViewModel, sagas: List<Saga>) = NxRow("Collezioni", { vm.openCategory(vm.section, Tmdb.SAGAS) }) {
+    items(sagas.take(40), key = { it.row.id }) { s -> Box(Modifier.width(posterW).aspectRatio(PosterRatio).clip(PosterShape).tap { vm.openCategory(vm.section, s.row.id) }) { SagaFace(s) } }
+}
+
+/** Tutte le collezioni, dalla A alla Z. */
+@Composable
+internal fun SagasPage(vm: AppViewModel, section: Section, sagas: List<Saga>) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    SubHead("Collezioni", { vm.leaveCategory(section) })
+    PosterGrid(vm, remember(sagas) { sagas.sortedBy { it.row.title.lowercase() } }, { it.row.id }) { s ->
+        Box(Modifier.fillMaxWidth().aspectRatio(PosterRatio).clip(PosterShape).tap { vm.openCategory(section, "${Tmdb.SAGAS}/${s.row.id}") }) { SagaFace(s) }
+    }
+}
+
+@Composable
 internal fun TopBadge(modifier: Modifier = Modifier) = Column(
     modifier.width(17.dp).height(20.dp).background(C.Accent, RoundedCornerShape(bottomStart = 3.dp)), Arrangement.Center, Alignment.CenterHorizontally,
 ) { NxText("TOP", 6, 900, C.OnAccent, lineHeight = 1.1f); NxText("10", 9, 900, C.OnAccent, lineHeight = 1f) }
@@ -633,7 +650,7 @@ internal data class Cat(val film: Boolean, val id: String, val name: String)
 /** Cosa mostrano Home, Film e Serie, su ogni schermo: le righe pronte e il titolo grande. */
 internal class Catalog(
     val pending: Boolean, val charts: List<Pair<Tmdb.Row, List<Title>>>, val cont: List<Title>, val mine: List<Title>, val recent: List<Title>,
-    val topKeys: Set<String>, val fresh: Set<String>, val cats: List<Cat>,
+    val topKeys: Set<String>, val fresh: Set<String>, val cats: List<Cat>, val sagas: List<Saga>,
 )
 
 @Composable
@@ -643,7 +660,8 @@ internal fun rememberCatalog(vm: AppViewModel, kind: Tmdb.Kind?): Catalog {
     fun pass(t: Title) = kind == null || t.kind == kind
     val matched = rememberMatched(vm, movies, series)
     val pending = matched == null && vm.tmdbError == null && vm.hasTmdb
-    val charts = remember(matched, kind) { matched.orEmpty().map { (r, l) -> r to l.filter(::pass) }.filter { (r, l) -> l.size >= if (r.top) 5 else 4 } }
+    val charts = remember(matched, kind) { matched.orEmpty().filter { !it.first.saga }.map { (r, l) -> r to l.filter(::pass) }.filter { (r, l) -> l.size >= if (r.top) 5 else 4 } }
+    val sagas = remember(matched, kind) { sagasOf(matched, kind) }
     val cont = remember(movies, series, vm.positionsVersion, kind) { vm.continueTitles().filter(::pass) }
     val mine = remember(movies, series, vm.positionsVersion, kind) { vm.listTitles().filter(::pass) }
     val recent = if (kind == Tmdb.Kind.Tv) emptyList() else rememberRecent(movies)
@@ -655,7 +673,7 @@ internal fun rememberCatalog(vm: AppViewModel, kind: Tmdb.Kind?): Catalog {
         // In home una categoria di film, una di serie e così via.
         (0 until maxOf(m.size, s.size)).flatMap { listOfNotNull(m.getOrNull(it), s.getOrNull(it)) }
     }
-    return Catalog(pending, charts, cont, mine, recent, topKeys, fresh, cats)
+    return Catalog(pending, charts, cont, mine, recent, topKeys, fresh, cats, sagas)
 }
 
 @Composable
@@ -702,20 +720,19 @@ private fun TitlesPage(vm: AppViewModel, kind: Tmdb.Kind?) {
                 NxRow(if (me != null) "$me, continua a guardare:" else "Continua a guardare") { items(cont, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } }
             }
             if (pending) items(2, key = { "sk$it" }) { SkeletonRow() }
+            val extra = {
+                if (cat.sagas.isNotEmpty()) item("sagas") { SagaRow(vm, cat.sagas) }
+                if (mine.isNotEmpty()) item("mine") { MineRow(vm, mine) }
+                if (recent.isNotEmpty()) item("recent") { NxRow("Aggiunti di recente", { open(Cat(true, ALL_ID, "")) }) { items(recent, key = { it.key }) { card(it) } } }
+            }
             charts.forEachIndexed { i, (r, l) ->
                 item(r.id) {
                     if (r.top) NxRow("Top 10 " + when (kind) { Tmdb.Kind.Movie -> "dei film di oggi"; Tmdb.Kind.Tv -> "delle serie di oggi"; null -> "di oggi" }) { itemsIndexed(l.take(10), key = { _, t -> t.key }) { n, t -> RankCard(vm, t, n + 1) } }
                     else NxRow(r.title) { items(l.take(40), key = { it.key }) { card(it) } }
                 }
-                if (i == 1) {
-                    if (mine.isNotEmpty()) item("mine") { MineRow(vm, mine) }
-                    if (recent.isNotEmpty()) item("recent") { NxRow("Aggiunti di recente", { open(Cat(true, ALL_ID, "")) }) { items(recent, key = { it.key }) { card(it) } } }
-                }
+                if (i == 1) extra()
             }
-            if (charts.size < 2 && !pending) {
-                if (mine.isNotEmpty()) item("mine") { MineRow(vm, mine) }
-                if (recent.isNotEmpty()) item("recent") { NxRow("Aggiunti di recente", { open(Cat(true, ALL_ID, "")) }) { items(recent, key = { it.key }) { card(it) } } }
-            }
+            if (charts.size < 2 && !pending) extra()
             items(cats, key = { "c:${it.film}:${it.id}" }) { c ->
                 val l = remember(c, movies, series) { if (c.film) vm.moviesFor(c.id).take(24).map { it.title() } else vm.seriesFor(c.id).take(24).map { it.title() } }
                 NxRow(c.name, { open(c) }) { items(l, key = { it.key }) { card(it) } }
@@ -857,6 +874,30 @@ private fun NewPage(vm: AppViewModel) {
     }
 }
 
+/** I titoli di una collezione, dal primo uscito; oppure tutte le collezioni. */
+@Composable
+private fun SagaGrid(vm: AppViewModel, section: Section, open: String) {
+    val matched = rememberMatched(vm, vm.movies, vm.series)
+    val one = matched?.firstOrNull { it.first.id == open.substringAfter('/') }
+    if (one == null) { SagasPage(vm, section, remember(matched) { sagasOf(matched, kindOf(section)) }); return }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        SubHead(one.first.title, { vm.leaveCategory(section) })
+        PosterGrid(vm, one.second)
+    }
+}
+
+@Composable
+internal fun PosterGrid(vm: AppViewModel, list: List<Title>) = PosterGrid(vm, list, { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
+
+@Composable
+private fun <T> PosterGrid(vm: AppViewModel, list: List<T>, key: (T) -> Any, card: @Composable (T) -> Unit) {
+    val state = rememberLazyGridState()
+    ScrollTopEffect(vm) { state.scrollToItem(0) }
+    LazyVerticalGrid(GridCells.Fixed(columns), state = state, contentPadding = PaddingValues(start = edge, end = edge, top = 6.dp, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        gridItems(list, key = key) { card(it) }
+    }
+}
+
 @Composable
 private fun TitleGrid(vm: AppViewModel, film: Boolean, id: String, close: () -> Unit) {
     val section = if (film) Section.Movies else Section.Series
@@ -867,13 +908,7 @@ private fun TitleGrid(vm: AppViewModel, film: Boolean, id: String, close: () -> 
         SubHead(name, close) { SortButton(vm, section, compact = true) }
         if (lib == null) DownloadProgress(if (film) "Caricamento film…" else "Caricamento serie…", if (film) vm.moviesProgress else vm.seriesProgress)
         else if (list.isEmpty()) Empty("Nessun contenuto.")
-        else {
-            val state = rememberLazyGridState()
-            ScrollTopEffect(vm) { state.scrollToItem(0) }
-            LazyVerticalGrid(GridCells.Fixed(columns), state = state, contentPadding = PaddingValues(start = edge, end = edge, top = 6.dp, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                gridItems(list, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
-            }
-        }
+        else PosterGrid(vm, list)
     }
 }
 

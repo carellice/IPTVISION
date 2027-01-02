@@ -229,7 +229,7 @@ fun TvShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
                 }
                 page?.key?.invoke(k) == true -> true
                 card -> { if (k == Key.Back) vm.back(); true }
-                k == Key.Back && vm.openCategory(vm.section) != null && !vm.categoryLocked(vm.section) -> { vm.closeCategory(vm.section); true }
+                k == Key.Back && vm.openCategory(vm.section) != null && !vm.categoryLocked(vm.section) -> { vm.leaveCategory(vm.section); true }
                 else -> { if (k == Key.DirectionUp || k == Key.Back) nav = here; true }
             }
         },
@@ -263,7 +263,7 @@ fun TvShell(vm: AppViewModel, onVoiceSearch: () -> Unit) {
 }
 
 @Composable
-private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: String?, active: Boolean, away: Boolean, onVoiceSearch: () -> Unit) = when (section) {
+private fun TvPage(vm: AppViewModel, front: Front, section: Section, open: String?, active: Boolean, away: Boolean, onVoiceSearch: () -> Unit) = if (section != Section.Jellyfin && Tmdb.isSaga(open)) TvSagaGrid(vm, front, section, open!!, active, away) else when (section) {
     Section.Search -> TvSearch(vm, front, active, away, onVoiceSearch)
     Section.Discover -> if (open == null) TitleShelves(vm, front, null, active, away) else TvTitleGrid(vm, front, open.startsWith("m:"), open.drop(2), active, away)
     Section.Movies -> if (open == null) TitleShelves(vm, front, Tmdb.Kind.Movie, active, away) else TvTitleGrid(vm, front, true, open, active, away)
@@ -344,7 +344,9 @@ internal class Shelf(val id: String, val title: String, val all: (() -> Unit)? =
 
 internal object SeeAll
 
-private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; is Pair<*, *> -> o.first!!; else -> "all" }
+internal fun sagaShelf(vm: AppViewModel, sagas: List<Saga>) = Shelf("sagas", "Collezioni", { vm.openCategory(vm.section, Tmdb.SAGAS) }) { sagas.take(40) }.takeIf { sagas.isNotEmpty() }
+
+private fun keyOf(o: Any): Any = when (o) { is Title -> o.key; is Channel -> o.streamId; is Saga -> o.row.id; is Pair<*, *> -> o.first!!; else -> "all" }
 
 @Composable
 private fun TitleShelves(vm: AppViewModel, front: Front, kind: Tmdb.Kind?, active: Boolean, away: Boolean) {
@@ -354,10 +356,11 @@ private fun TitleShelves(vm: AppViewModel, front: Front, kind: Tmdb.Kind?, activ
     val spare = cat.recent.ifEmpty { series?.let { vm.seriesFor(ALL_ID).take(12).map { e -> e.title() } }.orEmpty() }
     val hero = if (movies == null && series == null) null else rememberHero(kind, cat.charts, spare, cat.pending)
     val open = { c: Cat -> if (kind == null) vm.openCategory(Section.Discover, "${if (c.film) "m" else "s"}:${c.id}") else vm.openCategory(vm.section, c.id) }
-    val shelves = remember(cat.charts, cat.cont, cat.mine, cat.recent, cat.cats) {
+    val shelves = remember(cat.charts, cat.cont, cat.mine, cat.recent, cat.cats, cat.sagas) {
         buildList {
             if (cat.cont.isNotEmpty()) add(Shelf("cont", "Continua a guardare") { cat.cont })
             val extra = listOfNotNull(
+                sagaShelf(vm, cat.sagas),
                 Shelf("mine", "La mia lista") { cat.mine }.takeIf { cat.mine.isNotEmpty() },
                 Shelf("recent", "Aggiunti di recente", { open(Cat(true, ALL_ID, "")) }) { cat.recent }.takeIf { cat.recent.isNotEmpty() },
             )
@@ -455,7 +458,7 @@ internal fun TvShelves(
     fun colOf(s: Shelf) = (TvMemory.col["$page|${s.id}"] ?: 0).coerceIn(0, (s.items.size - 1).coerceAtLeast(0))
     val item = shelf?.items?.getOrNull(colOf(shelf))
     fun move(to: Int) { val s = shelves.getOrNull(to - first); if (s != null) TvMemory.row[page] = s.id else TvMemory.row.remove(page); version++ }
-    fun open(o: Any?) = when (o) { is Title -> vm.openTitle(o); is Channel -> vm.playChannel(o, shelf?.items?.filterIsInstance<Channel>() ?: vm.channelsFor(o.categoryId ?: ALL_ID)); is SeeAll -> shelf?.all?.invoke(); else -> {} }
+    fun open(o: Any?) = when (o) { is Title -> vm.openTitle(o); is Saga -> vm.openCategory(vm.section, o.row.id); is Channel -> vm.playChannel(o, shelf?.items?.filterIsInstance<Channel>() ?: vm.channelsFor(o.categoryId ?: ALL_ID)); is SeeAll -> shelf?.all?.invoke(); else -> {} }
     SideEffect {
         if (active) front.pad = Pad(
             key = { k ->
@@ -508,7 +511,7 @@ internal fun TvShelves(
         if (loading) Row(Modifier.offset(Tv.Edge, 488.dp), Arrangement.spacedBy(Tv.Gap)) { repeat(6) { Box(Modifier.width(Tv.Poster).height(90.dp).clip(RoundedCornerShape(5.dp)).shimmer()) } }
         LoadingBadge(vm, null)
         // Chi usa TalkBack sente dove si trova.
-        val said = if (finding) "Cerca tra i visti" else when (item) { is Title -> item.name; is Channel -> item.name; is SeeAll -> "Vedi tutto"; else -> (hero as? Title)?.name ?: (hero as? Channel)?.name }
+        val said = if (finding) "Cerca tra i visti" else when (item) { is Title -> item.name; is Channel -> item.name; is Saga -> item.row.title; is SeeAll -> "Vedi tutto"; else -> (hero as? Title)?.name ?: (hero as? Channel)?.name }
         if (active && !away && said != null) Box(Modifier.size(1.dp).semantics { contentDescription = listOfNotNull(shelf?.title, said).joinToString(": "); liveRegion = LiveRegionMode.Polite })
     }
 }
@@ -570,6 +573,7 @@ private fun Tags(l: List<String>, modifier: Modifier) = Row(modifier, Arrangemen
 internal fun metaOf(vm: AppViewModel, o: Any, art: Tmdb.Art?): String = when (o) {
     is Title -> listOfNotNull(if (o.isMovie) "Film" else "Serie", art?.genres?.firstOrNull(), (o.year ?: o.tmdb?.year)?.take(4)?.ifBlank { null }, (o.movie?.item?.rating ?: o.show!!.item.rating).takeIf { it > 0 }?.let { "★ %.1f".format(it) }).joinToString("  •  ")
     is Channel -> listOfNotNull("In diretta", o.name.takeIf { vm.epg.nowNext(o).first != null }, vm.epg.nowNext(o).first?.timeRange).joinToString("  •  ")
+    is Saga -> "Collezione  •  ${o.count} titoli"
     else -> ""
 }
 
@@ -614,6 +618,7 @@ internal fun PosterFace(vm: AppViewModel, o: Any, named: Boolean = false) {
     when (o) {
         is Title -> { val tm = rememberTmdb(vm, o.kind, o.name, o.year, o.tmdb, enabled = o.poster == null); Artwork(o.poster ?: Tmdb.img(tm?.poster), o.name, Modifier.fillMaxSize(), fontSize = 14) }
         is Channel -> ChannelArt(o, Modifier.fillMaxSize(), 16, named)
+        is Saga -> SagaFace(o)
         else -> Column(Modifier.fillMaxSize().background(Nx.Bar), Arrangement.Center, Alignment.CenterHorizontally) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = C.Text, modifier = Modifier.size(30.dp)); VSpace(10.dp); NxText("Vedi tutto", 14, 600) }
     }
 }
@@ -625,6 +630,12 @@ private fun BoxScope.WideFace(vm: AppViewModel, o: Any, tags: (Title) -> List<St
         LaunchedEffect(o) { delay(400); vm.ensureShortEpg(o) }
         ChannelArt(o, Modifier.fillMaxSize(), 30)
         vm.epg.nowNext(o).first?.let { ProgressLine(it.progressAt(System.currentTimeMillis() / 1000), Modifier.align(Alignment.BottomCenter).fillMaxWidth(), height = 4.dp) }
+        return
+    }
+    if (o is Saga) {
+        Artwork(o.backdrop ?: o.poster, "", Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC000000))))
+        NxText(o.row.title, 20, 900, lines = 2, lineHeight = 1.1f, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).width(240.dp))
         return
     }
     val t = o as? Title ?: return
@@ -656,6 +667,7 @@ private fun About(vm: AppViewModel, o: Any, started: Boolean) {
         val text = when {
             started && m != null -> m.variants.maxOf { vm.positions.resumeMs(it.key) }.let { at -> vm.progressOf(m).let { p -> if (p > 0f) "Ancora " + minutesText(((at / p - at) / 60000).toInt()) else null } }
             o is Channel -> now?.description?.ifBlank { null }
+            o is Saga -> o.row.overview.ifBlank { null }
             else -> tm?.overview?.ifBlank { null }
         }
         if (text != null) NxText(text, 14, 500, Color(0xFFD9D0BD), lines = if (o is Channel) 2 else 3, modifier = Modifier.padding(top = 4.dp), lineHeight = 1.36f)
@@ -705,7 +717,7 @@ private fun TopPill(text: String, on: Boolean, picked: Boolean = false) =
 
 /** Pagina con titolo, ordinamento e griglia. */
 @Composable
-internal fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, onCategories: (() -> Unit)? = null, cell: @Composable (Any) -> Unit) {
+internal fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, section: Section, title: String, list: List<T>, active: Boolean, away: Boolean, cols: Int, h: Dp, step: Dp, onOk: (T) -> Unit, onHold: ((T) -> Unit)? = null, onCategories: (() -> Unit)? = null, sorts: Boolean = true, cell: @Composable (Any) -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") version
     val at = (TvMemory.col[page] ?: 0).coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -715,7 +727,7 @@ internal fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, se
         if (active) front.pad = Pad(
             key = { k ->
                 if (sorting) when (k) { Key.DirectionDown -> { sorting = false; true }; Key.DirectionUp, Key.Back -> { sorting = false; false }; else -> { cats = k == Key.DirectionLeft && onCategories != null; true } }
-                else if (k == Key.DirectionUp && at < cols) { sorting = true; true }
+                else if (k == Key.DirectionUp && at < cols) { sorting = sorts; sorts }
                 else if (k == Key.Back) { TvMemory.col.remove(page); false }
                 else { gridStep(k, at, cols, list.size)?.let { TvMemory.col[page] = it; version++ }; true }
             },
@@ -732,13 +744,29 @@ internal fun <T : Any> GridPage(vm: AppViewModel, front: Front, page: String, se
             NxText(title, 18, 600)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onCategories != null) TopPill("Categorie", sorting && cats)
-                TopPill("Ordine: ${vm.sortOf(section).label}", sorting && !cats)
+                if (sorts) TopPill("Ordine: ${vm.sortOf(section).label}", sorting && !cats)
             }
         }
         if (list.isEmpty()) Empty("Nessun contenuto.")
         else TvGrid(list, at, !away && !sorting, cols, Tv.Edge, 94.dp, (960.dp - Tv.Edge * 2 - 5.dp * (cols - 1)) / cols, h, step, cell)
     }
 }
+
+/** I titoli di una collezione, dal primo uscito; oppure tutte le collezioni. */
+@Composable
+private fun TvSagaGrid(vm: AppViewModel, front: Front, section: Section, open: String, active: Boolean, away: Boolean) {
+    val matched = rememberMatched(vm, vm.movies, vm.series)
+    val one = matched?.firstOrNull { it.first.id == open.substringAfter('/') }
+    if (one == null) TvSagas(vm, front, section, remember(matched) { sagasOf(matched, kindOf(section)) }, active, away)
+    else GridPage(vm, front, "grid|$open", section, one.first.title, one.second, active, away, 6, 200.dp, 205.dp, { vm.openTitle(it) }, sorts = false) { Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it) } }
+}
+
+/** Tutte le collezioni, dalla A alla Z. */
+@Composable
+internal fun TvSagas(vm: AppViewModel, front: Front, section: Section, sagas: List<Saga>, active: Boolean, away: Boolean) =
+    GridPage(vm, front, "grid|$section|${Tmdb.SAGAS}", section, "Collezioni", remember(sagas) { sagas.sortedBy { it.row.title.lowercase() } }, active, away, 6, 200.dp, 205.dp, { vm.openCategory(section, "${Tmdb.SAGAS}/${it.row.id}") }, sorts = false) {
+        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it) }
+    }
 
 @Composable
 private fun TvTitleGrid(vm: AppViewModel, front: Front, film: Boolean, id: String, active: Boolean, away: Boolean) {

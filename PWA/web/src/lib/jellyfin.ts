@@ -4,7 +4,7 @@ import { initials, joinMeta, normalize, stars } from '../../../shared/text.ts'
 import { api } from './api.ts'
 import { app, emit } from './app.ts'
 import type { ListSort } from './library.ts'
-import type { Title, Tmdb } from './tmdb.ts'
+import { type Title, type Tmdb, type TmdbRow, isSaga } from './tmdb.ts'
 
 // The user's Jellyfin, through the home server (/jellyfin/-/): its films and series become the titles of the app,
 // so cards, details and player are the usual ones. Their keys start with "j:" (episodes "e:j:").
@@ -24,7 +24,7 @@ type Item = {
   Id: string; Name: string; Type: string; Overview?: string; Genres?: string[]; CommunityRating?: number; ProductionYear?: number
   RunTimeTicks?: number; DateCreated?: string; DateLastMediaAdded?: string; UserData?: UserData; CollectionType?: string; LocationType?: string
   ImageTags?: Record<string, string>; BackdropImageTags?: string[]
-  SeriesId?: string; IndexNumber?: number; ParentIndexNumber?: number
+  SeriesId?: string; IndexNumber?: number; ParentIndexNumber?: number; ProviderIds?: Record<string, string>
   People?: { Name: string; Type: string }[]
   MediaSources?: { Id: string; MediaStreams?: Stream[]; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number }[]
 }
@@ -46,6 +46,9 @@ export const jf = {
   shelves: null as Shelf[] | null,
   /** The titles of the rows already seen. */
   rows: {} as Record<string, Title[]>,
+  /** The collections of TMDB with more than one title here. */
+  sagas: [] as { row: TmdbRow; shelf: Shelf; count: number }[],
+  sagasAt: 0,
   grid: null as { id: string; sort: ListSort; titles: Title[]; loading: boolean } | null,
   similar: { key: '', titles: [] as Title[] },
   error: null as string | null,
@@ -53,7 +56,7 @@ export const jf = {
 
 /** Another Jellyfin, or none: nothing of the one before stays. */
 export function resetJellyfin() {
-  Object.assign(jf, { pos: empty(), favorites: new Set(), resume: [], mine: [], recent: [], shelves: null, rows: {}, grid: null, similar: { key: '', titles: [] }, error: null })
+  Object.assign(jf, { pos: empty(), favorites: new Set(), resume: [], mine: [], recent: [], shelves: null, rows: {}, sagas: [], sagasAt: 0, grid: null, similar: { key: '', titles: [] }, error: null })
   playing = null
 }
 
@@ -212,6 +215,23 @@ export async function refreshJellyfin(again = false): Promise<void> {
   return loading
 }
 
+/** Which collections are here too: Jellyfin knows the TMDB code of every title. */
+export async function findSagas(rows: TmdbRow[]) {
+  // Like libraries and genres on the other apps, asked again after an hour.
+  if (!rows.length || Date.now() - jf.sagasAt < 3600_000) return
+  jf.sagasAt = Date.now()
+  const who = app.jellyfin
+  const r = await get<Items>('/Items', { recursive: true, includeItemTypes: 'Movie,Series', fields: 'ProviderIds', enableImages: false, enableUserData: false, enableTotalRecordCount: false }).catch(() => null)
+  if (app.jellyfin !== who) return
+  if (!r) { jf.sagasAt = 0; return }
+  const own = new Map(r.Items.map((i) => [`${i.Type === 'Series' ? 'tv' : 'movie'}${i.ProviderIds?.Tmdb}`, i.Id]))
+  jf.sagas = rows.flatMap((row) => {
+    const ids = row.items.flatMap((t) => own.get(t.type + t.id) ?? [])
+    return ids.length > 1 ? [{ row, shelf: { id: row.id, title: row.title, query: `ids=${ids.join(',')}` }, count: ids.length }] : []
+  })
+  emit()
+}
+
 const asked = new Set<string>()
 /** The titles of one row: some at random, a different choice every time the app opens. */
 export function loadRow(s: Shelf) {
@@ -229,7 +249,7 @@ const SORTS: Partial<Record<ListSort, [string, string]>> = {
 /** Every title of a library or a genre, a page after the other: the first ones are on screen at once. */
 export async function loadGrid(s: Shelf, sort: ListSort) {
   const g: NonNullable<typeof jf.grid> = (jf.grid = { id: s.id, sort, titles: [], loading: true })
-  const [sortBy, sortOrder] = SORTS[sort] ?? ['SortName', 'Ascending']
+  const [sortBy, sortOrder] = isSaga(s.id) ? ['PremiereDate,SortName', 'Ascending'] : SORTS[sort] ?? ['SortName', 'Ascending']
   const size = 200
   try {
     for (let n = 0; jf.grid === g; n += size) {

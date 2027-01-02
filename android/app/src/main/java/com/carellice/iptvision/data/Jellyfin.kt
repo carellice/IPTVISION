@@ -157,6 +157,8 @@ class Jellyfin(
     data class Shelf(val id: String, val title: String, val filter: Pair<String, String>) {
         /** Un genere con tre titoli non merita una riga: resta in "Sfoglia". */
         val least get() = if (filter.first == "genreIds") 4 else 1
+        /** Una collezione di TMDB: i suoi titoli stanno dal primo uscito. */
+        val saga get() = filter.first == "ids"
     }
 
     class Grid(val id: String, val sort: ListSort) {
@@ -342,6 +344,28 @@ class Jellyfin(
         }
     }
 
+    /** Le collezioni di TMDB con più di un titolo in questo Jellyfin, che di ogni titolo conosce il codice TMDB, e quanti ne hanno. */
+    var sagas by mutableStateOf<List<Triple<Tmdb.Row, Shelf, Int>>>(emptyList()); private set
+
+    /** Per quali righe di TMDB e quale libreria sono state cercate. */
+    private var sagasFor: Pair<Any, Any>? = null
+
+    suspend fun findSagas(all: List<Tmdb.Row>) {
+        val from = all to (shelves ?: return)
+        if (sagasFor.let { it != null && it.first === from.first && it.second === from.second }) return
+        val rows = all.filter { it.saga }.ifEmpty { return }
+        val own = try {
+            list("/Items", mapOf("recursive" to true, "includeItemTypes" to "Movie,Series", "fields" to "ProviderIds", "enableImages" to false, "enableUserData" to false, "enableTotalRecordCount" to false)) {
+                (if (it.optString("Type") == "Series") Tmdb.Kind.Tv else Tmdb.Kind.Movie) to it.optJSONObject("ProviderIds")?.str("Tmdb")?.toIntOrNull() to it.getString("Id")
+            }.toMap()
+        } catch (_: JellyfinException) { return }
+        sagas = rows.mapNotNull { r ->
+            val ids = r.items.mapNotNull { own[it.kind to it.id] }
+            if (ids.size > 1) Triple(r, Shelf(r.id, r.title, "ids" to ids.joinToString(",")), ids.size) else null
+        }
+        sagasFor = from
+    }
+
     private val asked = HashSet<String>()
 
     /** I titoli di una riga: alcuni a caso, diversi a ogni apertura dell'app. */
@@ -360,7 +384,7 @@ class Jellyfin(
         val g = Grid(s.id, sort).also { grid = it }
         gridJob?.cancel()
         gridJob = scope.launch {
-            val (by, order) = when (sort) {
+            val (by, order) = if (s.saga) "PremiereDate,SortName" to "Ascending" else when (sort) {
                 ListSort.Recent -> "DateCreated,SortName" to "Descending"
                 ListSort.NameDesc -> "SortName" to "Descending"
                 ListSort.Year -> "ProductionYear,SortName" to "Descending"

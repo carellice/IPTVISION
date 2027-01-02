@@ -11,7 +11,7 @@ import {
 } from './library.ts'
 import * as jf from './jellyfin.ts'
 import { PlayerController } from './player.ts'
-import { hasTmdb, setTmdbKey, tmdbKey } from './tmdb.ts'
+import { SAGAS, hasTmdb, setTmdbKey, tmdbKey } from './tmdb.ts'
 import { toast } from '../components/ui.tsx'
 
 // AppViewModel.kt for the browser: navigation, catalog, favorites and positions, playback.
@@ -270,7 +270,7 @@ export function back(): boolean {
     emit()
     return true
   }
-  if (screen().kind === 'Home' && app.open[app.section] != null) { closeCategory(app.section); return true }
+  if (screen().kind === 'Home' && app.open[app.section] != null) { leaveCategory(app.section); return true }
   // On the phone "Visti" is opened from "Il mio D Vision".
   if (screen().kind === 'Home' && app.section === 'Seen' && matchMedia('(max-width: 719px)').matches) { setSection('MyList'); return true }
   if (screen().kind === 'Home' && app.section !== 'Discover') { setSection('Discover'); return true }
@@ -321,6 +321,12 @@ export function setCategoryKind(kind: CategoryKind) {
 
 export function closeCategory(s: Section) {
   app.open = { ...app.open, [s]: null }
+  emit()
+}
+
+/** Back: from a collection opened from the list of all, to the list. */
+export function leaveCategory(s: Section) {
+  app.open = { ...app.open, [s]: app.open[s]?.startsWith(SAGAS + '/') ? SAGAS : null }
   emit()
 }
 

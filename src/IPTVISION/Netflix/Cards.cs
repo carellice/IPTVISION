@@ -141,6 +141,28 @@ internal sealed class TitleCard : TitlePicture
     };
 }
 
+/// <summary>Una collezione: la sua scena, il nome e quanti titoli ha; si apre come una categoria.</summary>
+internal sealed class SagaCard : CardBase
+{
+    private readonly Saga _s;
+
+    public SagaCard(BrowseView v, Saga s, double w, string open) : base(w, Math.Round(w * .5625), 12)
+    {
+        _s = s;
+        v.Bind(this, $"Collezione {s.Row.Title}, {s.Count} titoli", () => v.Vm.OpenSaga(open), null, null);
+    }
+
+    protected override void Fill()
+    {
+        Children.Add(Nx.Pic(_s.Backdrop("w500"), Width));
+        Children.Add(new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12, 34, 12, 10), Background = Nx.Linear(180, Width, 90, ("#00000000", 0), ("#D9000000", 1)),
+            Child = Nx.Column(Nx.T(_s.Row.Title, 17, FontWeights.ExtraBold, line: 19, clamp: 2), Nx.T($"{_s.Count} titoli", 12, FontWeights.Medium, Nx.Text2, margin: new Thickness(0, 3, 0, 0))),
+        });
+    }
+}
+
 /// <summary>Top 10: il numero grande a contorno con la locandina accanto.</summary>
 internal sealed class RankCard : CardBase
 {

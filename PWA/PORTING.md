@@ -110,6 +110,7 @@ sort and grid per section, lastStreamId, lastCategoryId.
 | Quiz | `data/Quiz.kt` | `shared/quiz.ts` | done |
 | Resume episode, next/prev, countdown 10 s | `AppViewModel.kt` | `web/src/lib/app.ts` | done |
 | Player watchdog + reconnect (backoff 1 s … 15 s, limits 12/25/20/35 s, 6 VOD attempts) | `player/PlayerController.kt` | `web/src/lib/player.ts` | done |
+| Collections of TMDB (sagas from the sequels most voted, universes and studios from keywords and companies; weekly) | `data/Tmdb.kt` `loadSagas`, `data/Jellyfin.kt` `findSagas` | `web/src/lib/tmdb.ts` `loadSagas`, `web/src/lib/jellyfin.ts` `findSagas` | done |
 | Picture of the point being picked (the player itself moves there) | `player/PlayerController.kt` `scrubTo` | `/api/frame` (ffmpeg, one JPEG every 10 s; for IPTV it closes the stream first, one connection) · `web/src/lib/player.ts` `scrub` | done |
 
 ## Jellyfin client

@@ -163,7 +163,13 @@ export function findInCatalog(t: Tmdb, index: CatalogIndex): Title | null {
 
 // --- the rows of the home --------------------------------------------------------------------------------
 
-export type TmdbRow = { id: string; title: string; items: Tmdb[]; top?: boolean }
+/** A chart, or a collection (`isSaga`), which has artwork of its own. */
+export type TmdbRow = { id: string; title: string; items: Tmdb[]; top?: boolean; poster?: string | null; backdrop?: string | null }
+
+const SAGA = 'saga:'
+/** The list of all the collections; one opened from there is "sagas/" and its id, and Back returns to the list. */
+export const SAGAS = 'sagas'
+export const isSaga = (id: string | null | undefined) => id != null && (id.startsWith(SAGA) || id.startsWith(SAGAS))
 
 type Source = [Kind, string, Record<string, string | number>?]
 
@@ -199,21 +205,29 @@ function interleave<T>(lists: T[][]): T[] {
   return out
 }
 
-const ROWS = 'iptvision.tmdbRows2'
 const keyHash = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
 
-/** The charts change once a day: downloaded at the first open of the day, then read from the browser. */
-export async function loadRows(): Promise<TmdbRow[]> {
-  const day = new Date().toLocaleDateString('sv')
+/** Rows read from the browser when they are of this period (`day`), else downloaded, and saved when they are all there. */
+async function saved(name: string, day: string, load: () => Promise<{ rows: TmdbRow[]; whole: boolean }>): Promise<TmdbRow[]> {
+  const hash = keyHash(key)
   try {
-    const c = JSON.parse(localStorage.getItem(ROWS) ?? 'null') as { day: string; key: number; rows: TmdbRow[] } | null
-    if (c && c.day === day && c.key === keyHash(key)) return c.rows
+    const c = JSON.parse(localStorage.getItem(name) ?? 'null') as { day: string; key: number; rows: TmdbRow[] } | null
+    if (c && c.day === day && c.key === hash) return c.rows
   } catch { /* nothing saved */ }
-  const rows = await downloadRows()
-  // Only when TMDB answered: empty rows (no network) must not stay all day.
-  if (rows.some((r) => r.items.length > 0)) try { localStorage.setItem(ROWS, JSON.stringify({ day, key: keyHash(key), rows })) } catch { /* full */ }
+  const { rows, whole } = await load()
+  if (whole) try { localStorage.setItem(name, JSON.stringify({ day, key: hash, rows })) } catch { /* full */ }
   return rows
 }
+
+/** The charts change once a day: downloaded at the first open of the day, then read from the browser. */
+export const loadRows = () => saved('iptvision.tmdbRows2', new Date().toLocaleDateString('sv'), async () => {
+  const rows = await downloadRows()
+  // Only when TMDB answered: empty rows (no network) must not stay all day.
+  return { rows, whole: rows.some((r) => r.items.length > 0) }
+})
+
+/** The collections change rarely: once a week. */
+export const loadSagas = () => saved('iptvision.tmdbSagas', `week ${Math.floor(Date.now() / (7 * 86400_000))}`, downloadSagas)
 
 function downloadRows(): Promise<TmdbRow[]> {
   return Promise.all(rowDefs.map(async (d) => {
@@ -225,6 +239,65 @@ function downloadRows(): Promise<TmdbRow[]> {
     const byKind = [answers.filter((_, i) => d.sources[i][0] === 'movie').flat(), answers.filter((_, i) => d.sources[i][0] === 'tv').flat()]
     return { id: d.id, title: d.title, top: d.top, items: d.sources.some(([, p]) => p.startsWith('trending')) ? answers.flat() : interleave(byKind) }
   }))
+}
+
+// --- collections: sagas, universes and studios -------------------------------------------------------------
+
+/** The ones that TMDB does not have as a collection, but as a keyword (with films and series) or as the studios that made them. */
+const worlds: [string, Record<string, string>][] = [
+  ['Marvel Cinematic Universe', { with_keywords: '180547' }],
+  ['Universo DC', { with_keywords: '229266|312528' }],
+  ['Classici Disney', { with_companies: '3166|171656|6125', with_genres: '16' }],
+  ['Pixar', { with_companies: '3', with_genres: '16' }],
+  ['DreamWorks Animation', { with_companies: '521', with_genres: '16' }],
+]
+
+/** The films that lead to the collections, which TMDB does not list: the sequels (keyword 9663) most voted and of the moment, and the Italian films. */
+const seeds: Source[] = [
+  ...pages(['movie', 'discover/movie', { with_keywords: 9663, sort_by: 'vote_count.desc' }], 25),
+  ...pages(['movie', 'discover/movie', { with_keywords: 9663, sort_by: 'popularity.desc', 'vote_count.gte': 50 }], 3),
+  ...pages(['movie', 'discover/movie', { with_original_language: 'it', sort_by: 'vote_count.desc' }], 20),
+]
+
+/** "Harry Potter - Collezione" is called Harry Potter. */
+export const sagaName = (name: string) => name.replace(/\s*[-–:]?\s*\b(collezione|collection)$/i, '') || name
+
+/** From the first released; the ones without a date yet at the end. */
+const inOrder = (films: [Raw, Kind][]) => films
+  .sort(([a], [b]) => (a.release_date || a.first_air_date || 'x').localeCompare(b.release_date || b.first_air_date || 'x'))
+  .flatMap(([r, k]) => toTmdb(r, k) ?? [])
+
+/**
+ * The collections of TMDB with all their titles, the best known first.
+ * shortcut: about 800 requests, once a week; a saga without a sequel among the most voted is missing, add pages to `seeds` if it matters.
+ */
+async function downloadSagas(): Promise<{ rows: TmdbRow[]; whole: boolean }> {
+  let whole = true
+  const ask = <T>(path: string, params?: Record<string, string | number>) => get<T>(path, params).catch(() => { whole = false; return null })
+  const all = async (sources: Source[]) => (await Promise.all(sources.map(async ([k, path, params]) => ((await ask<Page>(path, params))?.results ?? []).map((r): [Raw, Kind] => [r, k])))).flat()
+
+  const made = await Promise.all(worlds.map(async ([title, filter]): Promise<TmdbRow> => {
+    const films = pages(['movie', 'discover/movie', { ...filter, sort_by: 'vote_count.desc', 'with_runtime.gte': 40 }], 4)
+    const series = filter.with_companies ? [] : pages(['tv', 'discover/tv', { ...filter, sort_by: 'vote_count.desc' }], 2)
+    const found = new Map((await all([...films, ...series])).map((f) => [f[1] + f[0].id, f]))
+    return { id: SAGA + title, title, items: inOrder([...found.values()]) }
+  }))
+  const queue = [...new Set((await all(seeds)).map(([r]) => r.id))]
+  const known = new Set<number>()
+  const found = new Map<number, TmdbRow>()
+  // Four at a time, so that the artwork of the pages does not wait; the films of the collections already found are not asked.
+  while (queue.length) {
+    const some: number[] = []
+    while (some.length < 4 && queue.length) { const id = queue.shift()!; if (!known.has(id)) some.push(id) }
+    const films = await Promise.all(some.map((id) => ask<{ belongs_to_collection: { id: number } | null }>(`movie/${id}`)))
+    const ids = [...new Set(films.flatMap((f) => f?.belongs_to_collection?.id ?? []))].filter((id) => !found.has(id))
+    for (const c of await Promise.all(ids.map((id) => ask<{ id: number; name: string; poster_path: string | null; backdrop_path: string | null; parts: Raw[] }>(`collection/${id}`)))) {
+      if (!c) continue
+      c.parts.forEach((p) => known.add(p.id))
+      found.set(c.id, { id: SAGA + c.id, title: sagaName(c.name), items: inOrder(c.parts.map((p) => [p, 'movie'])), poster: c.poster_path, backdrop: c.backdrop_path })
+    }
+  }
+  return { rows: [...made, ...found.values()].filter((r) => r.items.length > 1), whole }
 }
 
 /** The TMDB card of one catalog title (continue watching, detail screens), asked once per title. */

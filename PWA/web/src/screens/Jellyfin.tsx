@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DropMenu, LazyRow, Row, RowSkeleton, TitleCard, keyOf } from '../components/cards.tsx'
-import { ActionButton, Empty, IconButton, Loading, useWide } from '../components/ui.tsx'
-import { VirtualGrid } from '../components/virtual.tsx'
-import { app, closeCategory, openCategory, sortOf, useApp } from '../lib/app.ts'
-import { type Shelf, jf, loadGrid, loadRow, refreshJellyfin } from '../lib/jellyfin.ts'
-import type { Title } from '../lib/tmdb.ts'
-import { SortButton } from './Browse.tsx'
-import { Hero, Page, RemoveDialog, type Removing } from './Discover.tsx'
+import { ActionButton, Empty, Loading } from '../components/ui.tsx'
+import { app, leaveCategory, openCategory, sortOf, useApp } from '../lib/app.ts'
+import { type Shelf, findSagas, jf, loadGrid, loadRow, refreshJellyfin } from '../lib/jellyfin.ts'
+import { SAGAS, type Title, isSaga } from '../lib/tmdb.ts'
+import { Hero, Page, RemoveDialog, type Removing, SagaList, SagaRow, TitleGrid, useTmdbRows } from './Discover.tsx'
 
 // The page of the user's Jellyfin, there only when it is set in Impostazioni: the same rows, cards and grids of the Home.
 
 export function JellyfinSection() {
   useApp()
-  const shelf = jf.shelves?.find((s) => s.id === app.open.Jellyfin)
+  const { sagas } = useTmdbRows()
+  const ready = jf.shelves != null
+  useEffect(() => { if (ready) void findSagas(sagas) }, [ready, sagas])
+  const open = app.open.Jellyfin
+  if (open === SAGAS) return <SagaList section="Jellyfin" sagas={jf.sagas} />
+  const shelf = [...(jf.shelves ?? []), ...jf.sagas.map((s) => s.shelf)].find((s) => s.id === open?.split('/').at(-1))
   return shelf ? <ShelfGrid key={shelf.id} shelf={shelf} /> : <JellyfinPage />
 }
 
@@ -48,6 +51,7 @@ function JellyfinPage() {
       {resume.length > 0 && <Row id="Jellyfin:cont" title="Continua a guardare">{resume.map((t) => <TitleCard key={keyOf(t)} t={t} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>}
       {mine.length > 0 && <Row id="Jellyfin:mine" title="La mia lista">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} onLong={() => setRemove({ t, from: 'list' })} />)}</Row>}
       {recent.length > 0 && <Row id="Jellyfin:recent" title="Aggiunti di recente">{recent.map((t) => <TitleCard key={keyOf(t)} t={t} badge={fresh.has(keyOf(t)) ? 'Aggiunto di recente' : null} />)}</Row>}
+      {jf.sagas.length > 0 && <SagaRow section="Jellyfin" sagas={jf.sagas} />}
       {/* A genre with three titles is not worth a row: it stays in "Sfoglia". */}
       {shelves.filter((s) => (rows[s.id]?.length ?? 9) >= (s.query.startsWith('genre') ? 4 : 1)).map((s) => (
         <LazyRow key={s.id} deps={[rows[s.id]]}>{() => <ShelfRow s={s} titles={rows[s.id]} />}</LazyRow>
@@ -65,24 +69,9 @@ function ShelfRow({ s, titles }: { s: Shelf; titles: Title[] | undefined }) {
 
 /** Every title of a library or of a genre. */
 function ShelfGrid({ shelf }: { shelf: Shelf }) {
-  const wide = useWide()
   const sort = sortOf('Jellyfin')
   const mine = jf.grid?.id === shelf.id && jf.grid.sort === sort ? jf.grid : null
   useEffect(() => { if (!mine) void loadGrid(shelf, sort) }, [shelf, sort])
-  const list = mine?.titles ?? []
-  return (
-    <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
-      <div className="nx-title">
-        <IconButton icon="arrow_back" title="Indietro" onClick={() => closeCategory('Jellyfin')} />
-        <h1 className="ellipsis">{shelf.title}</h1>
-        {wide && <Browse on={shelf.id} />}
-        <div style={{ flex: 1 }} />
-        <SortButton section="Jellyfin" compact={!wide} />
-      </div>
-      {list.length === 0 ? (!mine || mine.loading ? <Loading text="Caricamento…" /> : <Empty text={jf.error ?? 'Nessun contenuto.'} />) : (
-        <VirtualGrid count={list.length} minCell={wide ? 230 : 100} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]}
-          rowHeight={(w) => (wide ? w * 0.5625 : w * 1.5)} keyOf={(i) => keyOf(list[i])} render={(i) => <TitleCard t={list[i]} />} />
-      )}
-    </div>
-  )
+  return <TitleGrid title={shelf.title} list={mine?.titles ?? []} back={() => leaveCategory('Jellyfin')} menu={<Browse on={shelf.id} />} sort={isSaga(shelf.id) ? undefined : 'Jellyfin'}
+    empty={!mine || mine.loading ? <Loading text="Caricamento…" /> : <Empty text={jf.error ?? 'Nessun contenuto.'} />} />
 }

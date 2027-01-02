@@ -34,6 +34,7 @@ import com.carellice.iptvision.SearchScope
 import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Jellyfin
 import com.carellice.iptvision.data.Title
+import com.carellice.iptvision.data.Tmdb
 import kotlinx.coroutines.delay
 
 // La pagina del Jellyfin di chi usa l'app, che c'è solo se è collegato in Impostazioni: le stesse righe, locandine e
@@ -50,6 +51,15 @@ private fun rememberFresh(j: Jellyfin): Set<String> = remember(j.recent) {
 /** Tra cosa scegliere il titolo grande: gli ultimi arrivati, meglio se con la loro scena e la trama. */
 @Composable
 private fun rememberBest(j: Jellyfin): List<Title> = remember(j.recent) { j.recent.filter { it.tmdb?.backdrop != null && it.tmdb.overview.isNotBlank() }.ifEmpty { j.recent } }
+
+/** Le collezioni di TMDB che ci sono anche qui, cercate quando arrivano e a ogni rilettura della libreria. */
+@Composable
+private fun rememberSagas(vm: AppViewModel, j: Jellyfin): List<Saga> {
+    LaunchedEffect(vm.tmdbRows, j.shelves) { j.findSagas(vm.tmdbRows.orEmpty()) }
+    return remember(j.sagas) { j.sagas.map { (row, _, n) -> Saga(row, n) } }
+}
+
+private fun Jellyfin.shelf(open: String?) = shelves?.firstOrNull { it.id == open } ?: sagas.firstOrNull { it.first.id == open?.substringAfter('/') }?.second
 
 /** Le librerie e i generi con abbastanza titoli; di quelli non ancora visti non si sa. */
 private fun Jellyfin.filled() = shelves.orEmpty().filter { s -> rows[s.id].let { it == null || it.size >= s.least } }
@@ -72,8 +82,8 @@ internal fun rememberJellyfin(vm: AppViewModel, q: String, scope: SearchScope): 
 @Composable
 internal fun JellyfinSection(vm: AppViewModel, open: String?) {
     val j = vm.jellyfin ?: return
-    val shelf = j.shelves?.firstOrNull { it.id == open }
-    if (shelf == null) JellyfinPage(vm, j) else JellyfinGrid(vm, j, shelf)
+    val shelf = j.shelf(open)
+    if (shelf != null) JellyfinGrid(vm, j, shelf) else if (open == Tmdb.SAGAS) SagasPage(vm, Section.Jellyfin, rememberSagas(vm, j)) else JellyfinPage(vm, j)
 }
 
 @Composable
@@ -81,6 +91,7 @@ private fun JellyfinPage(vm: AppViewModel, j: Jellyfin) {
     val shelves = j.shelves
     val best = rememberBest(j)
     val fresh = rememberFresh(j)
+    val sagas = rememberSagas(vm, j)
     val rows = j.filled()
     var menu by remember { mutableStateOf<Title?>(null) }
     val groups = remember(shelves) {
@@ -107,6 +118,7 @@ private fun JellyfinPage(vm: AppViewModel, j: Jellyfin) {
         if (j.resume.isNotEmpty()) item("cont") { NxRow("Continua a guardare") { items(j.resume, key = { it.key }) { t -> Box(Modifier.animateItem()) { ContinueCard(vm, t) { menu = t } } } } }
         if (j.mine.isNotEmpty()) item("mine") { NxRow("La mia lista") { items(j.mine, key = { it.key }) { t -> Box(Modifier.animateItem()) { PosterCard(vm, t) } } } }
         if (j.recent.isNotEmpty()) item("recent") { NxRow("Aggiunti di recente") { items(j.recent, key = { it.key }) { PosterCard(vm, it, fresh = it.key in fresh) } } }
+        if (sagas.isNotEmpty()) item("sagas") { SagaRow(vm, sagas) }
         items(rows, key = { it.id }) { s ->
             val titles = j.rows[s.id]
             LaunchedEffect(s.id, titles == null) { j.loadRow(s) }
@@ -122,17 +134,13 @@ private fun JellyfinPage(vm: AppViewModel, j: Jellyfin) {
 private fun JellyfinGrid(vm: AppViewModel, j: Jellyfin, shelf: Jellyfin.Shelf) {
     val g = rememberGrid(vm, j, shelf)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SubHead(shelf.title, { vm.closeCategory(Section.Jellyfin) }) { SortButton(vm, Section.Jellyfin, compact = true) }
+        SubHead(shelf.title, { vm.leaveCategory(Section.Jellyfin) }) { if (!shelf.saga) SortButton(vm, Section.Jellyfin, compact = true) }
         if (g == null || g.titles.isEmpty()) {
             val error = j.error
             if (error != null) Empty(error) else if (g?.loading == false) Empty(EMPTY) else Loading("Caricamento…")
             return@Column
         }
-        val state = rememberLazyGridState()
-        ScrollTopEffect(vm) { state.scrollToItem(0) }
-        LazyVerticalGrid(GridCells.Fixed(columns), state = state, contentPadding = PaddingValues(start = edge, end = edge, top = 6.dp, bottom = navSpace()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            gridItems(g.titles, key = { it.key }) { PosterCard(vm, it, Modifier.fillMaxWidth()) }
-        }
+        PosterGrid(vm, g.titles)
     }
 }
 
@@ -148,16 +156,19 @@ private fun rememberGrid(vm: AppViewModel, j: Jellyfin, shelf: Jellyfin.Shelf): 
 @Composable
 internal fun TvJellyfin(vm: AppViewModel, front: Front, open: String?, active: Boolean, away: Boolean) {
     val j = vm.jellyfin ?: return
-    j.shelves?.firstOrNull { it.id == open }?.let { TvJellyfinGrid(vm, front, j, it, active, away); return }
+    j.shelf(open)?.let { TvJellyfinGrid(vm, front, j, it, active, away); return }
+    if (open == Tmdb.SAGAS) { TvSagas(vm, front, Section.Jellyfin, rememberSagas(vm, j), active, away); return }
     val best = rememberBest(j)
     val hero = rememberHero(null, emptyList(), best, false, page = Section.Jellyfin.name)
     val fresh = rememberFresh(j)
     val loaded = j.rows.toMap()
-    val shelves = remember(j.resume, j.mine, j.recent, j.shelves, loaded) {
+    val sagas = rememberSagas(vm, j)
+    val shelves = remember(j.resume, j.mine, j.recent, j.shelves, loaded, sagas) {
         listOfNotNull(
             Shelf("cont", "Continua a guardare") { j.resume }.takeIf { j.resume.isNotEmpty() },
             Shelf("mine", "La mia lista") { j.mine }.takeIf { j.mine.isNotEmpty() },
             Shelf("recent", "Aggiunti di recente") { j.recent }.takeIf { j.recent.isNotEmpty() },
+            sagaShelf(vm, sagas),
         ) + j.filled().map { s ->
             // Una riga si chiede quando ci si avvicina; "Vedi tutto" arriva insieme ai titoli.
             Shelf(s.id, s.title, { vm.openCategory(Section.Jellyfin, s.id) }.takeIf { s.id in loaded }) { loaded[s.id] ?: emptyList<Title>().also { j.loadRow(s) } }
@@ -181,7 +192,7 @@ private fun TvJellyfinGrid(vm: AppViewModel, front: Front, j: Jellyfin, shelf: J
         if (error != null) Empty(error) else Loading("Caricamento…")
         return
     }
-    GridPage(vm, front, "grid|jellyfin|${shelf.id}", Section.Jellyfin, shelf.title, g.titles, active, away, 6, 200.dp, 205.dp, { vm.openTitle(it) }) {
+    GridPage(vm, front, "grid|jellyfin|${shelf.id}", Section.Jellyfin, shelf.title, g.titles, active, away, 6, 200.dp, 205.dp, { vm.openTitle(it) }, sorts = !shelf.saga) {
         Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(5.dp))) { PosterFace(vm, it) }
     }
 }

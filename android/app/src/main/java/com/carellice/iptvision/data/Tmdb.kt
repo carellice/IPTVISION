@@ -41,7 +41,18 @@ object Tmdb {
         val art: Art? = null,
     )
 
-    data class Row(val id: String, val title: String, val items: List<Card>, val top: Boolean = false)
+    /** Una classifica, oppure una collezione ([saga]), che ha anche una sua locandina, una scena e una trama. */
+    data class Row(
+        val id: String, val title: String, val items: List<Card>, val top: Boolean = false,
+        val poster: String? = null, val backdrop: String? = null, val overview: String = "",
+    ) {
+        val saga get() = id.startsWith(SAGA)
+    }
+
+    const val SAGA = "saga:"
+    /** L'elenco di tutte le collezioni; una aperta da lì è "sagas/" e il suo codice, e Indietro torna all'elenco. */
+    const val SAGAS = "sagas"
+    fun isSaga(open: String?) = open != null && (open.startsWith(SAGA) || open.startsWith(SAGAS))
 
     class TmdbException(message: String) : IOException(message)
 
@@ -52,7 +63,8 @@ object Tmdb {
 
     fun clearCache() = synchronized(cache) { cache.clear() }
 
-    private suspend fun get(key: String, path: String, params: Map<String, Any> = emptyMap()): JSONObject {
+    /** [keep] falso per le risposte che si leggono una volta sola: non restano in memoria. */
+    private suspend fun get(key: String, path: String, params: Map<String, Any> = emptyMap(), keep: Boolean = true): JSONObject {
         // I token v4 sono JWT ("eyJ..."), le chiavi v3 sono 32 caratteri esadecimali.
         val bearer = key.startsWith("eyJ")
         val url = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder().apply {
@@ -64,7 +76,7 @@ object Tmdb {
         synchronized(cache) { cache[id] }?.let { return it }
         val req = Request.Builder().url(url).apply { if (bearer) header("Authorization", "Bearer $key") }.build()
         val json = slots.withPermit { fetch(req) }
-        synchronized(cache) { cache[id] = json }
+        if (keep) synchronized(cache) { cache[id] = json }
         return json
     }
 
@@ -106,10 +118,9 @@ object Tmdb {
         )
     }
 
-    private fun cards(o: JSONObject, kind: Kind?): List<Card> {
-        val a = o.optJSONArray("results") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { card(a.getJSONObject(it), kind) }
-    }
+    private fun objects(o: JSONObject, name: String) = o.optJSONArray(name)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+
+    private fun cards(o: JSONObject, kind: Kind?): List<Card> = objects(o, "results").mapNotNull { card(it, kind) }
 
     // ---------- Il catalogo del provider, ritrovabile per titolo ----------
 
@@ -190,6 +201,67 @@ object Tmdb {
         }.awaitAll()
     }
 
+    // ---------- Collezioni: saghe, universi e studi ----------
+
+    /** Quelle che per TMDB non sono una collezione, ma una parola chiave (con film e serie) o gli studi che le hanno fatte. */
+    private val worlds = listOf(
+        "Marvel Cinematic Universe" to ("with_keywords" to "180547"),
+        "Universo DC" to ("with_keywords" to "229266|312528"),
+        "Classici Disney" to ("with_companies" to "3166|171656|6125"),
+        "Pixar" to ("with_companies" to "3"),
+        "DreamWorks Animation" to ("with_companies" to "521"),
+    )
+
+    /** I film da cui si risale alle collezioni, che TMDB non elenca: i seguiti più votati e quelli del momento, e i film italiani. */
+    private val seeds = run {
+        fun films(pages: Int, vararg params: Pair<String, Any>) = pages(Source(Kind.Movie, "discover/movie", mapOf(*params)), pages)
+        // 9663 è la parola chiave "sequel".
+        films(25, "with_keywords" to 9663, "sort_by" to "vote_count.desc") +
+            films(3, "with_keywords" to 9663, "sort_by" to "popularity.desc", "vote_count.gte" to 50) +
+            films(20, "with_original_language" to "it", "sort_by" to "vote_count.desc")
+    }
+
+    /** "Harry Potter - Collezione" si chiama Harry Potter. */
+    fun sagaName(name: String) = name.replace(Regex("""\s*[-–:]?\s*\b(collezione|collection)$""", RegexOption.IGNORE_CASE), "").ifBlank { name }
+
+    /** Dal primo uscito; quelli ancora senza data in fondo. */
+    private fun inOrder(films: List<Pair<JSONObject, Kind>>) =
+        films.sortedBy { (o, _) -> o.optString("release_date").ifEmpty { o.optString("first_air_date") }.ifEmpty { "null" } }.mapNotNull { (o, k) -> card(o, k) }
+
+    /**
+     * Le collezioni di TMDB, le più conosciute per prime, con tutti i loro titoli; false se qualche risposta è mancata.
+     * shortcut: circa 800 richieste, una volta a settimana; una saga che non ha seguiti tra i più votati non c'è, aggiungere pagine a [seeds] se ne mancano.
+     */
+    suspend fun loadSagas(key: String): Pair<List<Row>, Boolean> = coroutineScope {
+        var missed = false
+        suspend fun ask(path: String, params: Map<String, Any> = emptyMap()): JSONObject? =
+            try { get(key, path, params, keep = false) } catch (e: CancellationException) { throw e } catch (_: Exception) { missed = true; null }
+        suspend fun all(sources: List<Source>) = sources.map { s -> async { ask(s.path, s.params)?.let { o -> objects(o, "results").map { it to s.kind } }.orEmpty() } }.awaitAll().flatten()
+
+        val made = worlds.map { (name, filter) ->
+            val studio = filter.first == "with_companies"
+            val films = mapOf(filter, "sort_by" to "vote_count.desc", "with_runtime.gte" to 40) + if (studio) mapOf("with_genres" to 16) else emptyMap()
+            val series = if (studio) emptyList() else pages(Source(Kind.Tv, "discover/tv", mapOf(filter, "sort_by" to "vote_count.desc")), 2)
+            Row(SAGA + name, name, inOrder(all(pages(Source(Kind.Movie, "discover/movie", films), 4) + series).distinctBy { (o, k) -> k to o.getInt("id") }))
+        }
+        val queue = ArrayDeque(all(seeds).map { it.first.getInt("id") }.distinct())
+        val known = HashSet<Int>()
+        val found = LinkedHashMap<Int, Row>()
+        // Quattro alla volta, così le locandine delle pagine non aspettano; i film delle collezioni già trovate non si chiedono.
+        while (queue.isNotEmpty()) {
+            val some = ArrayList<Int>()
+            while (some.size < 4 && queue.isNotEmpty()) queue.removeFirst().let { if (it !in known) some += it }
+            val ids = some.map { async { ask("movie/$it")?.optJSONObject("belongs_to_collection")?.getInt("id") } }.awaitAll().filterNotNull().distinct().filter { it !in found }
+            ids.map { async { ask("collection/$it") } }.awaitAll().filterNotNull().forEach { o ->
+                val parts = objects(o, "parts")
+                parts.mapTo(known) { it.getInt("id") }
+                fun str(n: String) = if (o.isNull(n)) null else o.optString(n).ifEmpty { null }
+                found[o.getInt("id")] = Row("$SAGA${o.getInt("id")}", sagaName(o.optString("name")), inOrder(parts.map { it to Kind.Movie }), false, str("poster_path"), str("backdrop_path"), str("overview").orEmpty())
+            }
+        }
+        (made + found.values).filter { it.items.size > 1 } to !missed
+    }
+
     /** Righe salvate in [json] se sono di [day] e della stessa chiave; altrimenti null. */
     fun rowsFromJson(json: String, key: String, day: String): List<Row>? {
         val o = JSONObject(json)
@@ -206,14 +278,14 @@ object Tmdb {
                     c.optString("overview"), c.optString("poster").ifEmpty { null }, c.optString("backdrop").ifEmpty { null },
                     c.optDouble("vote", 0.0), (0 until ks.length()).map { ks.getString(it) },
                 )
-            }, r.optBoolean("top"))
+            }, r.optBoolean("top"), r.optString("poster").ifEmpty { null }, r.optString("backdrop").ifEmpty { null }, r.optString("overview"))
         }
     }
 
     fun rowsToJson(rows: List<Row>, key: String, day: String): String = JSONObject()
         .put("day", day).put("key", key.hashCode())
         .put("rows", org.json.JSONArray(rows.map { r ->
-            JSONObject().put("id", r.id).put("title", r.title).put("top", r.top).put("items", org.json.JSONArray(r.items.map { c ->
+            JSONObject().put("id", r.id).put("title", r.title).put("top", r.top).put("poster", r.poster ?: "").put("backdrop", r.backdrop ?: "").put("overview", r.overview).put("items", org.json.JSONArray(r.items.map { c ->
                 JSONObject().put("id", c.id).put("kind", c.kind.name).put("title", c.title).put("year", c.year ?: "")
                     .put("overview", c.overview).put("poster", c.poster ?: "").put("backdrop", c.backdrop ?: "")
                     .put("vote", c.vote).put("keys", org.json.JSONArray(c.keys))
@@ -225,7 +297,7 @@ object Tmdb {
 
     suspend fun art(key: String, c: Card): Art? = try {
         val o = get(key, "${if (c.kind == Kind.Movie) "movie" else "tv"}/${c.id}", mapOf("append_to_response" to "images", "include_image_language" to "it,en,null"))
-        fun all(o: JSONObject?, n: String) = o?.optJSONArray(n)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+        fun all(o: JSONObject?, n: String) = o?.let { objects(it, n) }.orEmpty()
         val images = o.optJSONObject("images")
         val logos = all(images, "logos").filter { !it.optString("file_path").endsWith(".svg") }
         Art(

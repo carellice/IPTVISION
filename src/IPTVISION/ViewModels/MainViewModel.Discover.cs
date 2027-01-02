@@ -25,6 +25,13 @@ public sealed record Title(ArtworkItem Item, Tmdb.Card? Card = null)
 /// <summary>Una classifica di TMDB coi soli titoli presenti nel catalogo.</summary>
 public sealed record Chart(string Id, string Name, bool Top, IReadOnlyList<Title> Titles);
 
+/// <summary>Una collezione di TMDB coi soli titoli che ci sono, dal primo uscito; quelli di Jellyfin si chiedono aprendola (<paramref name="Shelf"/>).</summary>
+public sealed record Saga(Tmdb.Row Row, int Count, IReadOnlyList<Title> Titles, Jellyfin.Shelf? Shelf = null)
+{
+    public string? Poster => Tmdb.Img(Row.Poster ?? Row.Items.Select(c => c.Poster).FirstOrDefault(p => p != null));
+    public string? Backdrop(string size) => Tmdb.Img(Row.Backdrop ?? Row.Items.Select(c => c.Backdrop).FirstOrDefault(p => p != null), size);
+}
+
 /// <summary>TMDB: la chiave, e le classifiche trasformate in titoli del catalogo.</summary>
 public sealed partial class MainViewModel
 {
@@ -80,7 +87,7 @@ public sealed partial class MainViewModel
         ScheduleSave();
         Tmdb.ClearCache();
         _tmdbRows = null;
-        _rowsTask = null;
+        _rowsTask = _sagasTask = null;
         OnPropertyChanged(nameof(HasTmdb));
         OnPropertyChanged(nameof(HasOwnTmdb));
         _ = LoadChartsAsync();
@@ -91,7 +98,7 @@ public sealed partial class MainViewModel
     // ---------- Classifiche ----------
 
     private List<Tmdb.Row>? _tmdbRows;
-    private Task<List<Tmdb.Row>>? _rowsTask;
+    private Task<List<Tmdb.Row>>? _rowsTask, _sagasTask;
     private int _chartsRun;
 
     /// <summary>null finché TMDB non ha risposto (o il catalogo non è stato confrontato): la pagina mostra i segnaposto.</summary>
@@ -105,7 +112,7 @@ public sealed partial class MainViewModel
     {
         var run = ++_chartsRun;
         ChartsError = null;
-        if (TmdbKey is not { } key) { Charts = []; _known = []; NotifyBrowse(); return; }
+        if (TmdbKey is not { } key) { Charts = []; _known = []; _sagas = []; NotifyBrowse(); return; }
         if (_tmdbRows == null)
         {
             _ = CheckKey(key);
@@ -118,6 +125,50 @@ public sealed partial class MainViewModel
         if (run != _chartsRun) return;
         (Charts, _known) = (charts, known);
         NotifyBrowse();
+        // Le collezioni arrivano dopo, a pagina già pronta.
+        var all = await SagaRows(key);
+        var (sagas, more) = await Task.Run(() => MatchRows(movies, series, all));
+        if (run != _chartsRun) return;
+        _sagas = all.Zip(sagas, (r, c) => new Saga(r, c.Titles.Count, c.Titles)).Where(s => s.Count > 1).ToList();
+        foreach (var (k, c) in more) _known.TryAdd(k, c);
+        NotifyBrowse();
+    }
+
+    // ---------- Collezioni ----------
+
+    private IReadOnlyList<Saga> _sagas = [];
+
+    private Task<List<Tmdb.Row>> SagaRows(string key) => _sagasTask ??= Task.Run(() => Tmdb.LoadSagas(key));
+
+    private async Task FindJellyfinSagas()
+    {
+        if (TmdbKey is { } key && Jellyfin is { } j) await j.FindSagas(await SagaRows(key));
+    }
+
+    /// <summary>Le collezioni con più di un titolo in questa sezione: tra le serie ne restano poche, quasi tutte sono di film.</summary>
+    public IReadOnlyList<Saga> SagasOf(Section s) => s switch
+    {
+        Section.Jellyfin => Jellyfin?.Sagas ?? [],
+        Section.Movies or Section.Series => _sagas.Where(x => x.Titles.Count(t => t.IsSeries == (s == Section.Series)) > 1).ToList(),
+        _ => _sagas,
+    };
+
+    /// <summary>La collezione aperta nella sezione (o <see cref="Tmdb.Sagas"/>); null = la pagina con le righe.</summary>
+    public string? SagaOpen { get; private set; }
+
+    public void OpenSaga(string? id) { SagaOpen = id; CloseDetail(); NotifyBrowse(); }
+
+    /// <summary>Indietro: da una collezione aperta dall'elenco si torna all'elenco.</summary>
+    public static string? SagaBefore(string? open) => open?.StartsWith(Tmdb.Sagas + "/", StringComparison.Ordinal) == true ? Tmdb.Sagas : null;
+
+    /// <summary>Cosa mostra la pagina di una collezione: i suoi titoli, oppure tutte le collezioni dalla A alla Z.</summary>
+    public (string Title, IReadOnlyList<object> Items, bool Loading) SagaPage(Section s, string open)
+    {
+        var all = SagasOf(s);
+        if (all.FirstOrDefault(x => x.Row.Id == open.Split('/')[^1]) is not { } one) return ("Collezioni", all.OrderBy(x => x.Row.Title).ToList(), false);
+        if (one.Shelf is not { } shelf || Jellyfin is not { } j) return (one.Row.Title, one.Titles, false);
+        j.LoadGrid(shelf, ListSort.Default);
+        return (one.Row.Title, j.Open!.Titles, j.Open.Loading);
     }
 
     private async Task CheckKey(string key)

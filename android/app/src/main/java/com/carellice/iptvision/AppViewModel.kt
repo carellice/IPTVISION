@@ -203,20 +203,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tmdbError = null
         tmdbJob = viewModelScope.launch {
             launch { try { Tmdb.check(key) } catch (e: CancellationException) { throw e } catch (e: Exception) { tmdbError = e.message } }
-            tmdbRows = tmdbRowsOfToday(key)
+            // Solo se TMDB ha risposto: righe vuote (rete assente) non devono restare per tutto il giorno.
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+            val rows = savedRows("tmdb_rows.json", key, day) { Tmdb.loadRows(key).let { l -> l to l.any { it.items.isNotEmpty() } } }
+            tmdbRows = rows
+            // Le collezioni arrivano dopo, a pagina già pronta, e cambiano di rado: una volta a settimana.
+            val week = "settimana ${System.currentTimeMillis() / (7 * 86_400_000L)}"
+            tmdbRows = rows + savedRows("tmdb_sagas.json", key, week) { Tmdb.loadSagas(key) }
         }
     }
 
-    /** Le classifiche di TMDB cambiano una volta al giorno: si scaricano al primo avvio della giornata e poi si rileggono dal file. */
-    private suspend fun tmdbRowsOfToday(key: String): List<Tmdb.Row> {
-        val f = File(cacheDir, "tmdb_rows.json")
-        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+    /** Le righe di TMDB salvate nel file, se sono di questo periodo ([day]); altrimenti si scaricano, e si salvano se ci sono tutte. */
+    private suspend fun savedRows(name: String, key: String, day: String, load: suspend () -> Pair<List<Tmdb.Row>, Boolean>): List<Tmdb.Row> {
+        val f = File(cacheDir, name)
         withContext(Dispatchers.IO) {
             try { if (f.exists()) Tmdb.rowsFromJson(f.readText(), key, day) else null } catch (e: Exception) { null }
         }?.let { return it }
-        val rows = Tmdb.loadRows(key)
-        // Solo se TMDB ha risposto: righe vuote (rete assente) non devono restare per tutto il giorno.
-        if (rows.any { it.items.isNotEmpty() }) withContext(Dispatchers.IO) {
+        val (rows, whole) = load()
+        if (whole) withContext(Dispatchers.IO) {
             try { f.writeText(Tmdb.rowsToJson(rows, key, day)) } catch (e: Exception) { Log.w("Righe TMDB non salvate", e) }
         }
         return rows
@@ -279,7 +283,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (top === quizReturn) { quizReturn = null; quizOpen = true }
             return true
         }
-        if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { closeCategory(section); return true }
+        if (screen == Screen.Home && openCategory(section) != null && !categoryLocked(section)) { leaveCategory(section); return true }
         if (screen == Screen.Home && section != homeSection) {
             section = if (section == Section.Settings || section == Section.Downloads || section == Section.Seen) Section.MyList else homeSection
             return true
@@ -360,6 +364,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> {}
         }
     }
+
+    /** Indietro: da una collezione aperta dall'elenco si torna all'elenco. */
+    fun leaveCategory(s: Section) = if (openCategory(s)?.startsWith("${Tmdb.SAGAS}/") == true) openCategory(s, Tmdb.SAGAS) else closeCategory(s)
 
     fun closeCategory(s: Section) {
         when (s) {

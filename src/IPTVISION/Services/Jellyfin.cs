@@ -148,11 +148,12 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
     public static bool Is(string key) => key.StartsWith("j:", StringComparison.Ordinal) || key.StartsWith("e:j:", StringComparison.Ordinal);
 
     /// <summary>Una riga della pagina: una libreria di Jellyfin o un genere.</summary>
-    public sealed record Shelf(string Id, string Title, bool Genre)
+    /// <param name="Ids">Una collezione di TMDB: i suoi titoli, separati da virgole.</param>
+    public sealed record Shelf(string Id, string Title, bool Genre, string? Ids = null)
     {
         /// <summary>Un genere con tre titoli non merita una riga: resta in "Sfoglia".</summary>
         public int Least => Genre ? 4 : 1;
-        internal string Filter => $"{(Genre ? "genreIds" : "parentId")}={Id}&recursive=true&includeItemTypes={Types}";
+        internal string Filter => $"{(Ids != null ? $"ids={Ids}" : $"{(Genre ? "genreIds" : "parentId")}={Id}")}&recursive=true&includeItemTypes={Types}";
     }
 
     /// <summary>Tutti i titoli di una libreria o di un genere, che arrivano una pagina dopo l'altra.</summary>
@@ -383,6 +384,27 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
         }
     }
 
+    /// <summary>Le collezioni di TMDB con più di un titolo qui: Jellyfin di ogni titolo conosce il codice TMDB.</summary>
+    public IReadOnlyList<Saga> Sagas { get; private set; } = [];
+    private DateTime _sagasAt;
+
+    public async Task FindSagas(IReadOnlyList<Tmdb.Row> rows)
+    {
+        // Come librerie e generi, si ricontrolla ogni ora.
+        if (rows.Count == 0 || DateTime.UtcNow - _sagasAt < TimeSpan.FromHours(1)) return;
+        _sagasAt = DateTime.UtcNow;
+        try
+        {
+            var all = await List("/Items", "recursive=true&includeItemTypes=Movie,Series&fields=ProviderIds&enableImages=false&enableUserData=false&enableTotalRecordCount=false",
+                i => (Code: (i.Str("Type") == "Series" ? Tmdb.Kind.Tv : Tmdb.Kind.Movie, i.Obj("ProviderIds")?.Str("Tmdb")), Id: i.Str("Id")));
+            var own = all.DistinctBy(x => x.Code).ToDictionary(x => x.Code, x => x.Id);
+            Sagas = rows.Select(r => (Row: r, Ids: r.Items.Select(c => own.GetValueOrDefault((c.Kind, c.Id.ToString()))).OfType<string>().ToList())).Where(x => x.Ids.Count > 1)
+                .Select(x => new Saga(x.Row, x.Ids.Count, [], new Shelf(x.Row.Id, x.Row.Title, false, string.Join(",", x.Ids)))).ToList();
+            changed();
+        }
+        catch (JellyfinException) { _sagasAt = default; }
+    }
+
     private readonly Dictionary<string, Task<IReadOnlyList<Title>>> _rows = [];
 
     /// <summary>I titoli di una riga: alcuni a caso, diversi a ogni apertura del programma.</summary>
@@ -407,7 +429,7 @@ public sealed class Jellyfin(JellyfinAccount account, string address, string dev
     {
         if (Open is { } o && o.Id == s.Id && o.Sort == sort && (!retry || o.Loading || o.Titles.Count > 0)) return;
         var g = Open = new Grid(s.Id, sort);
-        var (by, order) = sort switch
+        var (by, order) = s.Ids != null ? ("PremiereDate,SortName", "Ascending") : sort switch
         {
             ListSort.Recent => ("DateCreated,SortName", "Descending"),
             ListSort.NameDesc => ("SortName", "Descending"),

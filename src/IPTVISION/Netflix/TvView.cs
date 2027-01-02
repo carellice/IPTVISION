@@ -35,6 +35,8 @@ internal sealed class TvView : Grid
     private Section _sec = Section.Home;
     private (LibraryMode Mode, string Id)? _cat;
     private Services.Jellyfin.Shelf? _shelf;
+    /// <summary>La collezione aperta, o l'elenco di tutte.</summary>
+    private string? _saga;
     private TvPage? _page;
     private int? _nav;
     private int _menuAt = -1;
@@ -159,22 +161,23 @@ internal sealed class TvView : Grid
     private void Go(int i)
     {
         var s = _names[i].S;
-        if (_sec == s && (_cat == null || Locked) && _shelf == null) return;
+        if (_sec == s && (_cat == null || Locked) && _shelf == null && _saga == null) return;
         Tv.Forget(s.ToString());
         Show(s, null);
     }
 
-    private void Show(Section s, (LibraryMode, string)? cat, Services.Jellyfin.Shelf? shelf = null)
+    private void Show(Section s, (LibraryMode, string)? cat, Services.Jellyfin.Shelf? shelf = null, string? saga = null)
     {
         while (_stack.Count > 0) Pop();
-        (_sec, _shelf) = (s, shelf);
+        (_sec, _shelf, _saga) = (s, shelf, saga);
         _cat = cat ?? (s == Section.Live && Vm.SingleChannelList ? (LibraryMode.Live, CategoryItem.AllId) : null);
         _page?.Activate(false);
         _host.Children.Clear();
         if (_cat is { } c) Vm.OpenCategoryPage(c.Mode, c.Id);
         else Vm.Go(s);
         if (s == Section.Jellyfin) Vm.OpenJellyfinShelf(shelf);
-        _page = shelf != null ? new TvJellyfinGrid(this, shelf) : _cat is { } g ? new TvGridPage(this, g.Mode, g.Id) : s switch
+        if (saga != null) Vm.OpenSaga(saga);
+        _page = saga != null ? new TvSagas(this, s, saga) : shelf != null ? new TvJellyfinGrid(this, shelf) : _cat is { } g ? new TvGridPage(this, g.Mode, g.Id) : s switch
         {
             Section.Search => new TvSearch(this, _voice),
             Section.Settings => new TvSettings(this),
@@ -210,6 +213,8 @@ internal sealed class TvView : Grid
     public void OpenCategory(LibraryMode mode, string id) => Show(_sec == Section.Search ? mode switch { LibraryMode.Live => Section.Live, LibraryMode.Series => Section.Series, _ => Section.Movies } : _sec, (mode, id));
 
     public void OpenShelf(Services.Jellyfin.Shelf shelf) => Show(Section.Jellyfin, null, shelf);
+
+    public void OpenSaga(string id) => Show(_sec, null, null, id);
 
     public void Open(Title t) => Push(new TvCard(this, MainViewModel.Best(t.Item)));
     public void Open(Channel c, IReadOnlyList<Channel> playlist) => Push(new TvCard(this, c, playlist));
@@ -398,6 +403,7 @@ internal sealed class TvView : Grid
         if (k == Key.Enter) { Top.Ok(); return true; }
         if (Top.Press(k)) return true;
         if (_stack.Count > 0) { if (k == Key.Escape) Pop(); }
+        else if (k == Key.Escape && _saga != null) Show(_sec, null, null, MainViewModel.SagaBefore(_saga));
         else if (k == Key.Escape && (_cat != null && !Locked || _shelf != null)) Show(_sec, null);
         else if (k is Key.Up or Key.Escape) Nav(Here);
         return true;

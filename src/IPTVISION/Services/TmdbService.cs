@@ -26,7 +26,12 @@ public static partial class Tmdb
     /// <summary>Le immagini con e senza titolo: la scena col titolo, il logo.</summary>
     public sealed record Art(string? Card, string? Logo);
 
-    public sealed record Row(string Id, string Title, IReadOnlyList<Card> Items, bool Top);
+    /// <summary>Una classifica, oppure una collezione, che ha anche una sua locandina, una scena e una trama.</summary>
+    public sealed record Row(string Id, string Title, IReadOnlyList<Card> Items, bool Top, string? Poster = null, string? Backdrop = null, string Overview = "");
+
+    private const string Saga = "saga:";
+    /// <summary>L'elenco di tutte le collezioni; una aperta da lì è "sagas/" e il suo codice, e Indietro torna all'elenco.</summary>
+    public const string Sagas = "sagas";
 
     public sealed class TmdbException(string message) : Exception(message);
 
@@ -190,19 +195,28 @@ public static partial class Tmdb
     private sealed record SavedRows(string Day, int Key, List<Row> Rows);
 
     /// <summary>Le classifiche cambiano una volta al giorno: si scaricano alla prima apertura della giornata, poi si rileggono dal disco.</summary>
-    public static async Task<List<Row>> LoadRows(string key)
+    public static Task<List<Row>> LoadRows(string key) => Saved("tmdb_rows2.json", key, DateTime.Now.ToString("yyyy-MM-dd"), async () =>
     {
-        var file = Path.Combine(AppPaths.Cache, "tmdb_rows2.json");
-        var day = DateTime.Now.ToString("yyyy-MM-dd");
+        var rows = await DownloadRows(key);
+        // Solo se TMDB ha risposto: righe vuote (rete assente) non devono restare per tutto il giorno.
+        return (rows, rows.Any(r => r.Items.Count > 0));
+    });
+
+    /// <summary>Le collezioni cambiano di rado: una volta a settimana.</summary>
+    public static Task<List<Row>> LoadSagas(string key) => Saved("tmdb_sagas.json", key, $"settimana {DateTimeOffset.UtcNow.ToUnixTimeSeconds() / (7 * 86400)}", () => DownloadSagas(key));
+
+    /// <summary>Le righe salvate nel file, se sono di questo periodo; altrimenti si scaricano, e si salvano se ci sono tutte.</summary>
+    private static async Task<List<Row>> Saved(string name, string key, string day, Func<Task<(List<Row> Rows, bool Whole)>> load)
+    {
+        var file = Path.Combine(AppPaths.Cache, name);
         var hash = key.Aggregate(7, (h, c) => unchecked(h * 31 + c));
         try
         {
             if (File.Exists(file) && JsonSerializer.Deserialize<SavedRows>(await File.ReadAllTextAsync(file)) is { } s && s.Day == day && s.Key == hash) return s.Rows;
         }
         catch (Exception ex) { Log.Write("Righe TMDB salvate illeggibili", ex); }
-        var rows = await DownloadRows(key);
-        // Solo se TMDB ha risposto: righe vuote (rete assente) non devono restare per tutto il giorno.
-        if (rows.Any(r => r.Items.Count > 0))
+        var (rows, whole) = await load();
+        if (whole)
             try { AppPaths.WriteAllTextAtomic(file, JsonSerializer.Serialize(new SavedRows(day, hash, rows))); }
             catch (Exception ex) { Log.Write("Righe TMDB non salvate", ex); }
         return rows;
@@ -225,6 +239,74 @@ public static partial class Tmdb
             return new Row(d.Id, d.Title, items, d.Top);
         }));
         return rows.ToList();
+    }
+
+    // ---------- Collezioni: saghe, universi e studi ----------
+
+    /// <summary>Quelle che per TMDB non sono una collezione, ma una parola chiave (con film e serie) o gli studi che le hanno fatte.</summary>
+    private static readonly (string Name, string By, string Ids)[] Worlds =
+    [
+        ("Marvel Cinematic Universe", "with_keywords", "180547"), ("Universo DC", "with_keywords", "229266|312528"),
+        ("Classici Disney", "with_companies", "3166|171656|6125"), ("Pixar", "with_companies", "3"), ("DreamWorks Animation", "with_companies", "521"),
+    ];
+
+    /// <summary>I film da cui si risale alle collezioni, che TMDB non elenca: i seguiti (parola chiave 9663) più votati e quelli del momento, e i film italiani.</summary>
+    private static readonly Source[] Seeds =
+    [
+        .. Pages(Kind.Movie, "discover/movie", 25, new() { ["with_keywords"] = 9663, ["sort_by"] = "vote_count.desc" }),
+        .. Pages(Kind.Movie, "discover/movie", 3, new() { ["with_keywords"] = 9663, ["sort_by"] = "popularity.desc", ["vote_count.gte"] = 50 }),
+        .. Pages(Kind.Movie, "discover/movie", 20, new() { ["with_original_language"] = "it", ["sort_by"] = "vote_count.desc" }),
+    ];
+
+    [GeneratedRegex(@"\s*[-–:]?\s*\b(collezione|collection)$", RegexOptions.IgnoreCase)] private static partial Regex SagaRx();
+
+    /// <summary>"Harry Potter - Collezione" si chiama Harry Potter.</summary>
+    private static string SagaName(string name) => SagaRx().Replace(name, "") is { Length: > 0 } s ? s : name;
+
+    /// <summary>Dal primo uscito; quelli ancora senza data in fondo.</summary>
+    private static List<Card> InOrder(IEnumerable<(JsonElement O, Kind Kind)> films) =>
+        films.OrderBy(f => f.O.Str("release_date") ?? f.O.Str("first_air_date") ?? "x", StringComparer.Ordinal).Select(f => ToCard(f.O, f.Kind)).OfType<Card>().ToList();
+
+    /// <summary>
+    /// Le collezioni di TMDB, le più conosciute per prime, con tutti i loro titoli; falso se qualche risposta è mancata.
+    /// shortcut: circa 800 richieste, una volta a settimana; una saga che non ha seguiti tra i più votati non c'è, aggiungere pagine a <see cref="Seeds"/> se ne mancano.
+    /// </summary>
+    private static async Task<(List<Row>, bool)> DownloadSagas(string key)
+    {
+        var whole = true;
+        async Task<JsonElement?> Ask(string path, Dictionary<string, object>? args = null)
+        {
+            try { return await Get(key, path, args); }
+            catch (Exception) { whole = false; return null; }
+        }
+        async Task<List<(JsonElement O, Kind Kind)>> All(IEnumerable<Source> sources) =>
+            (await Task.WhenAll(sources.Select(async s => (await Ask(s.Path, s.Args))?.List("results").Select(o => (o, s.Kind)).ToList() ?? []))).SelectMany(x => x).ToList();
+
+        var made = await Task.WhenAll(Worlds.Select(async w =>
+        {
+            var studio = w.By == "with_companies";
+            var films = new Dictionary<string, object> { [w.By] = w.Ids, ["sort_by"] = "vote_count.desc", ["with_runtime.gte"] = 40 };
+            if (studio) films["with_genres"] = 16;
+            var series = studio ? [] : Pages(Kind.Tv, "discover/tv", 2, new() { [w.By] = w.Ids, ["sort_by"] = "vote_count.desc" });
+            return new Row(Saga + w.Name, w.Name, InOrder((await All(Pages(Kind.Movie, "discover/movie", 4, films).Concat(series))).DistinctBy(f => (f.Kind, f.O.Int("id")))), false);
+        }));
+        var queue = new Queue<int>((await All(Seeds)).Select(f => f.O.Int("id")).Distinct());
+        var (known, done, found) = (new HashSet<int>(), new HashSet<int>(), new List<Row>());
+        // Quattro alla volta, così le locandine delle pagine non aspettano; i film delle collezioni già trovate non si chiedono.
+        while (queue.Count > 0)
+        {
+            var some = new List<int>();
+            while (some.Count < 4 && queue.TryDequeue(out var id)) if (!known.Contains(id)) some.Add(id);
+            var films = await Task.WhenAll(some.Select(id => Ask($"movie/{id}")));
+            var ids = films.Select(f => f?.Obj("belongs_to_collection")?.Int("id")).OfType<int>().Where(done.Add).ToList();
+            foreach (var c in (await Task.WhenAll(ids.Select(id => Ask($"collection/{id}")))).OfType<JsonElement>())
+            {
+                var parts = c.List("parts").ToList();
+                known.UnionWith(parts.Select(p => p.Int("id")));
+                found.Add(new Row(Saga + c.Int("id"), SagaName(c.Str("name") ?? ""), InOrder(parts.Select(p => (p, Kind.Movie))), false, c.Str("poster_path"), c.Str("backdrop_path"), c.Str("overview") ?? ""));
+            }
+        }
+        return (made.Concat(found).Where(r => r.Items.Count > 1).ToList(), whole);
     }
 
     /// <summary>La scheda TMDB di un titolo del catalogo (continua a guardare, la mia lista).</summary>

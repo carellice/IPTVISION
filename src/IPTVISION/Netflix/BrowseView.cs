@@ -247,7 +247,7 @@ internal sealed partial class BrowseView : Grid
     /// <summary>La sezione già aperta torna in cima, o esce dalla categoria.</summary>
     private void PickTab(Section s)
     {
-        if (s == Vm.Section && !(s == Section.Jellyfin ? Vm.JellyfinShelf != null : Vm.IsCategoryOpen)) { _page?.Scroll.To(0); return; }
+        if (s == Vm.Section && Vm.SagaOpen == null && !(s == Section.Jellyfin ? Vm.JellyfinShelf != null : Vm.IsCategoryOpen)) { _page?.Scroll.To(0); return; }
         Vm.Go(s);
     }
 
@@ -332,7 +332,7 @@ internal sealed partial class BrowseView : Grid
     // ---------- Riquadri ----------
 
     /// <summary>Clic, Invio, tasto destro e anteprima di un riquadro.</summary>
-    public void Bind(CardBase card, string name, Action click, Func<Func<double, FrameworkElement>> preview, Action? menu)
+    public void Bind(CardBase card, string name, Action click, Func<Func<double, FrameworkElement>>? preview, Action? menu)
     {
         card.Click = click;
         card.Focusable = true;
@@ -344,6 +344,7 @@ internal sealed partial class BrowseView : Grid
         card.MouseEnter += (_, _) =>
         {
             _hover.Stop();
+            if (preview == null) return;
             (_hoverCard, _hoverMake) = (card, preview);
             _hover.Start();
         };

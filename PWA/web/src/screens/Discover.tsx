@@ -8,10 +8,10 @@ import { AlertDialog, Empty, Icon, IconButton, Loading, Pill, TextField, useWide
 import { haptic } from '../components/motion.ts'
 import { VirtualGrid } from '../components/virtual.tsx'
 import {
-  type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seenEntries, seriesFor, seriesIn, setCategoryKind, setSection, toggleMyList, togglePlaylist, useApp,
+  type CategoryKind, app, channelPlaylists, channelsIn, closeCategory, editPlaylist, inMyList, leaveCategory, moviesFor, moviesIn, openCategory, openCategoryHit, pageScroll, removeMovieFromContinue, removeSeriesFromContinue, seenEntries, seriesFor, seriesIn, setCategoryKind, setSection, toggleMyList, togglePlaylist, useApp,
 } from '../lib/app.ts'
 import { ALL_ID, CONTINUE_ID, FAVORITES_ID, type Library, MYLIST_ID, PLAYLIST_ID, type Section } from '../lib/library.ts'
-import { type Kind, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, loadRows, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
+import { type CatalogIndex, type Kind, SAGAS, type Title, type Tmdb, type TmdbRow, checkKey, findInCatalog, img, indexCatalog, isSaga, loadRows, loadSagas, tmdbKey, useArt, useLookup } from '../lib/tmdb.ts'
 import { ChannelDetail, LiveSection, PlaylistRow, SortButton } from './Browse.tsx'
 
 // Home, Serie, Film, Nuovi e popolari and Il mio D Vision: a big title on top and rows of cards under it.
@@ -20,32 +20,44 @@ import { ChannelDetail, LiveSection, PlaylistRow, SortButton } from './Browse.ts
 const film = (e: ReturnType<typeof moviesFor>[number]): Title => ({ kind: 'movie', entry: e, tmdb: null })
 const serie = (e: ReturnType<typeof seriesFor>[number]): Title => ({ kind: 'tv', entry: e, tmdb: null })
 
-let lastRows: { key: string; rows: TmdbRow[] | null } = { key: '', rows: null }
+const none: TmdbRow[] = []
+let lastRows: { key: string; rows: TmdbRow[] | null; sagas: TmdbRow[] } = { key: '', rows: null, sagas: none }
 
-function useTmdbRows() {
+/** The charts of TMDB, null until they are there, and its collections, which come later. */
+export function useTmdbRows() {
   const k = tmdbKey()
   const [rows, setRows] = useState<TmdbRow[] | null>(lastRows.key === k ? lastRows.rows : null)
+  const [sagas, setSagas] = useState(lastRows.key === k ? lastRows.sagas : none)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
     setError(null)
     // Without a TMDB key: no charts, the page is made of the catalog's rows.
-    if (!k) { setRows([]); return }
+    if (!k) { setRows([]); setSagas(none); return }
     checkKey(k).catch((e: Error) => { if (alive) setError(e.message) })
-    loadRows().then((r) => { lastRows = { key: k, rows: r }; if (alive) setRows(r) })
+    loadRows().then((r) => {
+      lastRows = { key: k, rows: r, sagas: lastRows.key === k ? lastRows.sagas : none }
+      if (alive) setRows(r)
+      // Once per open of the app: they change once a week.
+      if (lastRows.sagas.length) { if (alive) setSagas(lastRows.sagas); return }
+      return loadSagas().then((s) => { if (lastRows.key === k) lastRows.sagas = s; if (alive) setSagas(s) })
+    })
     return () => { alive = false }
   }, [k])
-  return { rows, error }
+  return { rows, sagas, error }
 }
 
 type Matched = { id: string; title: string; top?: boolean; titles: Title[] }
-let matchCache: { m: Library<Movie> | null; s: Library<Series> | null; rows: TmdbRow[]; out: Matched[]; known: Map<string, Tmdb> } | null = null
+type Match = { out: Matched[]; known: Map<string, Tmdb> }
+let matchCache: { m: Library<Movie> | null; s: Library<Series> | null; index: CatalogIndex | null; done: WeakMap<TmdbRow[], Match> } | null = null
 
 /** The TMDB lists turned into titles of the catalog, once for all the pages (the catalog can have 50.000 titles). */
-function matchRows(m: Library<Movie> | null, s: Library<Series> | null, rows: TmdbRow[]) {
-  if (matchCache && matchCache.m === m && matchCache.s === s && matchCache.rows === rows) return matchCache
+function matchRows(m: Library<Movie> | null, s: Library<Series> | null, rows: TmdbRow[]): Match {
+  const cache = matchCache?.m === m && matchCache.s === s ? matchCache : (matchCache = { m, s, index: null, done: new WeakMap() })
+  const before = cache.done.get(rows)
+  if (before) return before
   const known = new Map<string, Tmdb>()
-  const index = rows.length ? indexCatalog(m?.items ?? [], s?.items ?? []) : null
+  const index = rows.length ? (cache.index ??= indexCatalog(m?.items ?? [], s?.items ?? [])) : null
   const out = index ? rows.map((r) => {
     const seen = new Set<string>()
     const titles = r.items.flatMap((t) => {
@@ -57,7 +69,9 @@ function matchRows(m: Library<Movie> | null, s: Library<Series> | null, rows: Tm
     })
     return { id: r.id, title: r.title, top: r.top, titles }
   }) : []
-  return (matchCache = { m, s, rows, out, known })
+  const match = { out, known }
+  cache.done.set(rows, match)
+  return match
 }
 
 /** Page that remembers its scroll; ready when it is as long as before. */
@@ -109,19 +123,64 @@ function outside(titles: Title[], lists: { titles: Title[] }[]) {
   return titles.filter((t) => !taken.has(key(t)))
 }
 
-export function DiscoverSection() { return <TitlesPage section="Discover" /> }
+export function DiscoverSection() {
+  useApp()
+  return isSaga(app.open.Discover) ? <SagaPage section="Discover" open={app.open.Discover!} /> : <TitlesPage section="Discover" />
+}
 
 export function KindSection({ kind }: { kind: Kind }) {
   useApp()
   const section: Section = kind === 'movie' ? 'Movies' : 'Series'
   const open = app.open[section]
+  if (open && isSaga(open)) return <SagaPage section={section} kind={kind} open={open} />
   return open ? <CategoryGrid key={open} section={section} kind={kind} id={open} /> : <TitlesPage key={kind} section={section} kind={kind} />
+}
+
+type Saga = { row: TmdbRow; count: number }
+
+/** A collection: it opens like a category. */
+function SagaCard({ section, saga: { row, count }, open }: { section: Section; saga: Saga; open: string }) {
+  const wide = useWide()
+  const art = (kind: 'poster' | 'backdrop') => row[kind] ?? row.items.find((t) => t[kind])?.[kind]
+  return (
+    <div className={'nx-card' + (wide ? '' : ' poster')} role="button" tabIndex={0} aria-label={`Collezione ${row.title}, ${count} titoli`}
+      onClick={() => openCategory(section, open)} onKeyDown={(e) => { if (e.key === 'Enter') openCategory(section, open) }}>
+      <Pic src={wide ? img(art('backdrop'), 'w500') : img(art('poster'))} />
+      <div className="name">{row.title}<small>{count} titoli</small></div>
+    </div>
+  )
+}
+
+export function SagaRow({ section, sagas }: { section: Section; sagas: Saga[] }) {
+  return <Row id={`${section}:sagas`} title="Collezioni" onAll={() => openCategory(section, SAGAS)}>{sagas.slice(0, 40).map((s) => <SagaCard key={s.row.id} section={section} saga={s} open={s.row.id} />)}</Row>
+}
+
+/** All the collections from A to Z, on the one just left. */
+export function SagaList({ section, sagas }: { section: Section; sagas: Saga[] }) {
+  const list = useMemo(() => [...sagas].sort((a, b) => a.row.title.localeCompare(b.row.title)), [sagas])
+  const id = (i: number) => `${SAGAS}/${list[i].row.id}`
+  return <GridPage key={SAGAS} title="Collezioni" count={list.length} back={() => leaveCategory(section)} empty={<Loading text="Caricamento…" />}
+    from={list.findIndex((_, i) => id(i) === app.lastCategory[section])} id={id} card={(i) => <SagaCard section={section} saga={list[i]} open={id(i)} />} />
+}
+
+/** The collections with more than one title here; among the series they are few, almost all are of films. */
+function useSagas(rows: TmdbRow[], kind?: Kind): (Saga & { titles: Title[] })[] {
+  const { movies, series } = app
+  return useMemo(() => (movies || series ? matchRows(movies, series, rows).out : [])
+    .flatMap((r, i) => (r.titles.filter((t) => !kind || t.kind === kind).length > 1 ? [{ row: rows[i], count: r.titles.length, titles: r.titles }] : [])), [movies, series, rows, kind])
+}
+
+/** The titles of a collection, from the first released, or all the collections. */
+function SagaPage({ section, kind, open }: { section: Section; kind?: Kind; open: string }) {
+  const sagas = useSagas(useTmdbRows().sagas, kind)
+  const saga = sagas.find((s) => s.row.id === open.split('/').at(-1))
+  return saga ? <TitleGrid key={open} title={saga.row.title} list={saga.titles} back={() => leaveCategory(section)} /> : <SagaList section={section} sagas={sagas} />
 }
 
 function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
   useApp()
   const wide = useWide()
-  const { rows, error } = useTmdbRows()
+  const { rows, sagas: allSagas, error } = useTmdbRows()
   const [remove, setRemove] = useState<Removing | null>(null)
   const { movies, series } = app
   const pass = (t: Title) => !kind || t.kind === kind
@@ -132,6 +191,7 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
     ? groupVariants([...movies.items].sort((a, b) => b.added - a.added).slice(0, 120), (m) => m.name).slice(0, 40).map(film) : []), [movies, kind])
   const match = useMemo(() => (rows && (movies || series) ? matchRows(movies, series, rows) : null), [movies, series, rows])
   const charts = useMemo(() => (match?.out ?? []).map((r) => ({ ...r, titles: r.titles.filter(pass) })).filter((r) => r.titles.length >= (r.top ? 5 : 4)), [match, kind])
+  const sagas = useSagas(allSagas, kind)
   const topKeys = useMemo(() => new Set(charts.find((r) => r.top)?.titles.slice(0, 10).map(keyOf)), [charts])
   const recentKeys = useMemo(() => new Set(recent.filter((t) => t.kind === 'movie' && Date.now() / 1000 - t.entry.item.added < 14 * 86400).map(keyOf)), [recent])
   const cats = useMemo(() => {
@@ -171,6 +231,7 @@ function TitlesPage({ section, kind }: { section: Section; kind?: Kind }) {
       {cont.length > 0 && <Row id={id('cont')} title="Continua a guardare">{cont.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} play onLong={() => setRemove({ t, from: 'continue' })} />)}</Row>}
       {pending && [0, 1].map((n) => <RowSkeleton key={n} />)}
       {charts.slice(0, 2).map((r) => <ChartRow key={r.id} r={r} id={id(r.id)} card={card} kind={kind} />)}
+      {sagas.length > 0 && <SagaRow section={section} sagas={sagas} />}
       {mine.length > 0 && <Row id={id('mine')} title="La mia lista">{mine.map((t) => <TitleCard key={keyOf(t)} t={t} known={match?.known.get(keyOf(t))} onLong={() => setRemove({ t, from: 'list' })} />)}</Row>}
       {recent.length > 0 && <Row id={id('recent')} title="Aggiunti di recente" onAll={() => openCategoryHit({ section: 'Movies', id: ALL_ID, name: '', count: 0 })}>{recent.map(card)}</Row>}
       {charts.slice(2).map((r) => <LazyRow key={r.id} deps={[r, card]}>{() => <ChartRow r={r} id={id(r.id)} card={card} kind={kind} />}</LazyRow>)}
@@ -240,28 +301,38 @@ function HeroCard({ t, rank, fresh, wide }: { t: Title; rank: number; fresh: boo
 
 // --- every title of a category -------------------------------------------------------------------------------
 
-function CategoryGrid({ section, kind, id }: { section: Section; kind: Kind; id: string }) {
+/** A page with its title, the way back, the tools of who opens it and all the titles. */
+type GridProps = { title: string; back: () => void; menu?: ReactNode; sort?: Section; empty?: ReactNode }
+
+export const TitleGrid = ({ list, ...p }: GridProps & { list: Title[] }) => <GridPage {...p} count={list.length} id={(i) => keyOf(list[i])} card={(i) => <TitleCard t={list[i]} />} />
+
+function GridPage({ title, back, menu, sort, empty, count, id, card, from = 0 }: GridProps & { count: number; id: (i: number) => string; card: (i: number) => ReactNode; from?: number }) {
   const wide = useWide()
+  return (
+    <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
+      <div className="nx-title">
+        <IconButton icon="arrow_back" title="Indietro" onClick={back} />
+        <h1 className="ellipsis">{title}</h1>
+        {wide && menu}
+        <div style={{ flex: 1 }} />
+        {sort && <SortButton section={sort} compact={!wide} />}
+      </div>
+      {count === 0 ? empty ?? <Empty text="Nessun contenuto." /> : (
+        <VirtualGrid count={count} initialIndex={Math.max(0, from)} minCell={wide ? 230 : 100} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]}
+          rowHeight={(w) => (wide ? w * 0.5625 : w * 1.5)} keyOf={id} render={card} />
+      )}
+    </div>
+  )
+}
+
+function CategoryGrid({ section, kind, id }: { section: Section; kind: Kind; id: string }) {
   const own: Section = kind === 'movie' ? 'Movies' : 'Series'
   const lib = kind === 'movie' ? app.movies : app.series
   const all = kind === 'movie' ? 'Tutti i film' : 'Tutte le serie'
   const list = useMemo<Title[]>(() => (kind === 'movie' ? moviesFor(id).map(film) : seriesFor(id).map(serie)), [lib, id, app.positionsVersion, app.settings.sorts])
   if (!lib) return <Loading text="Caricamento…" />
-  return (
-    <div className="nx-page" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', paddingBottom: wide ? 0 : undefined }}>
-      <div className="nx-title">
-        <IconButton icon="arrow_back" title="Indietro" onClick={() => closeCategory(section)} />
-        <h1 className="ellipsis">{id === ALL_ID ? all : lib.categories.find((c) => c.id === id)?.name ?? ''}</h1>
-        {wide && <DropMenu label="Generi" onPick={(c) => openCategory(section, section === own ? c : `${own}:${c}`)} items={[{ id: ALL_ID, name: all, on: id === ALL_ID }, ...byName(lib.categories).map((c) => ({ id: c.id, name: c.name, on: c.id === id }))]} />}
-        <div style={{ flex: 1 }} />
-        <SortButton section={own} compact={!wide} />
-      </div>
-      {list.length === 0 ? <Empty text="Nessun contenuto." /> : (
-        <VirtualGrid count={list.length} minCell={wide ? 230 : 100} gap={8} rowGap={wide ? 20 : 8} padding={[wide ? 48 : 16, 8]}
-          rowHeight={(w) => (wide ? w * 0.5625 : w * 1.5)} keyOf={(i) => keyOf(list[i])} render={(i) => <TitleCard t={list[i]} />} />
-      )}
-    </div>
-  )
+  return <TitleGrid title={id === ALL_ID ? all : lib.categories.find((c) => c.id === id)?.name ?? ''} list={list} back={() => closeCategory(section)} sort={own}
+    menu={<DropMenu label="Generi" onPick={(c) => openCategory(section, section === own ? c : `${own}:${c}`)} items={[{ id: ALL_ID, name: all, on: id === ALL_ID }, ...byName(lib.categories).map((c) => ({ id: c.id, name: c.name, on: c.id === id }))]} />} />
 }
 
 // --- Categorie ------------------------------------------------------------------------------------------------

@@ -79,11 +79,12 @@ public sealed partial class MainViewModel
         _fromCategories = back;
         if (s == Section && s is Section.Movies or Section.Series or Section.Live) CloseCategory();
         if (s == Section && JellyfinShelf != null) OpenJellyfinShelf(null);
+        if (SagaOpen != null) OpenSaga(null);
         LibraryMode? mode = s switch { Section.Live => LibraryMode.Live, Section.Movies => LibraryMode.Movies, Section.Series => LibraryMode.Series, _ => null };
         if (mode is { } m && Mode != m) Mode = m;
         Section = s;
         EnsureCatalog();
-        if (s == Section.Jellyfin) Jellyfin?.Refresh();
+        if (s == Section.Jellyfin) { Jellyfin?.Refresh(); _ = FindJellyfinSagas(); }
         if (s != Section.Live) _ = RefreshContinueAsync();
     }
 
@@ -213,6 +214,7 @@ public sealed partial class MainViewModel
         _modeCategory[mode] = id;
         if (Mode != mode) Mode = mode;
         else SelectedCategory = Categories.FirstOrDefault(c => c.Id == id);
+        SagaOpen = null;
         CloseDetail();
         Section = to;
     }

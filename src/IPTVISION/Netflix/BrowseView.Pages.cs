@@ -67,11 +67,12 @@ internal sealed partial class BrowseView
         }
         _fixed = null;
         var shelf = s == Section.Jellyfin ? Vm.JellyfinShelf : null;
-        var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen || shelf != null;
-        var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + (shelf?.Id ?? Vm.SelectedCategory!.Id) : "");
+        var open = s is Section.Movies or Section.Series or Section.Live && Vm.IsCategoryOpen || shelf != null || Vm.SagaOpen != null;
+        var key = s + (s == Section.Categories ? "/" + Vm.CategoryKind : "") + (open ? "/" + (Vm.SagaOpen ?? shelf?.Id ?? Vm.SelectedCategory!.Id) : "");
         if (s != _scrollsOf) (_seenText, _seenSeries) = ("", null);
         var (blocks, start) = s switch
         {
+            _ when Vm.SagaOpen is { } saga => (SagaPage(saga), -1),
             Section.Live => open ? ChannelGrid() : (LiveHome(), -1),
             Section.Movies or Section.Series => (open ? TitleGrid() : TitlesPage(s), -1),
             Section.Categories => (CategoriesPage(), -1),
@@ -92,7 +93,7 @@ internal sealed partial class BrowseView
         }
         // Una pagina nuova parte dall'alto; il punto si ritrova solo tornando da una categoria.
         if (s != _scrollsOf && !Vm.IsFromCategories) Scrolls.Clear();
-        else if (open && key != _lastKey) Scrolls.Remove(key);
+        else if (open && key != _lastKey && _lastKey?.StartsWith(key + "/", StringComparison.Ordinal) != true) Scrolls.Remove(key);
         (_scrollsOf, _lastKey) = (s, key);
         ClosePreview();
         var page = new Page(this, !open && s is not (Section.Categories or Section.New or Section.Seen or Section.MyList or Section.Search)) { Key = key };
@@ -239,6 +240,7 @@ internal sealed partial class BrowseView
         if (cont.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", cont, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         if (pending) blocks.AddRange([Skeleton(0), Skeleton(1)]);
         foreach (var c in charts.Take(2)) blocks.Add(ChartRow(c, series, Card));
+        if (Vm.SagasOf(s) is { Count: > 0 } sagas) blocks.Add(SagaRow(sagas));
         if (mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", mine, t => new TitleCard(this, t, CardW, onRemove: () => AskRemove(t, true))));
         if (recent.Count > 0) blocks.Add(RowOf("recent", "Aggiunti di recente", recent, Card, () => Vm.OpenCategoryPage(LibraryMode.Movies, CategoryItem.AllId)));
         foreach (var c in charts.Skip(2)) blocks.Add(ChartRow(c, series, Card));
@@ -267,6 +269,21 @@ internal sealed partial class BrowseView
         // I titoli si leggono solo quando la riga sta per vedersi.
         return new Block($"{id}|{Vm.CatalogVersion}|{Vm.Charts?.Count}", RowView.HeightFor(Math.Round(CardW * .5625)), () =>
             new RowView(this, Vm.Section + ":" + id, c.Name, Vm.TitlesOf(series, c.Id).Take(36).Select(card).ToList(), () => Vm.OpenCategoryPage(series ? LibraryMode.Series : LibraryMode.Movies, c.Id)));
+    }
+
+    // ---------- Collezioni ----------
+
+    private Block SagaRow(IReadOnlyList<Saga> sagas) => new("sagas|" + string.Join(',', sagas.Select(s => s.Row.Id + s.Count)), RowView.HeightFor(Math.Round(CardW * .5625)), () =>
+        new RowView(this, Vm.Section + ":sagas", "Collezioni", sagas.Take(40).Select(s => (CardBase)new SagaCard(this, s, CardW, s.Row.Id)).ToList(), () => Vm.OpenSaga(Tmdb.Sagas)));
+
+    /// <summary>I titoli di una collezione, dal primo uscito, oppure tutte le collezioni.</summary>
+    private List<Block> SagaPage(string open)
+    {
+        var (title, list, loading) = Vm.SagaPage(Vm.Section, open);
+        var blocks = new List<Block> { TitleBar($"{open}|{title}", title, null, () => Vm.OpenSaga(MainViewModel.SagaBefore(open))) };
+        if (list.Count == 0) blocks.Add(loading ? Skeleton(0) : Note("Nessun contenuto."));
+        blocks.AddRange(Grid("g", list, o => o is Title t ? t.Key + (int)(t.Progress * 100) : ((Saga)o).Row.Id, (o, w) => o is Title t ? new TitleCard(this, t, w) : new SagaCard(this, (Saga)o, w, $"{Tmdb.Sagas}/{((Saga)o).Row.Id}")));
+        return blocks;
     }
 
     // ---------- Il titolo grande in cima ----------
@@ -550,6 +567,7 @@ internal sealed partial class BrowseView
         if (j.Resume.Count > 0) blocks.Add(RowOf("cont", "Continua a guardare", j.Resume, t => new TitleCard(this, t, CardW, play: true, onRemove: () => AskRemove(t, false))));
         if (j.Mine.Count > 0) blocks.Add(RowOf("mine", "La mia lista", j.Mine, t => new TitleCard(this, t, CardW, onRemove: () => AskRemove(t, true))));
         if (j.Recent.Count > 0) blocks.Add(RowOf("recent", "Aggiunti di recente", j.Recent, t => new TitleCard(this, t, CardW, badge: fresh.Contains(t.Key) ? "Aggiunto di recente" : null)));
+        if (j.Sagas.Count > 0) blocks.Add(SagaRow(j.Sagas));
         blocks.AddRange(shelves.Where(x => !j.IsThin(x)).Select(x => new Block($"{x.Id}|{version}", RowView.HeightFor(Math.Round(CardW * .5625)), () => JellyfinRow(j, x))));
         return blocks;
     }

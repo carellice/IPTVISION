@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.Movie
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.carellice.iptvision.AppViewModel
+import com.carellice.iptvision.Section
 import com.carellice.iptvision.data.Entry
 import com.carellice.iptvision.data.Movie
 import com.carellice.iptvision.data.Series
@@ -107,6 +109,31 @@ internal fun rememberMatched(vm: AppViewModel, movies: Library<Movie>?, series: 
         Saved.matchKey = matchKey; Saved.match = value
     }
     return matched
+}
+
+/** Una collezione di TMDB con i titoli che ci sono davvero: si apre come una categoria, col suo codice. */
+internal class Saga(val row: Tmdb.Row, val count: Int) {
+    val poster get() = Tmdb.img(row.poster ?: row.items.firstNotNullOfOrNull { it.poster })
+    val backdrop get() = Tmdb.img(row.backdrop ?: row.items.firstNotNullOfOrNull { it.backdrop }, "w780")
+}
+
+/** Quelle con più di un titolo del tipo [kind]: tra le serie ne restano poche, quasi tutte sono di film. */
+internal fun sagasOf(matched: List<Pair<Tmdb.Row, List<Title>>>?, kind: Tmdb.Kind?): List<Saga> =
+    matched.orEmpty().filter { (r, l) -> r.saga && l.count { kind == null || it.kind == kind } > 1 }.map { (r, l) -> Saga(r, l.size) }
+
+internal fun kindOf(section: Section) = when (section) { Section.Movies -> Tmdb.Kind.Movie; Section.Series -> Tmdb.Kind.Tv; else -> null }
+
+/** La locandina di una collezione, col nome sopra e quanti titoli ha. */
+@Composable
+internal fun SagaFace(s: Saga) = androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    Artwork(s.poster, "", Modifier.fillMaxSize())
+    Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xB3000000), 1f to Color(0xF2000000)))
+            .padding(start = 7.dp, end = 7.dp, top = 34.dp, bottom = 7.dp),
+    ) {
+        NxText(s.row.title, 13, 700, lines = 3, lineHeight = 1.15f)
+        NxText("${s.count} titoli", 11, color = Nx.Soft, modifier = Modifier.padding(top = 2.dp))
+    }
 }
 
 /**
